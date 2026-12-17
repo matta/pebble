@@ -230,7 +230,7 @@ fn test_add_json_path_is_relative_to_current_working_directory() {
 
     let path = json["path"].as_str().expect("path should be present");
     assert_eq!(
-        path, "tasks/path-visibility-task.md",
+        path, "tasks/active/path-visibility-task.md",
         "Expected add --json path to be relative to current working directory"
     );
 }
@@ -248,7 +248,7 @@ fn test_add_human_output_uses_path_relative_to_current_working_directory() {
     assert!(output.status.success());
     let stderr = String::from_utf8(output.stderr).expect("stderr should be UTF-8");
     assert!(
-        stderr.contains(" at tasks/human-path-task.md"),
+        stderr.contains(" at tasks/active/human-path-task.md"),
         "Expected human add output to include cwd-relative path, got: {stderr}"
     );
     let root = env.root.display().to_string();
@@ -256,4 +256,26 @@ fn test_add_human_output_uses_path_relative_to_current_working_directory() {
         !stderr.contains(&root),
         "Expected human add output to avoid absolute root path, got: {stderr}"
     );
+}
+
+#[test]
+fn test_add_lazily_creates_active_dir_and_writes_task_there() -> anyhow::Result<()> {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    assert!(
+        !active_dir.exists(),
+        "active/ should not exist before first add"
+    );
+
+    let output = env
+        .pebble()
+        .args(["add", "Lazy Active Task", "--json"])
+        .output()?;
+    assert!(output.status.success());
+
+    assert!(active_dir.is_dir(), "active/ should be created by add");
+    assert!(active_dir.join("lazy-active-task.md").is_file());
+    assert!(!env.tasks_dir.join("lazy-active-task.md").exists());
+
+    Ok(())
 }

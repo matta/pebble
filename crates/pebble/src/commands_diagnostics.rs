@@ -1,6 +1,7 @@
 use crate::commands::RunContext;
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
+use crate::task_io::{TaskLocation, classify_task_location};
 use color_eyre::eyre::Result;
 use serde::Serialize;
 use std::fs;
@@ -111,6 +112,24 @@ fn check_node_diagnostics(
         .unwrap_or(&node.path)
         .display()
         .to_string();
+
+    // Location invariants
+    let location = classify_task_location(&ctx.tasks_dir, &node.path);
+    if location == TaskLocation::Archive && node.frontmatter.status.is_actionable() {
+        errors.push(DiagnosticError {
+            file: rel_path.clone(),
+            line: None,
+            message: "Actionable task located in 'archive/' directory".to_string(),
+            code: Some("actionable_in_archive".to_string()),
+        });
+    } else if location == TaskLocation::Outside {
+        errors.push(DiagnosticError {
+            file: rel_path.clone(),
+            line: None,
+            message: "Task file is outside 'active/' and 'archive/' directories".to_string(),
+            code: Some("misplaced_task".to_string()),
+        });
+    }
 
     // Missing required keys
     if node.frontmatter.created_at.is_none() {

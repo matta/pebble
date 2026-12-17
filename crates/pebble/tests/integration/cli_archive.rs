@@ -84,6 +84,10 @@ fn test_archive_skips_recently_resolved_task() {
     assert!(archived.is_empty());
 
     assert!(env.tasks_dir.join("PROJ-RECENT.md").exists());
+    assert!(
+        !env.tasks_dir.join("archive").exists(),
+        "archive/ should not be created when nothing is archived"
+    );
 }
 
 #[test]
@@ -110,6 +114,10 @@ fn test_archive_skips_non_terminal_task() {
     assert!(archived.is_empty());
 
     assert!(env.tasks_dir.join("PROJ-TODO.md").exists());
+    assert!(
+        !env.tasks_dir.join("archive").exists(),
+        "archive/ should not be created when nothing is archived"
+    );
 }
 
 #[test]
@@ -156,4 +164,123 @@ fn test_archive_collision_appends_numeric_suffix() {
 
     assert!(!env.tasks_dir.join("PROJ-COLL.md").exists());
     assert!(archive_dir.join("PROJ-COLL-2.md").exists());
+}
+
+#[test]
+fn test_archive_moves_from_active_and_is_idempotent() -> anyhow::Result<()> {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+
+    write_resolved_task(
+        &active_dir,
+        "PROJ-OLD",
+        "done",
+        Some("2024-01-01T00:00:00Z"),
+    );
+
+    let first_output = env.pebble().args(["archive", "--json"]).output()?;
+    assert!(first_output.status.success());
+    let first_json: Value = serde_json::from_slice(&first_output.stdout)?;
+    let archived = first_json["archived"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("archived should be an array"))?;
+    assert_eq!(archived.len(), 1);
+    assert_eq!(archived[0]["id"], "PROJ-OLD");
+    assert_eq!(archived[0]["moved_to"], "archive/PROJ-OLD.md");
+
+    assert!(!active_dir.join("PROJ-OLD.md").exists());
+    assert!(env.tasks_dir.join("archive/PROJ-OLD.md").is_file());
+
+    // Second run must be idempotent and not re-archive or create -2 suffix.
+    let second_output = env.pebble().args(["archive", "--json"]).output()?;
+    assert!(second_output.status.success());
+    let second_json: Value = serde_json::from_slice(&second_output.stdout)?;
+    let second_archived = second_json["archived"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("archived should be an array"))?;
+    assert!(second_archived.is_empty());
+    assert!(env.tasks_dir.join("archive/PROJ-OLD.md").is_file());
+    assert!(!env.tasks_dir.join("archive/PROJ-OLD-2.md").exists());
+
+    Ok(())
+}
+
+#[test]
+fn test_archive_preserves_graph_and_query_semantics() -> anyhow::Result<()> {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+
+    write_resolved_task(
+        &active_dir,
+        "PROJ-OLD",
+        "done",
+        Some("2024-01-01T00:00:00Z"),
+    );
+    let dependent = r#"---
+id: "PROJ-DEP"
+title: "Dependent Task"
+status: "todo"
+created_at: "2024-01-02T00:00:00Z"
+needs: ["PROJ-OLD"]
+---
+Body
+"#;
+    fs::write(active_dir.join("PROJ-DEP.md"), dependent)?;
+
+    let archive_output = env.pebble().args(["archive", "--json"]).output()?;
+    assert!(archive_output.status.success());
+
+    // show finds archived task with path relative to tasks-dir
+    let show_old = env.pebble().args(["show", "PROJ-OLD", "--json"]).output()?;
+    assert!(show_old.status.success());
+    let show_old_json: Value = serde_json::from_slice(&show_old.stdout)?;
+    assert_eq!(show_old_json["path"], "archive/PROJ-OLD.md");
+
+    // Dependent active task remains ready because archived dependency is in graph
+    let show_dep = env.pebble().args(["show", "PROJ-DEP", "--json"]).output()?;
+    assert!(show_dep.status.success());
+    let show_dep_json: Value = serde_json::from_slice(&show_dep.stdout)?;
+    assert_eq!(show_dep_json["is_ready"], true);
+
+    // Default list omits archived closed task; --all and --status done include it
+    let default_list = env.pebble().args(["list", "--json"]).output()?;
+    assert!(default_list.status.success());
+    let default_json: Value = serde_json::from_slice(&default_list.stdout)?;
+    let default_ids: Vec<&str> = default_json["tasks"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("tasks array"))?
+        .iter()
+        .filter_map(|t| t["id"].as_str())
+        .collect();
+    assert_eq!(default_ids, vec!["PROJ-DEP"]);
+
+    let all_list = env.pebble().args(["list", "--all", "--json"]).output()?;
+    assert!(all_list.status.success());
+    let all_json: Value = serde_json::from_slice(&all_list.stdout)?;
+    let all_ids: Vec<&str> = all_json["tasks"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("tasks array"))?
+        .iter()
+        .filter_map(|t| t["id"].as_str())
+        .collect();
+    assert!(all_ids.contains(&"PROJ-OLD"));
+    assert!(all_ids.contains(&"PROJ-DEP"));
+
+    let done_list = env
+        .pebble()
+        .args(["list", "--status", "done", "--json"])
+        .output()?;
+    assert!(done_list.status.success());
+    let done_json: Value = serde_json::from_slice(&done_list.stdout)?;
+    let done_ids: Vec<&str> = done_json["tasks"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("tasks array"))?
+        .iter()
+        .filter_map(|t| t["id"].as_str())
+        .collect();
+    assert_eq!(done_ids, vec!["PROJ-OLD"]);
+
+    Ok(())
 }

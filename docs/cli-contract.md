@@ -49,7 +49,8 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 ## File Scanning & Error Handling
 
-* The CLI **recursively** treats every `*.md` file under `tasks-dir` as a potential task file.
+* The CLI **recursively** treats every `*.md` file under `tasks-dir` as a potential task file, loading both active and archived tasks into the task graph.
+* Within `tasks-dir`, active tasks live in the `active/` peer subdirectory and archived tasks live in the `archive/` peer subdirectory. Both subdirectories are created lazily on first write (`pebble add`, reopening via `pebble update`, or `pebble archive`), while `pebble init` creates only `tasks-dir`.
 * If a file contains unparseable YAML frontmatter, the CLI skips it with a warning to `stderr`.
 * If multiple files share the same `id`, read commands skip all files with that ID (logging a warning to `stderr`). Write commands targeting a duplicated ID fail with a clear error.
 * Tasks missing required schema keys (for example `created_at`) may still be loaded for repair workflows; `pebble check` reports them as schema issues and `pebble check --fix` can backfill supported fields.
@@ -97,7 +98,7 @@ If any of the required content above is missing for a command, that command's he
 In addition to the general requirements above, each command's `--help` **MUST** include the following command-specific semantics:
 
 * `pebble init`
-    * What project initialization creates (`.pebble/`, config, tasks dir, `AGENTS.md`).
+    * What project initialization creates (`.pebble/`, config, `tasks-dir` root, `AGENTS.md`; `active/` and `archive/` are created lazily).
     * `--dir` relative-path requirement and failure behavior for absolute paths.
     * `--issue-prefix` meaning and default behavior.
 * `pebble config get <key>`
@@ -127,14 +128,15 @@ In addition to the general requirements above, each command's `--help` **MUST** 
     * Incremental list operations semantics (`--add-*`, `--remove-*`, and any clear/set behavior).
     * Reverse-link operations semantics (`--blocks`, `--remove-blocks`) and target-ID behavior.
     * Timestamp transition semantics (`modified_at`, `resolved_at` transitions).
+    * In-place editing for archived tasks and automatic move to `active/` on reopen (`todo`/`in_progress`).
 * `pebble archive`
-    * Selection criteria (terminal status + age threshold).
-    * Destination path behavior and filename collision handling.
+    * Selection criteria (non-archived, terminal status + age threshold).
+    * Destination path behavior (`<tasks-dir>/archive/`), idempotency, and filename collision handling.
 * `pebble check`
     * Read-only diagnostics scope and non-mutating behavior.
-    * Default strict behavior (non-zero exit on issues).
+    * Default strict behavior (non-zero exit on issues, including layout findings).
     * `--warn-only` behavior (same diagnostics, exit code `0`).
-    * `--fix` behavior: what repairs are allowed, what is explicitly not rewritten, and that findings are reported to `stderr`.
+    * `--fix` behavior: what repairs are allowed, what is explicitly not rewritten (including not moving files), and that findings are reported to `stderr`.
     * `--fix` exit behavior: non-zero if any findings remain after attempted repairs.
 
 If any command omits its command-specific semantics above, its `--help` output is incomplete.
@@ -272,7 +274,7 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 ## Mutation Commands
 
 ### `pebble add <title>`
-Creates a new task file with generated boilerplate.
+Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
 * **Inputs**: `<title>` (string).
     * Flags: `--status <status>`, `--priority <N>` (valid range: `0..99`), `--body <text>`, `--need <id>` (repeatable), `--tag <tag>` (repeatable), `--blocks <id>` (repeatable).
     * `--blocks <id>` semantics: after creating the new task, append the new task ID to `needs` of each referenced task ID (deduplicated). Missing or duplicate target IDs cause the command to fail.
@@ -289,7 +291,7 @@ Creates a new task file with generated boilerplate.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>` representing the newly created task.
 
 ### `pebble update <id>`
-Safely modifies existing frontmatter properties or appends body content.
+Safely modifies existing frontmatter properties or appends body content. Archived tasks under `<tasks-dir>/archive/` are edited in place unless the command explicitly changes `status` to an actionable state (`todo` or `in_progress`), in which case the file is automatically moved into `<tasks-dir>/active/` (creating `active/` lazily if needed and appending `-2`, `-3`, etc. on filename collision).
 * **Inputs**: `<id>` (string).
     * Flags: `--title <text>`, `--status <status>`, `--priority <N>` (valid range: `0..99`), `--clear-priority`, `--body <text>` (replaces entire body), `--append-body <text>` (appends to body), `--add-tag <tag>`, `--remove-tag <tag>`, `--add-need <id>`, `--remove-need <id>`, `--blocks <id>`, `--remove-blocks <id>`.
     * `--blocks <id>` semantics: add this task's ID to `needs` of each referenced task ID.
@@ -298,7 +300,7 @@ Safely modifies existing frontmatter properties or appends body content.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>` representing the modified task.
 
 ### `pebble archive`
-Automated lifecycle manager that sweeps completed (`done`, `canceled`) tasks whose `resolved_at` timestamp is older than a configurable threshold (e.g., 30 days) into an `archive/` subdirectory under `tasks-dir`. If a filename collision occurs, a numeric suffix (`-2`, `-3`, etc.) is appended.
+Automated lifecycle manager that sweeps non-archived completed (`done`, `canceled`) tasks whose `resolved_at` timestamp is older than a configurable threshold (e.g., 30 days) into the peer `<tasks-dir>/archive/` directory (created lazily when at least one task is archived). Tasks already under `archive/` are skipped, making the command idempotent. If a filename collision occurs, a numeric suffix (`-2`, `-3`, etc.) is appended.
 * **Inputs**: None (thresholds are configurable).
 * **Output (`--json`)**: `{"archived": [{"id": "...", "moved_to": "..."}]}`
 
@@ -317,6 +319,8 @@ Read-only graph verification tool by default. With `--fix`, applies safe determi
     * **Duplicate Task IDs**: reports when multiple files declare the same `id`.
     * **Dangling References**: reports when a task lists a `needs` ID that does not exist in the graph.
     * **Dependency Cycles**: reports circular dependencies (for example, A needs B, B needs A).
+    * **Actionable Tasks in Archive** (`actionable_in_archive`): reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
+    * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter/formatting in place without moving files).
 * **Output (`--json`)**:
     * `pebble check` / `pebble check --warn-only`: `{"ok": bool, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
     * `pebble check --fix`: `{"ok": bool, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`

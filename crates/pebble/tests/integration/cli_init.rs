@@ -36,6 +36,27 @@ fn test_init_generates_useful_agents_md() {
         agents_content.contains("docs/pebble/"),
         "AGENTS.md should mention configured task storage path. Got: {agents_content}"
     );
+    assert!(
+        agents_content.contains("docs/pebble/active/"),
+        "AGENTS.md should mention active/ subdirectory. Got: {agents_content}"
+    );
+    assert!(
+        agents_content.contains("docs/pebble/archive/"),
+        "AGENTS.md should mention archive/ subdirectory. Got: {agents_content}"
+    );
+
+    assert!(
+        root.join("docs/pebble").is_dir(),
+        "pebble init should create tasks-dir root"
+    );
+    assert!(
+        !root.join("docs/pebble/active").exists(),
+        "pebble init should not eagerly create active/"
+    );
+    assert!(
+        !root.join("docs/pebble/archive").exists(),
+        "pebble init should not eagerly create archive/"
+    );
 }
 
 #[test]

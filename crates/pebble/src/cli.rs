@@ -98,7 +98,7 @@ pub enum Commands {
     },
     #[command(
         about = "Create a new task.",
-        long_about = "Create a new task file with generated ID and frontmatter. Filename is slugified from the title. ID suffix length scales with task count to avoid collisions.",
+        long_about = "Create a new task file in <tasks-dir>/active/ (created lazily) with generated ID and frontmatter. Filename is slugified from the title. ID suffix length scales with task count to avoid collisions.",
         after_help = "Examples:\n  pebble add \"Implement file scanning\"\n  pebble add \"Fix bug\" --priority 5 --need PEBL-123 --tag urgent --json\n  pebble add \"Build foundation\" --blocks PEBL-456 --json"
     )]
     /// Create a new task file in the tasks directory.
@@ -127,7 +127,7 @@ pub enum Commands {
     },
     #[command(
         about = "Update an existing task.",
-        long_about = "Update mutable fields and body content. Immutable id is preserved. modified_at is updated automatically; resolved_at is set/cleared based on status transitions.",
+        long_about = "Update mutable fields and body content. Immutable id is preserved. modified_at is updated automatically; resolved_at is set/cleared based on status transitions. Archived tasks are edited in place, and automatically moved to <tasks-dir>/active/ when reopened to todo or in_progress.",
         after_help = "Examples:\n  pebble update PEBL-1 --status in_progress\n  pebble update PEBL-1 --add-tag docs --remove-need PEBL-0 --append-body \"See RFC 001\" --json\n  pebble update PEBL-1 --blocks PEBL-2 --json"
     )]
     /// Update an existing task's frontmatter or body.
@@ -174,14 +174,14 @@ pub enum Commands {
     },
     #[command(
         about = "Archive old closed tasks.",
-        long_about = "Sweep done/canceled tasks older than the configured threshold into the archive/ subdirectory. Resolves filename collisions with numeric suffixes.",
+        long_about = "Sweep non-archived done/canceled tasks older than the configured threshold into <tasks-dir>/archive/ (created lazily). Idempotent; resolves filename collisions with numeric suffixes.",
         after_help = "Examples:\n  pebble archive\n  pebble archive --json"
     )]
     /// Archive terminal tasks older than the configured threshold.
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a health check on the graph. Does not rewrite state unless --fix is set. By default exits with status code 1 if any issues are found, including missing required created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, or dependency cycles. Use --warn-only to report issues but exit with status code 0. Use --fix to apply deterministic repairs (for example backfilling created_at) before reporting remaining findings.",
+        long_about = "Performs a health check on the graph. Does not rewrite state or move files unless noted (use --fix for deterministic frontmatter/formatting repairs). By default exits with status code 1 if any issues are found, including missing required created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/. Use --warn-only to report issues but exit with status code 0. Use --fix to apply deterministic repairs (for example backfilling created_at) before reporting remaining findings.",
         after_help = "Examples:\n  pebble check\n  pebble check --warn-only\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.
@@ -209,7 +209,7 @@ pub enum Commands {
     },
     #[command(
         about = "Initialize a Pebble project.",
-        long_about = "Bootstrap .pebble config and tasks directory in the current directory. All paths in config must be relative to project root.",
+        long_about = "Bootstrap .pebble config and tasks root directory in the current directory (`active/` and `archive/` are created lazily on demand). All paths in config must be relative to project root.",
         after_help = "Examples:\n  pebble init\n  pebble init --issue-prefix PROJ --dir tasks"
     )]
     /// Initialize a new Pebble project.
