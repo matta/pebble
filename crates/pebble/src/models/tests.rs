@@ -303,3 +303,36 @@ fn test_task_node_disk_content_indents_sequence_items() {
         "tags sequence items should be indented by 2 spaces, but got:\n{content}"
     );
 }
+
+#[test]
+fn test_task_node_disk_content_uses_unquoted_yaml12_timestamps() {
+    let node = TaskNode {
+        path: PathBuf::from("docs/pebble/task.md"),
+        frontmatter: TaskFrontmatter {
+            id: "issue-123".to_string(),
+            title: "YAML writer".to_string(),
+            status: TaskStatus::todo(),
+            priority: None,
+            created_at: Some(
+                DateTime::parse_from_rfc3339("2026-03-01T00:00:00Z")
+                    .expect("created_at should parse")
+                    .with_timezone(&Utc),
+            ),
+            modified_at: None,
+            resolved_at: None,
+            needs: vec![],
+            tags: vec![],
+            extra: BTreeMap::new(),
+        },
+        body: String::new(),
+    };
+
+    let content = node
+        .get_content_for_disk()
+        .expect("task content should render");
+
+    assert_eq!(
+        content,
+        "---\nid: issue-123\ntitle: YAML writer\nstatus: todo\ncreated_at: 2026-03-01T00:00:00+00:00\n---\n"
+    );
+}

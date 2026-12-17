@@ -329,6 +329,10 @@ impl TaskNode {
 
         let options = serde_saphyr::ser_options! {
             compact_list_indent: false,
+            // Pebble parses frontmatter with serde-saphyr (YAML 1.2) and canonicalizes
+            // RFC 3339 timestamps as plain scalars without a `%YAML 1.2` directive.
+            yaml_12: true,
+            no_lang_directive: true,
         };
         let mut yaml_payload = serde_saphyr::to_string_with_options(&yaml_frontmatter, options)?;
         if let Some(stripped) = yaml_payload.strip_prefix("---\n") {
