@@ -1,7 +1,8 @@
 use crate::commands::{RunContext, emit_json};
 use crate::graph::TaskGraph;
 use color_eyre::eyre::{Result, eyre};
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// Moves completed or canceled tasks older than the configured threshold into an `archive/` subdirectory.
@@ -24,8 +25,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
             && let Some(resolved_at) = node.frontmatter.resolved_at
             && now.signed_duration_since(resolved_at) >= threshold_days
         {
-            let new_path = get_archive_path(&archive_dir, &node.path, |p| p.exists())?;
-            fs::rename(&node.path, &new_path)?;
+            let new_path = archive_file(&archive_dir, &node.path)?;
 
             if ctx.json {
                 archived.push(serde_json::json!({
@@ -45,83 +45,147 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
     Ok(())
 }
 
-fn get_archive_path(
-    archive_dir: &Path,
-    original_path: &Path,
-    mut exists: impl FnMut(&Path) -> bool,
-) -> Result<PathBuf> {
-    let stem = original_path
-        .file_stem()
-        .ok_or_else(|| eyre!("Invalid task path: {}", original_path.display()))?
-        .to_string_lossy();
-    let extension = original_path
-        .extension()
-        .map(|e| e.to_string_lossy())
-        .unwrap_or_default();
+/// Generates successive candidate destination paths in `archive_dir` without checking existence up front.
+struct ArchiveCandidates<'a> {
+    archive_dir: &'a Path,
+    stem: String,
+    extension: String,
+    suffix: u64,
+}
 
-    let mut filename = if extension.is_empty() {
-        stem.to_string()
-    } else {
-        format!("{}.{}", stem, extension)
-    };
-    let mut new_path = archive_dir.join(&filename);
-    let mut counter = 2;
+impl<'a> ArchiveCandidates<'a> {
+    /// Extracts the stem and extension from `original_path` and starts at the unsuffixed candidate.
+    fn new(archive_dir: &'a Path, original_path: &Path) -> Result<Self> {
+        let stem = original_path
+            .file_stem()
+            .ok_or_else(|| eyre!("Invalid task path: {}", original_path.display()))?
+            .to_string_lossy()
+            .into_owned();
+        let extension = original_path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default();
 
-    while exists(&new_path) {
-        filename = if extension.is_empty() {
-            format!("{}-{}", stem, counter)
-        } else {
-            format!("{}-{}.{}", stem, counter, extension)
-        };
-        new_path = archive_dir.join(&filename);
-        counter += 1;
+        Ok(Self {
+            archive_dir,
+            stem,
+            extension,
+            suffix: 1,
+        })
     }
 
-    Ok(new_path)
+    /// Returns the candidate destination path for the current collision counter.
+    fn current(&self) -> PathBuf {
+        let filename = match (self.suffix, self.extension.is_empty()) {
+            (1, true) => self.stem.clone(),
+            (1, false) => format!("{}.{}", self.stem, self.extension),
+            (n, true) => format!("{}-{n}", self.stem),
+            (n, false) => format!("{}-{n}.{}", self.stem, self.extension),
+        };
+        self.archive_dir.join(filename)
+    }
+
+    /// Advances to the next numeric collision suffix.
+    fn advance(&mut self) -> Result<()> {
+        self.suffix = self
+            .suffix
+            .checked_add(1)
+            .ok_or_else(|| eyre!("Archive collision counter overflow for {}", self.stem))?;
+        Ok(())
+    }
+}
+
+/// Returns true when a hard-link failure reflects filesystem limitations rather than a missing source or collision.
+fn should_fallback_to_copy(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::CrossesDevices | ErrorKind::Unsupported | ErrorKind::PermissionDenied
+    )
+}
+
+/// Atomically moves `src` into `archive_dir` without clobbering existing entries or symlinks.
+fn archive_file(archive_dir: &Path, src: &Path) -> Result<PathBuf> {
+    archive_file_with(
+        archive_dir,
+        src,
+        |from, to| fs::hard_link(from, to),
+        copy_exclusive,
+        |path| fs::remove_file(path),
+    )
+}
+
+/// Moves `src` into `archive_dir` using injectable link, copy, and remove operations for testing.
+fn archive_file_with<L, C, R>(
+    archive_dir: &Path,
+    src: &Path,
+    mut link_fn: L,
+    copy_fn: C,
+    mut remove_fn: R,
+) -> Result<PathBuf>
+where
+    L: FnMut(&Path, &Path) -> io::Result<()>,
+    C: FnMut(&Path, &Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
+    let mut candidates = ArchiveCandidates::new(archive_dir, src)?;
+
+    loop {
+        let candidate = candidates.current();
+        match link_fn(src, &candidate) {
+            Ok(()) => {
+                remove_fn(src)?;
+                return Ok(candidate);
+            }
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => {
+                candidates.advance()?;
+            }
+            Err(err) if should_fallback_to_copy(err.kind()) => {
+                return archive_file_by_copy(&mut candidates, src, copy_fn, remove_fn);
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+/// Falls back to exclusive copy-and-remove starting from the current candidate path.
+fn archive_file_by_copy<C, R>(
+    candidates: &mut ArchiveCandidates<'_>,
+    src: &Path,
+    mut copy_fn: C,
+    mut remove_fn: R,
+) -> Result<PathBuf>
+where
+    C: FnMut(&Path, &Path) -> io::Result<()>,
+    R: FnMut(&Path) -> io::Result<()>,
+{
+    loop {
+        let candidate = candidates.current();
+        match copy_fn(src, &candidate) {
+            Ok(()) => {
+                remove_fn(src)?;
+                return Ok(candidate);
+            }
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => {
+                candidates.advance()?;
+            }
+            Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+/// Copies `src` to `dest` only if `dest` does not already exist, cleaning up partial writes on failure.
+fn copy_exclusive(src: &Path, dest: &Path) -> io::Result<()> {
+    // Open the source first so a missing or unreadable source never creates a zero-byte destination file.
+    let mut reader = File::open(src)?;
+    let mut writer = OpenOptions::new().write(true).create_new(true).open(dest)?;
+    if let Err(err) = io::copy(&mut reader, &mut writer) {
+        drop(writer);
+        let _ = fs::remove_file(dest);
+        return Err(err);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 #[expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
-mod tests {
-    use super::*;
-    use std::collections::HashSet;
-    use std::path::PathBuf;
-
-    #[test]
-    fn test_get_archive_path() {
-        let archive_dir = PathBuf::from("archive");
-        let mut mock_fs = HashSet::new();
-
-        // 1. With extension, no collision
-        let p1 = PathBuf::from("PROJ-1.md");
-        assert_eq!(
-            get_archive_path(&archive_dir, &p1, |p| mock_fs.contains(p))
-                .expect("archive path should be generated"),
-            archive_dir.join("PROJ-1.md")
-        );
-
-        // 2. Without extension, no collision
-        let p2 = PathBuf::from("PROJ-2");
-        assert_eq!(
-            get_archive_path(&archive_dir, &p2, |p| mock_fs.contains(p))
-                .expect("archive path should be generated"),
-            archive_dir.join("PROJ-2")
-        );
-
-        // 3. With extension, with collision
-        mock_fs.insert(archive_dir.join("PROJ-1.md"));
-        assert_eq!(
-            get_archive_path(&archive_dir, &p1, |p| mock_fs.contains(p))
-                .expect("archive path should be generated"),
-            archive_dir.join("PROJ-1-2.md")
-        );
-
-        // 4. Without extension, with collision
-        mock_fs.insert(archive_dir.join("PROJ-2"));
-        assert_eq!(
-            get_archive_path(&archive_dir, &p2, |p| mock_fs.contains(p))
-                .expect("archive path should be generated"),
-            archive_dir.join("PROJ-2-2")
-        );
-    }
-}
+mod tests;
