@@ -157,3 +157,55 @@ fn test_archive_collision_appends_numeric_suffix() {
     assert!(!env.tasks_dir.join("PROJ-COLL.md").exists());
     assert!(archive_dir.join("PROJ-COLL-2.md").exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn test_archive_does_not_clobber_or_hang_on_dangling_symlink() {
+    use std::os::unix::fs::symlink;
+
+    let env = setup_test_env();
+    write_resolved_task(
+        &env.tasks_dir,
+        "PROJ-LINK",
+        "done",
+        Some("2024-01-01T00:00:00Z"),
+    );
+
+    let archive_dir = env.tasks_dir.join("archive");
+    fs::create_dir_all(&archive_dir).expect("archive directory should be created");
+    let symlink_path = archive_dir.join("PROJ-LINK.md");
+    symlink(env.tasks_dir.join("nonexistent-target.md"), &symlink_path)
+        .expect("dangling symlink should be created");
+
+    let output = env
+        .pebble()
+        .args(["archive", "--json", "--dir", "tasks"])
+        .output()
+        .expect("pebble command should execute successfully");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let json: Value = serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
+    let archived = json["archived"]
+        .as_array()
+        .expect("archived should be an array");
+    assert_eq!(archived.len(), 1);
+    assert_eq!(archived[0]["id"], "PROJ-LINK");
+    assert_eq!(archived[0]["moved_to"], "archive/PROJ-LINK-2.md");
+
+    assert!(!env.tasks_dir.join("PROJ-LINK.md").exists());
+    assert!(
+        fs::symlink_metadata(&symlink_path)
+            .expect("dangling symlink metadata should still exist")
+            .file_type()
+            .is_symlink()
+    );
+    let moved_path = archive_dir.join("PROJ-LINK-2.md");
+    assert!(moved_path.exists());
+    let moved_contents = fs::read_to_string(&moved_path).expect("archived file should be readable");
+    assert!(moved_contents.contains("PROJ-LINK"));
+}
