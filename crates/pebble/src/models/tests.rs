@@ -266,3 +266,40 @@ fn test_task_node_disk_content_separates_body_with_blank_line() {
         "body should be separated from closing delimiter by a blank line, but got:\n{content}"
     );
 }
+
+#[test]
+fn test_task_node_disk_content_indents_sequence_items() {
+    let node = TaskNode {
+        path: PathBuf::from("docs/pebble/task.md"),
+        frontmatter: TaskFrontmatter {
+            id: "issue-123".to_string(),
+            title: "YAML writer".to_string(),
+            status: TaskStatus::todo(),
+            priority: None,
+            created_at: Some(
+                DateTime::parse_from_rfc3339("2026-03-01T00:00:00Z")
+                    .expect("created_at should parse")
+                    .with_timezone(&Utc),
+            ),
+            modified_at: None,
+            resolved_at: None,
+            needs: vec!["dep-1".to_string()],
+            tags: vec!["tag-1".to_string()],
+            extra: BTreeMap::new(),
+        },
+        body: String::new(),
+    };
+
+    let content = node
+        .get_content_for_disk()
+        .expect("task content should render");
+
+    assert!(
+        content.contains("needs:\n  - dep-1\n"),
+        "needs sequence items should be indented by 2 spaces, but got:\n{content}"
+    );
+    assert!(
+        content.contains("tags:\n  - tag-1\n"),
+        "tags sequence items should be indented by 2 spaces, but got:\n{content}"
+    );
+}
