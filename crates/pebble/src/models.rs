@@ -327,7 +327,10 @@ impl TaskNode {
             extra: self.frontmatter.extra.clone(),
         };
 
-        let mut yaml_payload = serde_saphyr::to_string(&yaml_frontmatter)?;
+        let options = serde_saphyr::ser_options! {
+            compact_list_indent: false,
+        };
+        let mut yaml_payload = serde_saphyr::to_string_with_options(&yaml_frontmatter, options)?;
         if let Some(stripped) = yaml_payload.strip_prefix("---\n") {
             yaml_payload = stripped.to_string();
         }
