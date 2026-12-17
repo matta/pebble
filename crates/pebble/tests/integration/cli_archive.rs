@@ -1,6 +1,7 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
 use super::support::setup_test_env;
+use chrono::{Duration, Utc};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -60,12 +61,9 @@ fn test_archive_moves_old_resolved_task() {
 #[test]
 fn test_archive_skips_recently_resolved_task() {
     let env = setup_test_env();
-    write_resolved_task(
-        &env.tasks_dir,
-        "PROJ-RECENT",
-        "done",
-        Some("2026-03-01T00:00:00Z"),
-    );
+    // Relative to now, so the task never ages past the archive threshold.
+    let yesterday = (Utc::now() - Duration::days(1)).to_rfc3339();
+    write_resolved_task(&env.tasks_dir, "PROJ-RECENT", "done", Some(&yesterday));
 
     let output = env
         .pebble()
