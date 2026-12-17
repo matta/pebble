@@ -9,6 +9,7 @@ use color_eyre::eyre::{bail, eyre};
 use ra_ap_rustc_lexer::{FrontmatterAllowed, TokenKind};
 use regex::Regex;
 use serde::Deserialize;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::env;
 use std::fs;
@@ -228,7 +229,7 @@ fn check_rust_token_count(all: bool, limit: usize, print_counts: bool) -> Result
     }
 
     if !violations.is_empty() {
-        violations.sort_by(|a, b| b.1.cmp(&a.1));
+        violations.sort_by_key(|a| Reverse(a.1));
         println!("SOURCE TOKEN LIMIT EXCEEDED");
         println!(
             "This gate enforces Rust SOURCE CODE token count (limit: {}), NOT line count.",
