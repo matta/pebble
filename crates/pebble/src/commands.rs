@@ -5,7 +5,7 @@ use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 mod listing;
@@ -34,9 +34,21 @@ pub fn read_stdin_if_dash(value: Option<String>) -> Result<Option<String>> {
     }
 }
 
-/// Helper function to emit serialized JSON objects to stdout.
+/// Serializes `data` as compact JSON and writes it with a trailing newline to `stdout`.
+///
+/// Writes directly to a locked `stdout` handle via `serde_json::to_writer` to avoid
+/// allocating an intermediate JSON `String`.
+///
+/// # Errors
+///
+/// Returns an error if serialization fails or writing to `stdout` fails.
 pub fn emit_json<T: Serialize>(data: &T) -> Result<()> {
-    println!("{}", serde_json::to_string(data)?);
+    emit_json_to(&mut io::stdout().lock(), data)
+}
+
+fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> Result<()> {
+    serde_json::to_writer(&mut *writer, data)?;
+    writeln!(writer)?;
     Ok(())
 }
 
