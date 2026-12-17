@@ -3,7 +3,7 @@ use crate::commands::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
-use crate::task_io::current_task_time;
+use crate::task_io::{active_dir, current_task_time};
 use color_eyre::eyre::{Result, eyre};
 use std::collections::BTreeMap;
 use std::fs;
@@ -178,9 +178,10 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         extra: BTreeMap::new(),
     };
 
-    fs::create_dir_all(&ctx.tasks_dir)?;
+    let active_dir = active_dir(&ctx.tasks_dir);
+    fs::create_dir_all(&active_dir)?;
 
-    let node = create_node_with_unique_filename(&ctx.tasks_dir, &title, frontmatter, body)?;
+    let node = create_node_with_unique_filename(&active_dir, &title, frontmatter, body)?;
 
     apply_reverse_blocks(&mut graph, deduped_blocks, &new_id)?;
     graph

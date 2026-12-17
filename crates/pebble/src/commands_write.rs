@@ -4,7 +4,9 @@ use crate::commands::{
 use crate::config::{Config, validate_tasks_dir};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::task_io::current_task_time;
+use crate::task_io::{
+    active_dir, current_task_time, is_archived_path, next_available_destination_path,
+};
 use color_eyre::eyre::{Result, eyre};
 use std::collections::HashSet;
 use std::fs;
@@ -203,11 +205,24 @@ tasks-dir = "{tasks_dir_path}"
     );
     fs::write(pebble_dir.join("config.toml"), config_toml)?;
 
+    let tasks_dir_display = tasks_dir_path.display().to_string();
+    let tasks_dir_base = tasks_dir_display.trim_end_matches('/');
+    let (active_display, archive_display) = if tasks_dir_base.is_empty() {
+        ("active/".to_string(), "archive/".to_string())
+    } else {
+        (
+            format!("{tasks_dir_base}/active/"),
+            format!("{tasks_dir_base}/archive/"),
+        )
+    };
+
     let agents_md = format!(
         "# Pebble Task Tracker
 
 This project uses `pebble` for task tracking.
-Tasks are stored as Markdown files in `{}`.
+Tasks are stored as Markdown files under `{tasks_dir_display}`:
+- Active tasks (safe to grep directly): `{active_display}`
+- Archived tasks: `{archive_display}`
 
 ## Quick Reference
 
@@ -220,8 +235,7 @@ All commands support `--json` for structured output. Prefer `--json` for agent w
 - Update a task status: `pebble update <id> --status in_progress --json`
 - Full CLI schema: `pebble help-json`
 - Command help: `pebble <command> --help`
-",
-        tasks_dir_path.display()
+"
     );
     fs::write(pebble_dir.join("AGENTS.md"), agents_md)?;
 
@@ -236,6 +250,34 @@ All commands support `--json` for structured output. Prefer `--json` for agent w
         }))?;
     } else {
         eprintln!("Initialized Pebble repository in {}", current_dir.display());
+    }
+
+    Ok(())
+}
+
+/// Persists an updated task to disk, moving reopened archived tasks back to `active/`.
+fn persist_updated_node(
+    ctx: &RunContext,
+    node: &mut TaskNode,
+    original_node: &TaskNode,
+    was_archived: bool,
+    status_requested: bool,
+) -> Result<()> {
+    let should_unarchive =
+        was_archived && status_requested && node.frontmatter.status.is_actionable();
+
+    if should_unarchive {
+        let dest_dir = active_dir(&ctx.tasks_dir);
+        fs::create_dir_all(&dest_dir)?;
+        let old_path = node.path.clone();
+        let new_path = next_available_destination_path(&dest_dir, &old_path, |p| p.exists())?;
+        node.frontmatter.modified_at = Some(current_task_time());
+        node.write_to_disk()?;
+        fs::rename(&old_path, &new_path)?;
+        node.path = new_path;
+    } else if node != original_node {
+        node.frontmatter.modified_at = Some(current_task_time());
+        node.write_to_disk()?;
     }
 
     Ok(())
@@ -273,6 +315,8 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         .ok_or_else(|| NotFoundError(format!("Task '{}' not found", id)))?;
 
     let original_node = node.clone();
+    let was_archived = is_archived_path(&ctx.tasks_dir, &node.path);
+    let status_requested = status.is_some();
 
     let add_blocks_targets =
         validate_task_references(&graph, blocks, Some(id.as_str()), "--blocks")?;
@@ -301,10 +345,13 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         remove_blocks_targets,
     )?;
 
-    if node != original_node {
-        node.frontmatter.modified_at = Some(current_task_time());
-        node.write_to_disk()?;
-    }
+    persist_updated_node(
+        ctx,
+        &mut node,
+        &original_node,
+        was_archived,
+        status_requested,
+    )?;
 
     if ctx.json {
         graph

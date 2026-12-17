@@ -1,40 +1,59 @@
 use crate::commands::{RunContext, emit_json};
 use crate::graph::TaskGraph;
+use crate::models::TaskNode;
+use crate::task_io::{archive_dir, is_archived_path};
 use color_eyre::eyre::{Result, eyre};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-/// Moves completed or canceled tasks older than the configured threshold into an `archive/` subdirectory.
+/// Moves non-archived completed or canceled tasks older than the configured threshold into `<tasks-dir>/archive/`.
 ///
-/// Reads the graph from the configured tasks directory, then moves any task whose
-/// `resolved_at` timestamp is more than the configured threshold in the past.
-/// Outputs a JSON array of moved tasks when `ctx.json` is set; otherwise prints each archived ID to stderr.
+/// Reads the graph from the configured tasks directory, skips tasks already under `archive/`,
+/// and moves any eligible task whose `resolved_at` timestamp is at least the configured threshold
+/// in the past. Creates `<tasks-dir>/archive/` lazily only when at least one task is archived,
+/// making repeated invocations idempotent.
+///
+/// Outputs a JSON object `{ "archived": [...] }` when `ctx.json` is set; otherwise prints each
+/// archived task ID to `stderr`.
 pub fn run_archive(ctx: &RunContext) -> Result<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
-    let archive_dir = ctx.tasks_dir.join("archive");
-    fs::create_dir_all(&archive_dir)?;
+    let archive_dir = archive_dir(&ctx.tasks_dir);
 
     let now = chrono::Utc::now();
     let threshold_days = chrono::Duration::days(ctx.config.archive_threshold_days);
 
+    let mut eligible: Vec<&TaskNode> = graph
+        .nodes
+        .values()
+        .filter(|node| {
+            !is_archived_path(&ctx.tasks_dir, &node.path)
+                && node.frontmatter.status.is_closed()
+                && node.frontmatter.resolved_at.is_some_and(|resolved_at| {
+                    now.signed_duration_since(resolved_at) >= threshold_days
+                })
+        })
+        .collect();
+    eligible.sort_by(|a, b| a.frontmatter.id.cmp(&b.frontmatter.id));
+
     let mut archived = vec![];
+    let mut created_archive_dir = false;
 
-    for node in graph.nodes.values() {
-        if node.frontmatter.status.is_closed()
-            && let Some(resolved_at) = node.frontmatter.resolved_at
-            && now.signed_duration_since(resolved_at) >= threshold_days
-        {
-            let new_path = archive_file(&archive_dir, &node.path)?;
+    for node in eligible {
+        if !created_archive_dir {
+            fs::create_dir_all(&archive_dir)?;
+            created_archive_dir = true;
+        }
 
-            if ctx.json {
-                archived.push(serde_json::json!({
-                    "id": node.frontmatter.id,
-                    "moved_to": new_path.strip_prefix(&ctx.tasks_dir).unwrap_or(&new_path).display().to_string()
-                }));
-            } else {
-                eprintln!("Archived {}", node.frontmatter.id);
-            }
+        let new_path = archive_file(&archive_dir, &node.path)?;
+
+        if ctx.json {
+            archived.push(serde_json::json!({
+                "id": node.frontmatter.id,
+                "moved_to": new_path.strip_prefix(&ctx.tasks_dir).unwrap_or(&new_path).display().to_string()
+            }));
+        } else {
+            eprintln!("Archived {}", node.frontmatter.id);
         }
     }
 

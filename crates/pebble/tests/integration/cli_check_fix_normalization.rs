@@ -21,7 +21,9 @@ tags: []
 ---
 Body content"; // No trailing newline here
 
-    let task_path = env.tasks_dir.join("dirty-task.md");
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+    let task_path = active_dir.join("dirty-task.md");
     fs::write(&task_path, dirty_content)?;
 
     // 1. pebble check should fail
@@ -75,7 +77,9 @@ created_at: 2026-03-01T00:00:00+00:00
 ---
 Body without newline";
 
-    let task_path = env.tasks_dir.join("nonl.md");
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+    let task_path = active_dir.join("nonl.md");
     fs::write(&task_path, content)?;
 
     // 1. pebble check should fail due to missing newline
@@ -116,7 +120,9 @@ created_at: 2026-03-01T00:00:00+00:00
 ---
 Body with extra newlines\n\n\n";
 
-    let task_path = env.tasks_dir.join("extra-nl.md");
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+    let task_path = active_dir.join("extra-nl.md");
     fs::write(&task_path, content)?;
 
     // Verify written content is actually dirty

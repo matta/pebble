@@ -154,21 +154,23 @@ fn test_add_slug_filename() {
         json: false,
     };
 
+    let active_dir = tasks_dir.join("active");
+
     // 1. Basic slugification
     add_task(&ctx, "Implement Task Node");
-    assert!(tasks_dir.join("implement-task-node.md").exists());
+    assert!(active_dir.join("implement-task-node.md").exists());
 
     // 2. Collision handling
     add_task(&ctx, "Implement Task Node");
-    assert!(tasks_dir.join("implement-task-node-2.md").exists());
+    assert!(active_dir.join("implement-task-node-2.md").exists());
 
     // 3. Punctuation and spaces
     add_task(&ctx, "Fix: Bug #123! (now)");
-    assert!(tasks_dir.join("fix-bug-123-now.md").exists());
+    assert!(active_dir.join("fix-bug-123-now.md").exists());
 
     // 4. Empty slug fallback
     add_task(&ctx, "!!!");
-    assert!(tasks_dir.join("task.md").exists());
+    assert!(active_dir.join("task.md").exists());
 
     // 5. Long title is truncated
     let long_title = "a ".repeat(100); // 200 chars of "a " -> slug would be "a-a-a-..."
@@ -185,8 +187,8 @@ fn test_add_slug_filename() {
         },
     )
     .expect("command should execute successfully");
-    let entries: Vec<_> = fs::read_dir(&tasks_dir)
-        .expect("tasks directory should be readable")
+    let entries: Vec<_> = fs::read_dir(&active_dir)
+        .expect("active tasks directory should be readable")
         .filter_map(|e| e.ok())
         .filter(|e| {
             let name = e.file_name().to_string_lossy().to_string();
@@ -223,8 +225,8 @@ fn test_add_writes_yaml_frontmatter() {
 
     add_task(&ctx, "YAML frontmatter from add");
 
-    let task_file = fs::read_dir(&tasks_dir)
-        .expect("tasks directory should be readable")
+    let task_file = fs::read_dir(tasks_dir.join("active"))
+        .expect("active tasks directory should be readable")
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
         .find(|path| path.extension().is_some_and(|ext| ext == "md"))

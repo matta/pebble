@@ -53,7 +53,9 @@ fn stderr_text(output: &Output) -> String {
 }
 
 fn write_file(env: &TestEnv, name: &str, body: &str) {
-    fs::write(env.tasks_dir.join(name), body).expect("task file should be written");
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir).expect("active directory should be created");
+    fs::write(active_dir.join(name), body).expect("task file should be written");
 }
 
 fn assert_issue_exit(mode: CheckMode, output: &Output) {

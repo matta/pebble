@@ -40,7 +40,7 @@ When implementing, strictly rely on the specifications extracted from the RFC:
 
 - Strictly adhere to TDD.
 - **Style Guide**: Adhere to the [.gemini/styleguide.md](.gemini/styleguide.md).
-- **Docs Discoverability**: Any new documentation added to the repository must be linked from this file. Exception: files under `docs/pebble/` are Pebble task files managed by the tool and do not require individual index entries.
+- **Docs Discoverability**: Any new documentation added to the repository must be linked from this file. Exception: files under `docs/pebble/` (active tasks in `docs/pebble/active/` and archived tasks in `docs/pebble/archive/`) are Pebble task files managed by the tool and do not require individual index entries.
 - **Clippy Changes Require Approval**: Any modifications to clippy configuration or suppression of clippy warnings must be explicitly discussed and approved by the operator before applying.
 - **Rust Language Baseline**: Before flagging Rust syntax compatibility concerns, check `edition` and `rust-version` in `Cargo.toml`. This repository treats Rust 2024 syntax as canonical.
 
@@ -120,4 +120,4 @@ Before marking a Pebble task complete for implementation work, agents must verif
 - .agents/checks/test-module-placement.md
 - docs/rust-api-docs.md
 - implementation_plan.md
-- docs/pebble/ (Pebble task files; exempt from individual index entries)
+- docs/pebble/ (Pebble task files under `active/` and `archive/`; exempt from individual index entries)

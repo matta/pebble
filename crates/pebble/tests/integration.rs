@@ -13,6 +13,7 @@ mod integration {
     mod cli_init;
     mod cli_json;
     mod cli_json_purity_extended;
+    mod cli_layout;
     mod cli_list_filters;
     mod cli_list_sort;
     mod cli_mutation_semantics;

@@ -23,7 +23,9 @@ fn stdout_text(output: &Output) -> String {
 }
 
 fn write_file(env: &TestEnv, name: &str, body: &str) {
-    fs::write(env.tasks_dir.join(name), body).expect("task file should be written");
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir).expect("active directory should be created");
+    fs::write(active_dir.join(name), body).expect("task file should be written");
 }
 
 #[test]
@@ -46,7 +48,7 @@ Body"#;
     assert_eq!(stdout_text(&output), "Fixed 1 task(s).\n");
 
     let updated_content =
-        fs::read_to_string(env.tasks_dir.join("A.md")).expect("file should be readable");
+        fs::read_to_string(env.tasks_dir.join("active/A.md")).expect("file should be readable");
     assert!(
         updated_content.contains("created_at:"),
         "created_at should be backfilled"
@@ -73,7 +75,7 @@ Body"#;
     assert!(stderr.contains("Unknown frontmatter key: 'weird_key'"));
 
     let updated_content =
-        fs::read_to_string(env.tasks_dir.join("A.md")).expect("file should be readable");
+        fs::read_to_string(env.tasks_dir.join("active/A.md")).expect("file should be readable");
     assert!(
         updated_content.contains("weird_key: abc"),
         "unknown keys should be preserved"
