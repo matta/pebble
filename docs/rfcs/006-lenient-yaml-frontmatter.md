@@ -203,7 +203,8 @@ Every edit runs against every input style where it applies.
 - CRLF line endings, and no newline at the end of the file
 - Non-ASCII text before the edited field
 - **JSON exactly as current HEAD writes it**
-- **That JSON, and block YAML, after Prettier** under each option set in section 7.2, with lists both short enough to collapse and long enough to wrap
+- **Block YAML as pebble's new writer produces it**
+- **Each starting format in section 7.2 after Prettier**, under every option set listed there, with lists both short enough to collapse and long enough to wrap
 - Compact single-line JSON, and tab-indented JSON
 
 **Each case asserts that:**
@@ -216,9 +217,22 @@ Every edit runs against every input style where it applies.
 
 Assertion 3 allows for a comma added or removed on a neighbouring line in JSON-style input.
 
-### 7.2 The issue #349 sequence
+### 7.2 Prettier round trips
 
-End-to-end tests run the full chain: JSON task from current HEAD, then Prettier, then pebble. They cover `list`, `show`, `next`, `check`, `check --fix`, every kind of `update`, and `--canonicalize`. A second set formats pebble's edited output with Prettier again and confirms that pebble still reads the same values.
+Every starting format is combined with every Prettier option set below.
+
+**Starting formats:**
+
+1. JSON exactly as current HEAD writes it (the issue #349 case)
+2. Block YAML as pebble's new writer produces it
+3. Hand-written YAML, with comments, flow lists, unindented lists and mixed quotes
+
+**Steps:**
+
+1. Prettier formats the file.
+2. Pebble reads the same values as before, and `check` passes.
+3. Every kind of edit passes the assertions in section 7.1. `list`, `show`, `next`, `check --fix` and `--canonicalize` work.
+4. Prettier formats pebble's edited output with the same options, and pebble still reads the same values.
 
 Prettier's inputs and outputs are checked in as fixtures, so the Rust tests need no Node. The option sets are the ones that change frontmatter:
 

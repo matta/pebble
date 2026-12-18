@@ -19,7 +19,7 @@ One module wraps `yaml-edit`: parse, read fields, edit, verify, and write new fi
 ## Do these first
 
 - **Save fixtures from the current JSON writer** before anything changes it. Include what HEAD writes for short and long lists, unknown fields and non-ASCII titles.
-- Save Prettier's version of each, and of hand-written block YAML, under every option set in RFC section 7.2. A script regenerates them with a pinned Prettier. Rust tests must not need Node.
+- Save Prettier's version of all three starting formats in RFC section 7.2 under every option set there: HEAD's JSON, the new writer's YAML (once it exists), and hand-written YAML. A script regenerates them with a pinned Prettier. Rust tests must not need Node.
 - Pass `--no-config --no-editorconfig` in that script, so local settings can't change the fixtures.
 
 What Prettier 3.10.3 did to sample frontmatter:
@@ -96,7 +96,7 @@ Re-parse the edited text. The intended fields must have their new values, and ev
 - [ ] Parse and read, with per-field problems and positions
 - [ ] Edits: replace, insert, delete, append, remove an item, create a list; removing the last item removes the key
 - [ ] Verification, with a test that forces a bad edit
-- [ ] Writer for new files, stable under Prettier's default options
+- [ ] Writer for new files, stable under Prettier's default options, and its output added to the fixtures
 - [ ] Edit matrix from RFC section 7.1 with all five assertions, using `serde-saphyr` as the independent parser
 - [ ] Random edits (section 7.3). The prototype's 500,000 did not check untouched lines; these must.
 - [ ] Real files as extra input: the 67 tasks in `docs/pebble/active` as JSON, and as YAML at commit `ad3b8bd`

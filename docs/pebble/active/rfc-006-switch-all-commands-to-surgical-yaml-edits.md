@@ -46,7 +46,7 @@ Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 3.3, 3
 
 - [ ] All write paths use the module, with verification
 - [ ] Every example in RFC section 5.4 is a test
-- [ ] End-to-end #349 tests (section 7.2): HEAD's JSON, then Prettier, then every command; then Prettier again on pebble's output
+- [ ] End-to-end Prettier round trips (section 7.2) for all three starting formats, not only the JSON from #349
 - [ ] A failed verification leaves every file involved unchanged, including with `--blocks`
 - [ ] `docs/schema.md`, `docs/cli-contract.md` and `AGENTS.md` describe YAML again, and RFC 005 is marked superseded by RFC 006
 - [ ] #349 can be closed once this is released
