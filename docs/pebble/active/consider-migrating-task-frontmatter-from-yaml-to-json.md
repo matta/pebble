@@ -2,8 +2,10 @@
 {
   "id": "pebl-n3vub0x47x",
   "title": "Consider migrating task frontmatter from YAML to JSON",
-  "status": "todo",
+  "status": "done",
   "created_at": "2026-12-18T00:12:59.744518+00:00",
+  "modified_at": "2026-12-18T00:38:09.494313+00:00",
+  "resolved_at": "2026-12-18T00:38:09.494298+00:00",
   "tags": [
     "rfc",
     "design"
@@ -90,9 +92,9 @@ There is no remaining technical advantage for YAML over JSON; the tradeoff is pu
    - *Counterpoint:* Pebble's own Direct File Access Contract (`docs/rfcs/001-reimagining-pebble.md` section 4.3) directs humans and agents to edit the **Markdown body** directly while using the CLI (`pebble add` / `pebble update`) for frontmatter mutations.
 3. **Migration cost:** This would be the third frontmatter migration, though the code surface is well-isolated (`parser.rs`, `models.rs`, `graph.rs`, tests, docs, and `docs/pebble/*.md`).
 
-## Open Decisions Before Writing an RFC
+## Resolved Decisions & Implementation Summary
 
-- [ ] Decide delimiter convention: bare `{ ... }` (Hugo-style, parsed via `serde_json` `byte_offset()`) vs. `---`-wrapped JSON (valid YAML 1.2) vs. another delimiter.
-- [ ] Verify how GitHub renders `---`-wrapped JSON frontmatter vs. bare `{ ... }` if GitHub rendering matters.
-- [ ] Define canonical JSON serialization rules (`serde_json::to_string_pretty`, field order, omitting `null` optional fields and empty `needs`/`tags`).
-- [ ] Draft RFC 006 if proceeding, and plan the mechanical migration across parser, writer, tests, docs (`docs/schema.md`, `docs/cli-contract.md`, `AGENTS.md`), and `docs/pebble/*.md`.
+- [x] **Delimiter convention:** `---`-wrapped JSON (`---\n{ ... }\n---\n\nbody`), retaining `---` task discovery and YAML 1.2 compatibility while keeping `serde_json` boundary detection sound.
+- [x] **Read-path compatibility:** Indefinite read-only legacy YAML support retained via `serde-saphyr` pinned at `=0.0.29` (Renovate regular updates disabled, vulnerability alerts kept); parser dispatches strictly to `serde_json` when trimmed payload starts with `{`, otherwise `serde_saphyr`, and tolerates `null` for `needs`/`tags`.
+- [x] **Canonical JSON serialization:** `serde_json::to_string_pretty` (2-space indent, multi-line arrays), struct field order, `dt.to_rfc3339()` strings, omitting `None` fields and empty `needs`/`tags`, preserving `extra` in `BTreeMap` order.
+- [x] **Migration & docs:** Formal RFC 006 skipped (rationale kept here); live docs (`docs/schema.md`, `docs/cli-contract.md`, `AGENTS.md`) and Rustdocs updated; `pebble check` flags legacy YAML via `uncanonical_file` and `pebble check --fix` / `pebble update` / `pebble add` write canonical JSON. All 67 existing repository tasks converted in an isolated commit with identical `list --all --json` and `next --json` output.
