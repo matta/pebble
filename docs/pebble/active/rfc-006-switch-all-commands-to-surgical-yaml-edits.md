@@ -35,7 +35,7 @@ Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 3.3, 3
 - The canonical-format comparison in `commands_diagnostics.rs` and `commands_fix.rs`, and the `uncanonical_file` code. The module's validator now catches duplicate keys; confirm that with a test before deleting the comparison.
 - `JsonTaskFrontmatter`, `get_content_for_disk`, and the `extra` map. Only the names of unknown fields are needed, for findings.
 - Serde derives and doctests that exist only for frontmatter. Serde stays for `--json` and config.
-- `serde-saphyr` as a runtime dependency. It moves to dev-dependencies, and its Renovate rule stays.
+- `serde-saphyr` as a runtime dependency. It moves to dev-dependencies.
 
 ## Tests to reverse, not delete
 

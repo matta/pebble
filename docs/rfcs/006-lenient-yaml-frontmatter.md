@@ -160,7 +160,7 @@ A warning is one summary line on stderr, with or without `--json`. `list`, `next
 
 Its track record is short: first released in August 2025, one main maintainer, and fixes for data-damaging bugs as recently as October 2026. These conditions apply:
 
-- Pin an exact version, and keep all use of it in one module so it can be replaced.
+- Keep all use of it in one module so it can be replaced. Upgrades need no special handling, because the test suite (section 7) catches regressions.
 - Always run its validator. The parser alone accepts malformed input such as `title: a: b`.
 - Always verify edits before saving (section 3.3).
 - Write new and canonicalized files with a small emitter of our own, because its generated output is not stable under Prettier.

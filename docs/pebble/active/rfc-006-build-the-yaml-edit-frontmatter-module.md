@@ -20,7 +20,6 @@ One module wraps `yaml-edit`: parse, read fields, edit, verify, and write new fi
 
 - **Save fixtures from the current JSON writer** before anything changes it. Include what HEAD writes for short and long lists, unknown fields and non-ASCII titles.
 - Save Prettier's version of each, with default options and with `--trailing-comma none`. A script regenerates them with a pinned Prettier. Rust tests must not need Node.
-- **Disable Renovate updates for `yaml-edit`** in `renovate.json`, as already done for `serde-saphyr`. Patch releases are auto-merged there, and `yaml-edit` 0.3.3 and 0.3.4 changed public signatures. Pin with `=`.
 
 ## Parsing
 
@@ -83,7 +82,7 @@ Re-parse the edited text. The intended fields must have their new values, and ev
 
 ## Checklist
 
-- [ ] Fixtures, regeneration script and Renovate rule
+- [ ] Fixtures and regeneration script
 - [ ] Parse and read, with per-field problems and positions
 - [ ] Edits: replace, insert, delete, append, remove an item, create a list; removing the last item removes the key
 - [ ] Verification, with a test that forces a bad edit
