@@ -50,7 +50,7 @@ Body"#;
     let updated_content =
         fs::read_to_string(env.tasks_dir.join("active/A.md")).expect("file should be readable");
     assert!(
-        updated_content.contains("created_at:"),
+        updated_content.contains("\"created_at\":"),
         "created_at should be backfilled"
     );
 }
@@ -77,7 +77,7 @@ Body"#;
     let updated_content =
         fs::read_to_string(env.tasks_dir.join("active/A.md")).expect("file should be readable");
     assert!(
-        updated_content.contains("weird_key: abc"),
+        updated_content.contains("\"weird_key\": \"abc\""),
         "unknown keys should be preserved"
     );
 }

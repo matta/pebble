@@ -70,7 +70,7 @@ impl TaskGraph {
     /// as a [`TaskNode`].
     ///
     /// The loading process handles the following cases:
-    /// * Valid Tasks: Files starting with `---` and containing valid YAML frontmatter are loaded.
+    /// * Valid Tasks: Files starting with `---` and containing valid JSON (or legacy YAML) frontmatter are loaded.
     /// * Duplicates: If multiple files declare the same task ID, a warning is printed to stderr,
     ///   and all occurrences of that ID are excluded from the graph to prevent ambiguity.
     /// * Ignored Files: Files named `AGENTS.md` or those not starting with `---` are silently skipped.
@@ -94,7 +94,7 @@ impl TaskGraph {
                 }
 
                 let content = fs::read_to_string(&path)?;
-                // Skip files that don't start with YAML frontmatter.
+                // Skip files that don't start with frontmatter delimiters.
                 if content.starts_with("---") {
                     match parse_task_file(&path, &content) {
                         Ok(node) => {

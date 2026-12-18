@@ -156,26 +156,37 @@ fn test_check_healthy_with_active_subfolders_and_archived_dependency() -> Result
     fs::create_dir_all(&active_sub_dir)?;
     fs::create_dir_all(&archive_dir)?;
 
-    let archived = "---\n\
-        id: PROJ-DONE\n\
-        title: Done Archived\n\
-        status: done\n\
-        created_at: 2024-01-01T00:00:00+00:00\n\
-        resolved_at: 2024-01-02T00:00:00+00:00\n\
-        ---\n";
-    let active_root = "---\n\
-        id: PROJ-ACT\n\
-        title: Active Task\n\
-        status: todo\n\
-        created_at: 2024-01-03T00:00:00+00:00\n\
-        needs:\n  - PROJ-DONE\n\
-        ---\n";
-    let active_sub = "---\n\
-        id: PROJ-SUB\n\
-        title: Subfolder Active\n\
-        status: in_progress\n\
-        created_at: 2024-01-04T00:00:00+00:00\n\
-        ---\n";
+    let archived = r#"---
+{
+  "id": "PROJ-DONE",
+  "title": "Done Archived",
+  "status": "done",
+  "created_at": "2024-01-01T00:00:00+00:00",
+  "resolved_at": "2024-01-02T00:00:00+00:00"
+}
+---
+"#;
+    let active_root = r#"---
+{
+  "id": "PROJ-ACT",
+  "title": "Active Task",
+  "status": "todo",
+  "created_at": "2024-01-03T00:00:00+00:00",
+  "needs": [
+    "PROJ-DONE"
+  ]
+}
+---
+"#;
+    let active_sub = r#"---
+{
+  "id": "PROJ-SUB",
+  "title": "Subfolder Active",
+  "status": "in_progress",
+  "created_at": "2024-01-04T00:00:00+00:00"
+}
+---
+"#;
 
     fs::write(archive_dir.join("PROJ-DONE.md"), archived)?;
     fs::write(active_dir.join("PROJ-ACT.md"), active_root)?;
@@ -223,10 +234,12 @@ fn test_check_flags_actionable_tasks_in_archive_without_moving_on_fix() -> Resul
 
         let content = format!(
             "---\n\
-             id: PROJ-ACT-ARCH\n\
-             title: Actionable in Archive\n\
-             status: {status}\n\
-             created_at: 2024-01-01T00:00:00+00:00\n\
+             {{\n\
+             \x20 \"id\": \"PROJ-ACT-ARCH\",\n\
+             \x20 \"title\": \"Actionable in Archive\",\n\
+             \x20 \"status\": \"{status}\",\n\
+             \x20 \"created_at\": \"2024-01-01T00:00:00+00:00\"\n\
+             }}\n\
              ---\n"
         );
         let archived_path = archive_dir.join("PROJ-ACT-ARCH.md");
@@ -286,11 +299,11 @@ fn test_check_flags_misplaced_tasks_outside_active_and_archive() -> Result<()> {
     // stray_root is missing created_at to verify --fix repairs in place without moving
     fs::write(
         &stray_root,
-        "---\nid: PROJ-STRAY1\ntitle: Stray Root\nstatus: todo\n---\n",
+        "---\n{\n  \"id\": \"PROJ-STRAY1\",\n  \"title\": \"Stray Root\",\n  \"status\": \"todo\"\n}\n---\n",
     )?;
     fs::write(
         &stray_other,
-        "---\nid: PROJ-STRAY2\ntitle: Stray Other\nstatus: todo\ncreated_at: 2024-01-01T00:00:00+00:00\n---\n",
+        "---\n{\n  \"id\": \"PROJ-STRAY2\",\n  \"title\": \"Stray Other\",\n  \"status\": \"todo\",\n  \"created_at\": \"2024-01-01T00:00:00+00:00\"\n}\n---\n",
     )?;
 
     let check = env.pebble().args(["check", "--json"]).output()?;
@@ -323,7 +336,7 @@ fn test_check_flags_misplaced_tasks_outside_active_and_archive() -> Result<()> {
     );
     assert!(stray_root.is_file());
     assert!(stray_other.is_file());
-    assert!(fs::read_to_string(&stray_root)?.contains("created_at:"));
+    assert!(fs::read_to_string(&stray_root)?.contains("\"created_at\":"));
     assert!(!env.tasks_dir.join("active/stray.md").exists());
 
     Ok(())

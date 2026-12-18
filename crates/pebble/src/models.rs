@@ -212,8 +212,8 @@ bounded_integer::bounded_integer! {
 /// ```
 /// # use pebble::models::{TaskFrontmatter, TaskStatus};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let yaml_str = "id: issue-123\ntitle: Test\nstatus: todo\ncreated_at: \"2023-01-01T00:00:00Z\"";
-/// let fm: TaskFrontmatter = serde_saphyr::from_str(yaml_str)?;
+/// let json_str = r#"{"id":"issue-123","title":"Test","status":"todo","created_at":"2023-01-01T00:00:00Z"}"#;
+/// let fm: TaskFrontmatter = serde_json::from_str(json_str)?;
 /// assert_eq!(fm.title, "Test");
 /// assert_eq!(fm.status, TaskStatus::todo());
 /// # Ok(())
@@ -292,7 +292,7 @@ pub struct TaskNode {
 }
 
 #[derive(Serialize)]
-struct YamlTaskFrontmatter {
+struct JsonTaskFrontmatter {
     id: String,
     title: String,
     status: TaskStatus,
@@ -314,7 +314,7 @@ struct YamlTaskFrontmatter {
 
 impl TaskNode {
     pub(crate) fn get_content_for_disk(&self) -> Result<String> {
-        let yaml_frontmatter = YamlTaskFrontmatter {
+        let json_frontmatter = JsonTaskFrontmatter {
             id: self.frontmatter.id.clone(),
             title: self.frontmatter.title.clone(),
             status: self.frontmatter.status,
@@ -327,25 +327,13 @@ impl TaskNode {
             extra: self.frontmatter.extra.clone(),
         };
 
-        let options = serde_saphyr::ser_options! {
-            compact_list_indent: false,
-        };
-        let mut yaml_payload = serde_saphyr::to_string_with_options(&yaml_frontmatter, options)?;
-        if let Some(stripped) = yaml_payload.strip_prefix("---\n") {
-            yaml_payload = stripped.to_string();
-        }
-        if let Some(stripped) = yaml_payload.strip_suffix("...\n") {
-            yaml_payload = stripped.to_string();
-        }
-        if !yaml_payload.ends_with('\n') {
-            yaml_payload.push('\n');
-        }
+        let json_payload = serde_json::to_string_pretty(&json_frontmatter)?;
 
         let body = self.body.trim();
         if body.is_empty() {
-            Ok(format!("---\n{}---\n", yaml_payload))
+            Ok(format!("---\n{}\n---\n", json_payload))
         } else {
-            Ok(format!("---\n{}---\n\n{}\n", yaml_payload, body))
+            Ok(format!("---\n{}\n---\n\n{}\n", json_payload, body))
         }
     }
 

@@ -1,12 +1,15 @@
 ---
-id: pebl-zlijanufss
-title: "P5.3 Graph Behavior: Terminal Dependents"
-status: done
-created_at: 2026-03-02T01:29:35.899094212+00:00
-resolved_at: 2026-03-02T01:29:35.899094212+00:00
-tags:
-  - bootstrap
-  - self_hosted
+{
+  "id": "pebl-zlijanufss",
+  "title": "P5.3 Graph Behavior: Terminal Dependents",
+  "status": "done",
+  "created_at": "2026-03-02T01:29:35.899094212+00:00",
+  "resolved_at": "2026-03-02T01:29:35.899094212+00:00",
+  "tags": [
+    "bootstrap",
+    "self_hosted"
+  ]
+}
 ---
 
 Checklist:

@@ -1,13 +1,16 @@
 ---
-id: pebl-Vs0xNh
-title: Investigate TestEnv dead_code allowances and test helper cleanup
-status: done
-created_at: 2026-02-23T05:22:43.013058+00:00
-modified_at: 2026-03-01T22:52:06.312034+00:00
-resolved_at: 2026-03-01T22:52:06.312010+00:00
-tags:
-  - bug
-  - cleanup
+{
+  "id": "pebl-Vs0xNh",
+  "title": "Investigate TestEnv dead_code allowances and test helper cleanup",
+  "status": "done",
+  "created_at": "2026-02-23T05:22:43.013058+00:00",
+  "modified_at": "2026-03-01T22:52:06.312034+00:00",
+  "resolved_at": "2026-03-01T22:52:06.312010+00:00",
+  "tags": [
+    "bug",
+    "cleanup"
+  ]
+}
 ---
 
 Observed required dead_code allowances in integration test support:

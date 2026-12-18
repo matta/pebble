@@ -1,12 +1,15 @@
 ---
-id: pebl-z5v17c3486
-title: "P5.2 Graph Behavior: Cycles"
-status: done
-created_at: 2026-03-02T01:29:35.690681306+00:00
-resolved_at: 2026-03-02T01:29:35.690681306+00:00
-tags:
-  - bootstrap
-  - self_hosted
+{
+  "id": "pebl-z5v17c3486",
+  "title": "P5.2 Graph Behavior: Cycles",
+  "status": "done",
+  "created_at": "2026-03-02T01:29:35.690681306+00:00",
+  "resolved_at": "2026-03-02T01:29:35.690681306+00:00",
+  "tags": [
+    "bootstrap",
+    "self_hosted"
+  ]
+}
 ---
 
 Checklist:
