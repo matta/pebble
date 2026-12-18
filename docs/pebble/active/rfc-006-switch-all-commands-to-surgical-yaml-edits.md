@@ -16,18 +16,13 @@
 
 Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 3.3, 3.4, 5.4, 7.2 and 7.4.
 
-## Why this is one change
-
-**Reading, editing and writing must switch together.** Today `TaskNode::write_to_disk` rebuilds the whole file from the parsed struct. If reading became lenient first, `update` would erase whatever was read as absent, such as `priority: high`.
-
 ## Scope
 
 - Every path that writes a file: `add`, `add --blocks`, `update`, `--blocks` and `--remove-blocks` targets, reopening an archived task, and `check --fix`.
-- **Verify all edits before writing any.** `apply_reverse_update` currently writes targets one at a time inside its loop, before the main task is saved.
-- The Markdown body stays byte-identical unless `--body` or `--append-body` is used. `extract_body_after_frontmatter` trims it today.
-- A bad optional field costs only that field. An unreadable `needs` entry counts as a missing task, so the task is never ready.
-- `update` can replace a bad scalar (`--priority 3`). Adding to or removing from a malformed list fails and leaves the file unchanged.
-- `check --fix` only inserts a missing `created_at`. It never overwrites an invalid one.
+- Note: broader multi-file write atomicity and same-target mutation ordering are tracked separately in `pebl-65f9axpt5a`.
+- The Markdown body stays byte-identical on frontmatter-only edits (keep the raw suffix after the closing `---` separate from the trimmed `TaskObject.body` view so `--json` output stays unchanged).
+- Fail closed on parse errors or bad known-field data in any file a command reads; unknown top-level fields are ignored and preserved outside `check`.
+- `check --fix` inserts a missing `created_at` surgically.
 - New tasks are block-style YAML.
 
 ## Remove
@@ -45,8 +40,9 @@ Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 3.3, 3
 ## Checklist
 
 - [ ] All write paths use the module, with verification
-- [ ] Every example in RFC section 5.4 is a test
-- [ ] End-to-end Prettier round trips (section 7.2) for all three starting formats, not only the JSON from #349
-- [ ] A failed verification leaves every file involved unchanged, including with `--blocks`
+- [ ] High-value fail-closed and surgical-edit end-to-end tests from RFC section 5.4 and 7.1
+- [ ] End-to-end Prettier round trips (section 7.2) using the repo-guided corpus and representative option sets
+- [ ] A failed verification leaves the file unchanged
 - [ ] `docs/schema.md`, `docs/cli-contract.md` and `AGENTS.md` describe YAML again, and RFC 005 is marked superseded by RFC 006
+- [ ] Remove the stale `serde-saphyr` exclusion from `renovate.json` (leave `yaml-edit` on default Cargo patch automerge)
 - [ ] #349 can be closed once this is released

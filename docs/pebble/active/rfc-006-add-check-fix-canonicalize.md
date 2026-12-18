@@ -21,17 +21,18 @@ Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) section 4.
 
 - Reuse the writer for new files. There should be one definition of what pebble's own output looks like.
 - It requires `--fix`, so plain `check` stays read-only.
-- Skip a file with unknown or invalid fields, explicit YAML tags, or anything unreadable, and say why. That is why the writer never has to handle nested unknown values.
-- It drops frontmatter comments and expands aliases. `--help` must say so.
+- Fail closed if any file is unparseable or has unknown top-level fields (no per-file skip logic; anchors, aliases, merge keys, and explicit YAML tags are already rejected on parse). That is why the writer never has to handle nested unknown values.
+- It drops frontmatter comments. `--help` must say so.
 - It never touches the Markdown body.
 - It does not update `modified_at`: nothing about the task changed.
+- Canonicalized task IDs are reported in `fixed_tasks` in `--json` output.
 
 ## Checklist
 
 - [ ] Runs on every input style in RFC section 7.1, and keeps every field's value
 - [ ] A second run changes nothing
-- [ ] Prettier with default options leaves the output alone (extend the fixture script)
-- [ ] Skipped files are reported, and `check` still fails for them
+- [ ] Prettier with default options leaves the output alone on the repo-guided corpus (extend the fixture script)
+- [ ] Fails closed on unparseable files or unknown top-level fields without mutating them
 - [ ] `--help`, `help-json` and `docs/cli-contract.md` updated
 - [ ] RFC 006 marked `FROZEN` once everything is implemented
 

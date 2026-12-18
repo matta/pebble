@@ -29,8 +29,8 @@ Each is meant to be about one PR, and updates the docs and help text it affects.
 
 ## The design in two rules
 
-1. `check` fails if anything is wrong.
-2. Every other command uses what it can read, warns about what it can't, and fails only if it can't do what was asked.
+1. `check` scans the entire `tasks-dir` and fails if anything is wrong.
+2. Every other command fails closed on parse errors or bad known-field data in any file it reads (never silently skipping or warn-only dropping). Commands are not required to read files they don't consult, and ergonomic defaults like absent `created_at` remain supported.
 
 If a situation seems to need a third rule, raise it with the owner before adding one.
 
