@@ -1,4 +1,4 @@
-[STATUS: DRAFT]
+[STATUS: ACCEPTED]
 Supersedes: RFC 005, and the JSON frontmatter decision recorded in task `pebl-n3vub0x47x`
 
 # RFC 006: Lenient YAML Frontmatter, Surgical Edits, and a Contract for `check`
@@ -243,11 +243,16 @@ Tests force a bad edit and confirm that pebble reports an error and leaves every
 
 ## 8. Rollout
 
+Tracked by Pebble task `pebl-x0sqtd2ag9`.
+
 1. **Make `check` honest.** Add the contract using today's parser. This alone would have failed CI in issue #349, so it ships first.
-2. **Read with `yaml-edit`.** JSON and YAML share one path, trailing commas parse, one bad optional field no longer costs the whole task, and the canonical-format comparison is removed.
-3. **Edit surgically**, with verification before saving.
-4. **Write new tasks as block YAML**, and add `--canonicalize`.
-5. **Update** `docs/schema.md`, `docs/cli-contract.md` and the help text alongside each step, and mark RFC 005 as superseded.
+2. **Build the `yaml-edit` module** with its full test suite, without using it yet. Steps 1 and 2 are independent.
+3. **Switch every command to the module in one change:** reading, editing with verification, and block YAML for new tasks. Trailing commas then parse, one bad optional field no longer costs the whole task, and the canonical-format comparison is removed.
+4. **Add `--canonicalize`.**
+
+Reading must not switch before editing. Until editing is surgical, `update` rebuilds the whole file from what was read, so it would erase any value that lenient reading had treated as absent.
+
+Each step updates `docs/schema.md`, `docs/cli-contract.md` and the help text it affects. RFC 005 is marked as superseded in step 3.
 
 ## 9. Migration
 
@@ -257,7 +262,7 @@ Some projects that pass `check` today will start to fail:
 
 | Newly failing | Fix |
 |---|---|
-| Files pebble was silently skipping | Repair them; trailing commas need no repair after step 2 |
+| Files pebble was silently skipping | Repair them; trailing commas need no repair after step 3 |
 | Notes kept among tasks | Move them out, or use an exempt filename |
 | No tasks yet | Add one |
 | CI that uses `--warn-only` | Remove the flag |
