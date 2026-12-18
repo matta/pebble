@@ -9,34 +9,30 @@ use std::fs;
 use std::path::PathBuf;
 use tempfile::tempdir;
 
-fn assert_yaml_frontmatter(content: &str) {
+fn assert_json_frontmatter(content: &str) {
     assert!(
-        content.starts_with("---\n"),
-        "task file should start with YAML delimiter"
+        content.starts_with("---\n{\n"),
+        "task file should start with --- and JSON object"
     );
     assert!(
-        content.contains("\n---\n"),
-        "task file should include a closing YAML delimiter"
+        content.contains("\n}\n---\n"),
+        "task file should include closing JSON object and --- delimiter"
     );
     assert!(
-        content.contains("\nid:"),
-        "frontmatter should use YAML key syntax"
+        content.contains("  \"id\":"),
+        "frontmatter should use JSON key syntax for id"
     );
     assert!(
-        content.contains("\ntitle:"),
-        "frontmatter should include title in YAML syntax"
+        content.contains("  \"title\":"),
+        "frontmatter should include title in JSON syntax"
     );
     assert!(
-        content.contains("\nstatus:"),
-        "frontmatter should include status in YAML syntax"
+        content.contains("  \"status\":"),
+        "frontmatter should include status in JSON syntax"
     );
     assert!(
         !content.contains("+++"),
         "task file should not use TOML frontmatter delimiters"
-    );
-    assert!(
-        !content.contains("id = "),
-        "task file should not use TOML assignment syntax"
     );
 }
 
@@ -206,7 +202,7 @@ fn test_add_slug_filename() {
 }
 
 #[test]
-fn test_add_writes_yaml_frontmatter() {
+fn test_add_writes_json_frontmatter() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
@@ -223,7 +219,7 @@ fn test_add_writes_yaml_frontmatter() {
         json: false,
     };
 
-    add_task(&ctx, "YAML frontmatter from add");
+    add_task(&ctx, "JSON frontmatter from add");
 
     let task_file = fs::read_dir(tasks_dir.join("active"))
         .expect("active tasks directory should be readable")
@@ -233,11 +229,11 @@ fn test_add_writes_yaml_frontmatter() {
         .expect("add should create one markdown task file");
 
     let content = fs::read_to_string(task_file).expect("task file should be readable");
-    assert_yaml_frontmatter(&content);
+    assert_json_frontmatter(&content);
 }
 
 #[test]
-fn test_update_writes_yaml_frontmatter() {
+fn test_update_migrates_legacy_yaml_to_json_frontmatter() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
@@ -290,5 +286,5 @@ Body
     .expect("update should execute successfully");
 
     let content = fs::read_to_string(task_path).expect("updated task file should be readable");
-    assert_yaml_frontmatter(&content);
+    assert_json_frontmatter(&content);
 }

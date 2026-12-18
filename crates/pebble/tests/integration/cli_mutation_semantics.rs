@@ -287,11 +287,7 @@ fn test_update_no_changes_does_not_modify_disk() {
 
     // Verify Y actually needs X
     let content_y = fs::read_to_string(&path_y).expect("read y");
-    assert!(
-        content_y.contains("needs:\n  - X")
-            || content_y.contains("needs: [X]")
-            || content_y.contains("needs: [\"X\"]")
-    );
+    assert!(content_y.contains("\"needs\": [\n    \"X\"\n  ]"));
 }
 
 #[test]
@@ -321,4 +317,27 @@ fn test_update_body_and_append_body_together() {
         json["body"], "New Base Body\n\nAppended Part",
         "Both --body and --append-body should be applied if provided"
     );
+}
+
+#[test]
+fn test_update_rewrites_legacy_yaml_task_to_canonical_json() {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir).expect("active dir");
+    let task_path = active_dir.join("legacy.md");
+    fs::write(
+        &task_path,
+        "---\nid: PROJ-YAML\ntitle: Legacy YAML\nstatus: todo\ncreated_at: 2026-01-01T00:00:00+00:00\n---\n\nKeep this body\n",
+    )
+    .expect("seed yaml task");
+
+    env.pebble()
+        .args(["update", "PROJ-YAML", "--status", "in_progress"])
+        .assert()
+        .success();
+
+    let updated = fs::read_to_string(&task_path).expect("read updated file");
+    assert!(updated.starts_with("---\n{\n"));
+    assert!(updated.contains("\"status\": \"in_progress\""));
+    assert!(updated.contains("\n}\n---\n\nKeep this body\n"));
 }

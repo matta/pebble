@@ -3,7 +3,7 @@
 Pebble uses a Markdown-native storage model. Each task is represented as a single Markdown file located within the configured tasks directory. 
 
 The file consists of two parts:
-1. **YAML Frontmatter**: Contains all structured metadata and graph edges. Delimited by `---`.
+1. **JSON Frontmatter**: Contains all structured metadata and graph edges as a JSON object delimited by `---` (with indefinite read-only support for legacy YAML frontmatter).
 2. **Markdown Body**: Contains free-form description, notes, conversational elements, and checklists, separated from the frontmatter.
 
 ## Rust Schema Definitions
@@ -11,13 +11,13 @@ The file consists of two parts:
 The data layer is strictly defined by the following Rust structures. AI agents and CLI tooling must adhere to these definitions when parsing or generating task files.
 
 ```rust
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
-use toml_datetime::Datetime;
 
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Hash, Clone)]
-#[serde(rename_all = "snake_case")] // Ensures YAML values match exactly "todo", "in_progress", "done", "canceled".
+#[serde(rename_all = "snake_case")] // Ensures serialized values match exactly "todo", "in_progress", "done", "canceled".
 pub enum TaskStatus {
     Todo,
     InProgress,
@@ -31,7 +31,7 @@ bounded_integer::bounded_integer! {
     pub struct Priority(0, 99);
 }
 
-/// Represents the exact structure of the YAML front matter.
+/// Represents the exact structure of the front matter (JSON canonical, legacy YAML readable).
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct TaskFrontmatter {
     pub id: String,
@@ -42,16 +42,16 @@ pub struct TaskFrontmatter {
     pub priority: Option<Priority>,
     // Parsed as optional so repair workflows can load malformed files.
     // `pebble check` enforces requiredness.
-    pub created_at: Option<Datetime>,
-    pub modified_at: Option<Datetime>,
-    pub resolved_at: Option<Datetime>,
+    pub created_at: Option<DateTime<Utc>>,
+    pub modified_at: Option<DateTime<Utc>>,
+    pub resolved_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub needs: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(flatten)]
-    #[serde(skip_serializing_if = "HashMap::is_empty")]
-    pub extra: HashMap<String, toml::Value>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// The in-memory representation.

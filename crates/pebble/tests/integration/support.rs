@@ -52,20 +52,10 @@ pub fn setup_test_env() -> TestEnv {
 
 /// Write a simple task file into the tasks directory.
 pub fn write_task(tasks_dir: &Path, id: &str, title: &str, status: &str) {
-    let content = format!(
-        r#"---
-id: "{id}"
-title: "{title}"
-status: "{status}"
-created_at: "2024-01-01T00:00:00Z"
----
-Body
-"#,
-        id = id,
-        title = title,
-        status = status
-    );
-    fs::write(tasks_dir.join(format!("{id}.md")), content).expect("task file should be written");
+    TaskBuilder::new(id)
+        .title(title)
+        .status(status)
+        .write(tasks_dir);
 }
 
 /// Write a simple task file with title equal to the id.
@@ -130,33 +120,38 @@ impl<'a> TaskBuilder<'a> {
     }
 
     pub fn write(self, tasks_dir: &Path) {
-        let mut frontmatter = format!(
-            "id: \"{}\"\ntitle: \"{}\"\nstatus: \"{}\"\ncreated_at: \"{}\"\n",
-            self.id,
-            self.title.unwrap_or(self.id),
-            self.status.unwrap_or("todo"),
-            self.created_at.unwrap_or("2024-01-01T00:00:00Z")
+        let mut frontmatter = serde_json::Map::new();
+        frontmatter.insert("id".to_string(), serde_json::json!(self.id));
+        frontmatter.insert(
+            "title".to_string(),
+            serde_json::json!(self.title.unwrap_or(self.id)),
         );
-
+        frontmatter.insert(
+            "status".to_string(),
+            serde_json::json!(self.status.unwrap_or("todo")),
+        );
         if let Some(p) = self.priority {
-            frontmatter.push_str(&format!("priority: {p}\n"));
+            frontmatter.insert("priority".to_string(), serde_json::json!(p));
+        }
+        frontmatter.insert(
+            "created_at".to_string(),
+            serde_json::json!(self.created_at.unwrap_or("2024-01-01T00:00:00+00:00")),
+        );
+        if !self.needs.is_empty() {
+            frontmatter.insert("needs".to_string(), serde_json::json!(self.needs));
+        }
+        if !self.tags.is_empty() {
+            frontmatter.insert("tags".to_string(), serde_json::json!(self.tags));
         }
 
-        fn append_str_list(fm: &mut String, key: &str, values: &[&str]) {
-            if !values.is_empty() {
-                let items = values
-                    .iter()
-                    .map(|v| format!("\"{v}\""))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                fm.push_str(&format!("{}: [{}]\n", key, items));
-            }
-        }
-
-        append_str_list(&mut frontmatter, "needs", &self.needs);
-        append_str_list(&mut frontmatter, "tags", &self.tags);
-
-        let content = format!("---\n{frontmatter}---\n{}\n", self.body.unwrap_or("Body"));
+        let json_payload = serde_json::to_string_pretty(&serde_json::Value::Object(frontmatter))
+            .expect("frontmatter should serialize to JSON");
+        let body = self.body.unwrap_or("Body").trim();
+        let content = if body.is_empty() {
+            format!("---\n{json_payload}\n---\n")
+        } else {
+            format!("---\n{json_payload}\n---\n\n{body}\n")
+        };
         fs::write(tasks_dir.join(format!("{}.md", self.id)), content)
             .expect("task file should be written");
     }

@@ -60,15 +60,15 @@ fn test_task_status_helpers() {
 
 #[test]
 fn test_task_frontmatter_deserialization() {
-    let yaml_str = r#"
-id: issue-123
-title: Implement Task Node
-status: todo
-priority: 1
-created_at: "2026-02-21T17:00:00Z"
-needs: ["issue-122"]
-"#;
-    let fm: TaskFrontmatter = serde_saphyr::from_str(yaml_str).expect("Valid task frontmatter");
+    let json_str = r#"{
+        "id": "issue-123",
+        "title": "Implement Task Node",
+        "status": "todo",
+        "priority": 1,
+        "created_at": "2026-02-21T17:00:00Z",
+        "needs": ["issue-122"]
+    }"#;
+    let fm: TaskFrontmatter = serde_json::from_str(json_str).expect("Valid JSON task frontmatter");
     assert_eq!(fm.id, "issue-123");
     assert_eq!(fm.title, "Implement Task Node");
     assert_eq!(fm.status, TaskStatus::todo());
@@ -81,6 +81,18 @@ needs: ["issue-122"]
         fm.tags.is_empty(),
         "Tags should default to empty vec if omitted"
     );
+
+    let yaml_str = r#"
+id: issue-123
+title: Implement Task Node
+status: todo
+priority: 1
+created_at: "2026-02-21T17:00:00Z"
+needs: ["issue-122"]
+"#;
+    let yaml_fm: TaskFrontmatter =
+        serde_saphyr::from_str(yaml_str).expect("Valid legacy YAML task frontmatter");
+    assert_eq!(yaml_fm, fm);
 }
 
 #[test]
@@ -147,12 +159,12 @@ fn test_priority_into_u32() {
 }
 
 #[test]
-fn test_task_node_disk_content_uses_yaml_frontmatter() {
+fn test_task_node_disk_content_uses_json_frontmatter() {
     let node = TaskNode {
         path: PathBuf::from("docs/pebble/task.md"),
         frontmatter: TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "YAML writer".to_string(),
+            title: "JSON writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -172,25 +184,9 @@ fn test_task_node_disk_content_uses_yaml_frontmatter() {
     let content = node
         .get_content_for_disk()
         .expect("task content should render");
-    assert!(
-        content.starts_with("---\n"),
-        "frontmatter should start with YAML delimiter"
-    );
-    assert!(
-        content.contains("\n---\n"),
-        "frontmatter should include YAML closing delimiter"
-    );
-    assert!(
-        content.contains("\nid:"),
-        "frontmatter should use YAML key syntax"
-    );
-    assert!(
-        !content.contains("+++"),
-        "frontmatter should not use TOML delimiters"
-    );
-    assert!(
-        !content.contains("id = "),
-        "frontmatter should not use TOML assignment syntax"
+    assert_eq!(
+        content,
+        "---\n{\n  \"id\": \"issue-123\",\n  \"title\": \"JSON writer\",\n  \"status\": \"todo\",\n  \"created_at\": \"2026-03-01T00:00:00+00:00\"\n}\n---\n\nBody\n"
     );
 }
 
@@ -200,7 +196,7 @@ fn test_task_node_disk_content_elides_empty_collections() {
         path: PathBuf::from("docs/pebble/task.md"),
         frontmatter: TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "YAML writer".to_string(),
+            title: "JSON writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -221,16 +217,17 @@ fn test_task_node_disk_content_elides_empty_collections() {
         .get_content_for_disk()
         .expect("task content should render");
 
-    // Robust assertions: ensure the keys are entirely absent from the frontmatter.
-    // We check for "\nkey:" or "key:" at the start to ensure we aren't matching
-    // substrings in values or other keys.
     assert!(
-        !content.contains("\nneeds:"),
-        "Key 'needs' should be entirely absent from frontmatter, but found:\n{content}"
+        !content.contains("\"needs\""),
+        "Key 'needs' should be absent from frontmatter, but found:\n{content}"
     );
     assert!(
-        !content.contains("\ntags:"),
-        "Key 'tags' should be entirely absent from frontmatter, but found:\n{content}"
+        !content.contains("\"tags\""),
+        "Key 'tags' should be absent from frontmatter, but found:\n{content}"
+    );
+    assert!(
+        !content.contains("\"priority\""),
+        "Key 'priority' should be absent from frontmatter, but found:\n{content}"
     );
 }
 
@@ -240,7 +237,7 @@ fn test_task_node_disk_content_separates_body_with_blank_line() {
         path: PathBuf::from("docs/pebble/task.md"),
         frontmatter: TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "YAML writer".to_string(),
+            title: "JSON writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -262,20 +259,24 @@ fn test_task_node_disk_content_separates_body_with_blank_line() {
         .expect("task content should render");
 
     assert!(
-        content.contains("\n---\n\nBody content\n"),
+        content.contains("\n}\n---\n\nBody content\n"),
         "body should be separated from closing delimiter by a blank line, but got:\n{content}"
     );
 }
 
 #[test]
-fn test_task_node_disk_content_indents_sequence_items() {
+fn test_task_node_disk_content_formats_pretty_json_arrays_and_round_trips() {
+    let mut extra = BTreeMap::new();
+    extra.insert("z_flag".to_string(), serde_json::json!("no"));
+    extra.insert("a_code".to_string(), serde_json::json!("0123"));
+
     let node = TaskNode {
         path: PathBuf::from("docs/pebble/task.md"),
         frontmatter: TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "YAML writer".to_string(),
+            title: "JSON writer".to_string(),
             status: TaskStatus::todo(),
-            priority: None,
+            priority: Some(Priority::new(5).expect("priority 5 is valid")),
             created_at: Some(
                 DateTime::parse_from_rfc3339("2026-03-01T00:00:00Z")
                     .expect("created_at should parse")
@@ -285,7 +286,7 @@ fn test_task_node_disk_content_indents_sequence_items() {
             resolved_at: None,
             needs: vec!["dep-1".to_string()],
             tags: vec!["tag-1".to_string()],
-            extra: BTreeMap::new(),
+            extra,
         },
         body: String::new(),
     };
@@ -294,12 +295,8 @@ fn test_task_node_disk_content_indents_sequence_items() {
         .get_content_for_disk()
         .expect("task content should render");
 
-    assert!(
-        content.contains("needs:\n  - dep-1\n"),
-        "needs sequence items should be indented by 2 spaces, but got:\n{content}"
-    );
-    assert!(
-        content.contains("tags:\n  - tag-1\n"),
-        "tags sequence items should be indented by 2 spaces, but got:\n{content}"
+    assert_eq!(
+        content,
+        "---\n{\n  \"id\": \"issue-123\",\n  \"title\": \"JSON writer\",\n  \"status\": \"todo\",\n  \"priority\": 5,\n  \"created_at\": \"2026-03-01T00:00:00+00:00\",\n  \"needs\": [\n    \"dep-1\"\n  ],\n  \"tags\": [\n    \"tag-1\"\n  ],\n  \"a_code\": \"0123\",\n  \"z_flag\": \"no\"\n}\n---\n"
     );
 }
