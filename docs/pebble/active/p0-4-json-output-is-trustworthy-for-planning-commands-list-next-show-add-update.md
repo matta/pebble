@@ -1,14 +1,15 @@
 ---
-id: pebl-aije2g1xkz
-title: >-
-  P0.4 JSON output is trustworthy for planning commands (`list`, `next`, `show`,
-  `add`, `update`)
-status: done
-created_at: 2026-03-02T01:29:29.670837672+00:00
-resolved_at: 2026-03-02T01:29:29.670837672+00:00
-tags:
-  - bootstrap
-  - self_hosted
+{
+  "id": "pebl-aije2g1xkz",
+  "title": "P0.4 JSON output is trustworthy for planning commands (`list`, `next`, `show`, `add`, `update`)",
+  "status": "done",
+  "created_at": "2026-03-02T01:29:29.670837672+00:00",
+  "resolved_at": "2026-03-02T01:29:29.670837672+00:00",
+  "tags": [
+    "bootstrap",
+    "self_hosted"
+  ]
+}
 ---
 
 Checklist:

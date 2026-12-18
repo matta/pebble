@@ -1,12 +1,15 @@
 ---
-id: pebl-n6xopu3hq3
-title: "P5.4 Graph Behavior: Missing IDs (Dangling Pointers)"
-status: done
-created_at: 2026-03-02T01:29:36.133993048+00:00
-resolved_at: 2026-03-02T01:29:36.133993048+00:00
-tags:
-  - bootstrap
-  - self_hosted
+{
+  "id": "pebl-n6xopu3hq3",
+  "title": "P5.4 Graph Behavior: Missing IDs (Dangling Pointers)",
+  "status": "done",
+  "created_at": "2026-03-02T01:29:36.133993048+00:00",
+  "resolved_at": "2026-03-02T01:29:36.133993048+00:00",
+  "tags": [
+    "bootstrap",
+    "self_hosted"
+  ]
+}
 ---
 
 Checklist:

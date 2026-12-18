@@ -1,12 +1,15 @@
 ---
-id: pebl-MqmhmZ
-title: "TaskStatus enum representation: actionable/closed + nested enums"
-status: done
-created_at: 2026-02-22T23:43:31.512707+00:00
-modified_at: 2026-03-01T22:49:08.643695+00:00
-resolved_at: 2026-03-01T22:49:08.643678+00:00
-tags:
-  - design
+{
+  "id": "pebl-MqmhmZ",
+  "title": "TaskStatus enum representation: actionable/closed + nested enums",
+  "status": "done",
+  "created_at": "2026-02-22T23:43:31.512707+00:00",
+  "modified_at": "2026-03-01T22:49:08.643695+00:00",
+  "resolved_at": "2026-03-01T22:49:08.643678+00:00",
+  "tags": [
+    "design"
+  ]
+}
 ---
 
 ## Context

@@ -1,13 +1,16 @@
 ---
-id: pebl-buDx2q
-title: "Sort order: blocking count overwhelms explicit priority"
-status: done
-created_at: 2026-02-23T05:46:42.776110+00:00
-modified_at: 2026-03-01T23:22:51.870096+00:00
-resolved_at: 2026-03-01T23:22:51.870081+00:00
-tags:
-  - design
-  - sort
+{
+  "id": "pebl-buDx2q",
+  "title": "Sort order: blocking count overwhelms explicit priority",
+  "status": "done",
+  "created_at": "2026-02-23T05:46:42.776110+00:00",
+  "modified_at": "2026-03-01T23:22:51.870096+00:00",
+  "resolved_at": "2026-03-01T23:22:51.870081+00:00",
+  "tags": [
+    "design",
+    "sort"
+  ]
+}
 ---
 
 ## Problem

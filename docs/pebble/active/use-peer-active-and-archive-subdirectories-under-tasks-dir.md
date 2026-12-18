@@ -1,10 +1,12 @@
 ---
-id: pebl-lhp8hukrpg
-title: Use peer active and archive subdirectories under tasks-dir
-status: done
-created_at: 2026-12-17T23:10:28.753255+00:00
-modified_at: 2026-12-17T23:14:37.582986+00:00
-resolved_at: 2026-12-17T23:14:37.582981+00:00
+{
+  "id": "pebl-lhp8hukrpg",
+  "title": "Use peer active and archive subdirectories under tasks-dir",
+  "status": "done",
+  "created_at": "2026-12-17T23:10:28.753255+00:00",
+  "modified_at": "2026-12-17T23:14:37.582986+00:00",
+  "resolved_at": "2026-12-17T23:14:37.582981+00:00"
+}
 ---
 
 - [x] Add layout helpers in task_io.rs (TDD)

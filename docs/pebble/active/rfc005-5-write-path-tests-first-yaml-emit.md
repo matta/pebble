@@ -1,16 +1,20 @@
 ---
-id: pebl-ombr9kv475
-title: RFC005-5 Write-path tests first (YAML emit)
-status: done
-priority: 0
-created_at: 2026-03-01T16:41:38.740487853+00:00
-modified_at: 2026-03-01T17:14:15.926528050+00:00
-resolved_at: 2026-03-01T17:14:15.926528050+00:00
-needs:
-  - pebl-gr537c9can
-tags:
-  - planning
-  - rfc005
+{
+  "id": "pebl-ombr9kv475",
+  "title": "RFC005-5 Write-path tests first (YAML emit)",
+  "status": "done",
+  "priority": 0,
+  "created_at": "2026-03-01T16:41:38.740487853+00:00",
+  "modified_at": "2026-03-01T17:14:15.926528050+00:00",
+  "resolved_at": "2026-03-01T17:14:15.926528050+00:00",
+  "needs": [
+    "pebl-gr537c9can"
+  ],
+  "tags": [
+    "planning",
+    "rfc005"
+  ]
+}
 ---
 
 Execution Note (Manual Tracking During YAML Migration):

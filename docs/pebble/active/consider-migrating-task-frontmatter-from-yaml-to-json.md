@@ -1,11 +1,14 @@
 ---
-id: pebl-n3vub0x47x
-title: Consider migrating task frontmatter from YAML to JSON
-status: todo
-created_at: 2026-12-18T00:12:59.744518+00:00
-tags:
-  - rfc
-  - design
+{
+  "id": "pebl-n3vub0x47x",
+  "title": "Consider migrating task frontmatter from YAML to JSON",
+  "status": "todo",
+  "created_at": "2026-12-18T00:12:59.744518+00:00",
+  "tags": [
+    "rfc",
+    "design"
+  ]
+}
 ---
 
 ## Summary

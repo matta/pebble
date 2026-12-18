@@ -1,12 +1,15 @@
 ---
-id: pebl-gkz8szvfpu
-title: P0.2 Deterministic default ordering for `list` and `next`
-status: done
-created_at: 2026-03-02T01:29:29.204427100+00:00
-resolved_at: 2026-03-02T01:29:29.204427100+00:00
-tags:
-  - bootstrap
-  - self_hosted
+{
+  "id": "pebl-gkz8szvfpu",
+  "title": "P0.2 Deterministic default ordering for `list` and `next`",
+  "status": "done",
+  "created_at": "2026-03-02T01:29:29.204427100+00:00",
+  "resolved_at": "2026-03-02T01:29:29.204427100+00:00",
+  "tags": [
+    "bootstrap",
+    "self_hosted"
+  ]
+}
 ---
 
 Checklist:

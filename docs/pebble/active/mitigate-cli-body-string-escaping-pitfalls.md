@@ -1,10 +1,12 @@
 ---
-id: pebl-vtz46af5jv
-title: Mitigate CLI body string escaping pitfalls
-status: done
-created_at: 2026-02-24T05:37:28.694274+00:00
-modified_at: 2026-03-02T05:21:22.904645249+00:00
-resolved_at: 2026-03-02T05:21:22.904634465+00:00
+{
+  "id": "pebl-vtz46af5jv",
+  "title": "Mitigate CLI body string escaping pitfalls",
+  "status": "done",
+  "created_at": "2026-02-24T05:37:28.694274+00:00",
+  "modified_at": "2026-03-02T05:21:22.904645249+00:00",
+  "resolved_at": "2026-03-02T05:21:22.904634465+00:00"
+}
 ---
 
 ### Problem Statement
