@@ -19,7 +19,17 @@ One module wraps `yaml-edit`: parse, read fields, edit, verify, and write new fi
 ## Do these first
 
 - **Save fixtures from the current JSON writer** before anything changes it. Include what HEAD writes for short and long lists, unknown fields and non-ASCII titles.
-- Save Prettier's version of each, with default options and with `--trailing-comma none`. A script regenerates them with a pinned Prettier. Rust tests must not need Node.
+- Save Prettier's version of each, and of hand-written block YAML, under every option set in RFC section 7.2. A script regenerates them with a pinned Prettier. Rust tests must not need Node.
+- Pass `--no-config --no-editorconfig` in that script, so local settings can't change the fixtures.
+
+What Prettier 3.10.3 did to sample frontmatter:
+
+- Default: trailing commas, short lists collapsed to one line, and **long JSON lists moved below their key**, as `"needs":` and then an indented `[` on the next line. A title containing `"` became single-quoted, with `'` doubled.
+- `singleQuote`: also single-quotes JSON **keys** (`'id': 'pebl-1'`).
+- `proseWrap: always`: folds a long title over several lines, in JSON as well as YAML. Replacing a title must remove all of its lines.
+- `tabWidth: 4`: indents JSON and block lists by four.
+- `trailingComma: none`, `printWidth: 200` and `endOfLine: crlf` each changed the samples too.
+- No effect on the samples: `bracketSpacing`, `useTabs`, `objectWrap`, `quoteProps`, `trailingComma: es5`, and `printWidth: 40`.
 
 ## Parsing
 
@@ -86,7 +96,7 @@ Re-parse the edited text. The intended fields must have their new values, and ev
 - [ ] Parse and read, with per-field problems and positions
 - [ ] Edits: replace, insert, delete, append, remove an item, create a list; removing the last item removes the key
 - [ ] Verification, with a test that forces a bad edit
-- [ ] Writer for new files, stable under Prettier
+- [ ] Writer for new files, stable under Prettier's default options
 - [ ] Edit matrix from RFC section 7.1 with all five assertions, using `serde-saphyr` as the independent parser
 - [ ] Random edits (section 7.3). The prototype's 500,000 did not check untouched lines; these must.
 - [ ] Real files as extra input: the 67 tasks in `docs/pebble/active` as JSON, and as YAML at commit `ad3b8bd`

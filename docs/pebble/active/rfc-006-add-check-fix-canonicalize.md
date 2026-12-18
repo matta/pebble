@@ -30,7 +30,7 @@ Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) section 4.
 
 - [ ] Runs on every input style in RFC section 7.1, and keeps every field's value
 - [ ] A second run changes nothing
-- [ ] Prettier leaves the output alone (extend the fixture script)
+- [ ] Prettier with default options leaves the output alone (extend the fixture script)
 - [ ] Skipped files are reported, and `check` still fails for them
 - [ ] `--help`, `help-json` and `docs/cli-contract.md` updated
 - [ ] RFC 006 marked `FROZEN` once everything is implemented

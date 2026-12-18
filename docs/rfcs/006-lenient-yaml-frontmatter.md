@@ -55,7 +55,7 @@ JSON support exists so that files written by earlier versions keep working. Pebb
 
 ### 3.4 New files
 
-New tasks are written as block-style YAML in schema order, with two-space list indentation, and quotes only where needed. Prettier must leave this output unchanged.
+New tasks are written as block-style YAML in schema order, with two-space list indentation, and quotes only where needed. Prettier must leave this output unchanged under its default options. Other options, such as single quotes, may reformat it, and pebble still reads the result.
 
 ## 4. `check --fix` and `--canonicalize`
 
@@ -203,7 +203,7 @@ Every edit runs against every input style where it applies.
 - CRLF line endings, and no newline at the end of the file
 - Non-ASCII text before the edited field
 - **JSON exactly as current HEAD writes it**
-- **That JSON after Prettier**, with trailing commas, with `--trailing-comma none`, and with lists both short enough to collapse and long enough to wrap
+- **That JSON, and block YAML, after Prettier** under each option set in section 7.2, with lists both short enough to collapse and long enough to wrap
 - Compact single-line JSON, and tab-indented JSON
 
 **Each case asserts that:**
@@ -220,9 +220,20 @@ Assertion 3 allows for a comma added or removed on a neighbouring line in JSON-s
 
 End-to-end tests run the full chain: JSON task from current HEAD, then Prettier, then pebble. They cover `list`, `show`, `next`, `check`, `check --fix`, every kind of `update`, and `--canonicalize`. A second set formats pebble's edited output with Prettier again and confirms that pebble still reads the same values.
 
-Prettier's inputs and outputs are checked in as fixtures, so the Rust tests need no Node. A small script regenerates them with a pinned Prettier version and fails if:
+Prettier's inputs and outputs are checked in as fixtures, so the Rust tests need no Node. The option sets are the ones that change frontmatter:
 
-- Prettier would change a newly created or canonicalized file; or
+- default options
+- `singleQuote`
+- `trailingComma: none`
+- `proseWrap: always`, which folds long titles over several lines
+- `tabWidth: 4`
+- a wide `printWidth`
+- `endOfLine: crlf`
+- `singleQuote`, `trailingComma: none`, `proseWrap: always` and `tabWidth: 4` together
+
+A small script regenerates the fixtures with a pinned Prettier version and fails if:
+
+- Prettier with default options would change a newly created or canonicalized file; or
 - the checked-in fixtures are out of date.
 
 ### 7.3 Random edits
