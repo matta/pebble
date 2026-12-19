@@ -15,7 +15,7 @@
 }
 ---
 
-Tracks the implementation of RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`), which fixes issue #349.
+Tracks the implementation of RFC 006 (`docs/rfcs/006-fail-closed-yaml-frontmatter.md`), which fixes issue #349.
 
 ## Child Tasks
 

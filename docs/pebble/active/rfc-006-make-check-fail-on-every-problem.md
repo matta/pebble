@@ -10,7 +10,7 @@
 }
 ---
 
-Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 5.1, 5.3 and 5.4, using today's parser. Ships first to close the CI hole from issue #349.
+Implements RFC 006 (`docs/rfcs/006-fail-closed-yaml-frontmatter.md`) sections 5.1, 5.3 and 5.4, using today's parser. Ships first to close the CI hole from issue #349.
 
 ## Why
 

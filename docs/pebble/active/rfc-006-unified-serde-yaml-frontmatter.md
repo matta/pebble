@@ -14,7 +14,7 @@
 }
 ---
 
-Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 3, 4, 6, and 7.1–7.3.
+Implements RFC 006 (`docs/rfcs/006-fail-closed-yaml-frontmatter.md`) sections 3, 4, 6, and 7.1–7.3.
 
 ## Starting point
 
