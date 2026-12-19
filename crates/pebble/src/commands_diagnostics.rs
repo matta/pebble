@@ -1,14 +1,16 @@
 use crate::commands::RunContext;
-use crate::graph::TaskGraph;
+use crate::graph::loader::TaskDirScan;
+use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
 use crate::task_io::{TaskLocation, classify_task_location};
-use color_eyre::eyre::Result;
+use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
-use std::fs;
+use std::collections::HashSet;
+use std::path::Path;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
 /// Contains a human-readable message, an identifier for the file (if applicable),
-/// and an optional machine-readable error code.
+/// an optional 1-based line number, and an optional machine-readable error code.
 #[derive(Serialize)]
 pub struct DiagnosticError {
     pub file: String,
@@ -19,101 +21,195 @@ pub struct DiagnosticError {
 }
 
 /// Represents the JSON payload containing diagnostics results.
-/// Includes an overall true/false health indicator and an array of individual issues.
+/// Includes an overall health indicator, detected/parsed file counts, and individual findings.
 #[derive(Serialize)]
 pub struct DiagnosticsOutput {
     pub ok: bool,
+    pub detected: usize,
+    pub parsed: usize,
     pub errors: Vec<DiagnosticError>,
 }
 
-/// Executes a strict graph check for `pebble check`.
-///
-/// By default this exits with an error status if any issues are found. With
-/// `warn_only` enabled it still reports issues but always exits successfully.
-pub fn run_check(ctx: &RunContext, warn_only: bool) -> Result<()> {
-    let errors = collect_diagnostics(ctx)?;
-    let ok = report_diagnostics(ctx, errors)?;
+/// Internal result of running two-stage diagnostics over `tasks-dir`.
+pub(crate) struct DiagnosticsReport {
+    /// Total `*.md` task files detected under `tasks-dir`.
+    pub detected: usize,
+    /// Total detected task files that parsed cleanly.
+    pub parsed: usize,
+    /// All diagnostic findings collected.
+    pub errors: Vec<DiagnosticError>,
+}
 
-    if !ok && !warn_only {
-        // We use a generic Result error here which will be handled by main/color_eyre
-        // and usually results in exit code 1.
-        return Err(color_eyre::eyre::eyre!("Check failed: graph has issues."));
+/// Formats `path` relative to `current_dir` when possible.
+fn display_rel_path(current_dir: &Path, path: &Path) -> String {
+    path.strip_prefix(current_dir)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+/// Prints diagnostic findings to stderr in human-readable form.
+pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
+    eprintln!("Graph is unhealthy.");
+    for err in errors {
+        match err.line {
+            Some(line) => eprintln!("{}:{}: {}", err.file, line, err.message),
+            None => eprintln!("{}: {}", err.file, err.message),
+        }
+    }
+    eprintln!("\nFound {} issue(s).", errors.len());
+}
+
+/// Executes a strict health check for `pebble check`.
+///
+/// Fails with exit code 1 if any file cannot be parsed or any contract finding is present.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` is missing or not a directory, JSON serialization fails,
+/// or any diagnostic finding is present.
+pub fn run_check(ctx: &RunContext) -> Result<()> {
+    let report = collect_diagnostics(ctx)?;
+    let ok = report_diagnostics(ctx, report)?;
+
+    if !ok {
+        return Err(eyre!("Check failed: graph has issues."));
     }
 
     Ok(())
 }
 
 /// Reports diagnostic results to the user based on the requested output format.
-///
-/// Returns `Ok(true)` if the graph is healthy (no issues found).
-/// Returns `Ok(false)` if the graph has diagnostic issues (which are printed to stderr).
-/// Returns `Err` only if an operational failure occurred (e.g., IO error or serialization failure)
-/// that prevented the report from being generated.
-fn report_diagnostics(ctx: &RunContext, errors: Vec<DiagnosticError>) -> Result<bool> {
-    let ok = errors.is_empty();
+fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<bool> {
+    let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if ctx.json {
-        let out = DiagnosticsOutput { ok, errors };
+        let out = DiagnosticsOutput {
+            ok,
+            detected: report.detected,
+            parsed: report.parsed,
+            errors: report.errors,
+        };
         println!("{}", serde_json::to_string(&out)?);
     } else if ok {
-        println!("Graph is healthy. No issues found.");
+        println!("Checked {} task files. No problems found.", report.detected);
     } else {
-        eprintln!("Graph is unhealthy.");
-        for err in &errors {
-            eprintln!("{}: {}", err.file, err.message);
-        }
-        eprintln!("\nFound {} issue(s).", errors.len());
+        print_diagnostics_stderr(&report.errors);
     }
 
     Ok(ok)
 }
 
-pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<Vec<DiagnosticError>> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
+/// Collects two-stage diagnostic findings across `tasks-dir`.
+///
+/// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
+/// duplicate-ID invariants. If any file fails to load or parse in Stage 1, Stage 2 (dangling
+/// `needs` and dependency cycles) is skipped to avoid cascading false reports.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` does not exist or is not a directory.
+pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
+    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
+    let detected = scan.detected;
+    let parsed = scan.parsed;
     let mut errors = Vec::new();
 
-    // 1. Check for duplicate IDs
-    check_duplicate_ids(&graph, &mut errors);
+    collect_stage1_diagnostics(&scan, ctx, &mut errors);
 
-    // 2. Iterate through loaded valid nodes and check dangling needs, unknown keys, and canonicalization.
-    for node in graph.nodes.values() {
-        check_node_diagnostics(&graph, node, ctx, &mut errors);
+    if scan.errors.is_empty() && detected == parsed {
+        collect_stage2_diagnostics(&scan, ctx, &mut errors);
     }
 
-    // 3. Cycle detection
-    check_dependency_cycles(&graph, ctx, &mut errors);
+    sort_diagnostics(&mut errors);
 
-    // Sort to make testing easier
-    errors.sort_by(|a, b| a.file.cmp(&b.file).then(a.message.cmp(&b.message)));
-
-    Ok(errors)
+    Ok(DiagnosticsReport {
+        detected,
+        parsed,
+        errors,
+    })
 }
 
-fn check_duplicate_ids(graph: &TaskGraph, errors: &mut Vec<DiagnosticError>) {
-    for id in &graph.duplicate_ids {
+/// Collects Stage 1 findings: load/parse errors, duplicate IDs, and per-node schema/location checks.
+fn collect_stage1_diagnostics(
+    scan: &TaskDirScan,
+    ctx: &RunContext,
+    errors: &mut Vec<DiagnosticError>,
+) {
+    for err in &scan.errors {
         errors.push(DiagnosticError {
-            file: "<multiple files>".to_string(),
-            line: None,
-            message: format!("Duplicate task ID found: '{}'", id),
-            code: Some("duplicate_id".to_string()),
+            file: display_rel_path(&ctx.current_dir, &err.path),
+            line: err.line,
+            message: err.message.clone(),
+            code: Some(err.code.clone()),
         });
     }
+
+    for (id, copies) in &scan.duplicates {
+        for copy in copies {
+            errors.push(DiagnosticError {
+                file: display_rel_path(&ctx.current_dir, &copy.path),
+                line: None,
+                message: format!("Duplicate task ID found: '{id}'"),
+                code: Some("duplicate_id".to_string()),
+            });
+        }
+    }
+
+    for node in scan.all_parsed_nodes() {
+        check_node_stage1_diagnostics(node, ctx, errors);
+    }
 }
 
-fn check_node_diagnostics(
-    graph: &TaskGraph,
+/// Collects Stage 2 findings: dangling `needs` and dependency cycles (including duplicate-ID nodes).
+fn collect_stage2_diagnostics(
+    scan: &TaskDirScan,
+    ctx: &RunContext,
+    errors: &mut Vec<DiagnosticError>,
+) {
+    let known_ids: HashSet<String> = scan
+        .unique_nodes
+        .keys()
+        .chain(scan.duplicates.keys())
+        .cloned()
+        .collect();
+
+    for node in scan.all_parsed_nodes() {
+        let rel_path = display_rel_path(&ctx.current_dir, &node.path);
+        for need in &node.frontmatter.needs {
+            if !known_ids.contains(need) {
+                errors.push(DiagnosticError {
+                    file: rel_path.clone(),
+                    line: None,
+                    message: format!("Dangling reference in 'needs': '{need}' not found"),
+                    code: Some("dangling_need".to_string()),
+                });
+            }
+        }
+    }
+
+    check_dependency_cycles(scan, ctx, errors);
+}
+
+/// Sorts diagnostic findings deterministically by file, line, code, and message.
+fn sort_diagnostics(errors: &mut [DiagnosticError]) {
+    errors.sort_by(|a, b| {
+        a.file
+            .cmp(&b.file)
+            .then(a.line.cmp(&b.line))
+            .then(a.code.cmp(&b.code))
+            .then(a.message.cmp(&b.message))
+    });
+}
+
+/// Validates per-node Stage 1 invariants (location, required `created_at`, and unknown keys).
+fn check_node_stage1_diagnostics(
     node: &TaskNode,
     ctx: &RunContext,
     errors: &mut Vec<DiagnosticError>,
 ) {
-    let rel_path = node
-        .path
-        .strip_prefix(&ctx.current_dir)
-        .unwrap_or(&node.path)
-        .display()
-        .to_string();
+    let rel_path = display_rel_path(&ctx.current_dir, &node.path);
 
-    // Location invariants
     let location = classify_task_location(&ctx.tasks_dir, &node.path);
     if location == TaskLocation::Archive && node.frontmatter.status.is_actionable() {
         errors.push(DiagnosticError {
@@ -131,7 +227,6 @@ fn check_node_diagnostics(
         });
     }
 
-    // Missing required keys
     if node.frontmatter.created_at.is_none() {
         errors.push(DiagnosticError {
             file: rel_path.clone(),
@@ -141,44 +236,23 @@ fn check_node_diagnostics(
         });
     }
 
-    // Unknown keys
     for key in node.frontmatter.extra.keys() {
         errors.push(DiagnosticError {
             file: rel_path.clone(),
             line: None,
-            message: format!("Unknown frontmatter key: '{}'", key),
+            message: format!("Unknown frontmatter key: '{key}'"),
             code: Some("unknown_key".to_string()),
-        });
-    }
-
-    // Dangling references
-    for need in &node.frontmatter.needs {
-        if !graph.nodes.contains_key(need) {
-            errors.push(DiagnosticError {
-                file: rel_path.clone(),
-                line: None,
-                message: format!("Dangling reference in 'needs': '{}' not found", need),
-                code: Some("dangling_need".to_string()),
-            });
-        }
-    }
-
-    // 4. Check for uncanonical task file content (e.g., frontmatter formatting or trailing newlines)
-    if let Ok(disk_content) = fs::read_to_string(&node.path)
-        && let Ok(canonical_content) = node.get_content_for_disk()
-        && disk_content != canonical_content
-    {
-        errors.push(DiagnosticError {
-            file: rel_path.clone(),
-            line: None,
-            message: "Task file is not canonical".to_string(),
-            code: Some("uncanonical_file".to_string()),
         });
     }
 }
 
-fn check_dependency_cycles(graph: &TaskGraph, ctx: &RunContext, errors: &mut Vec<DiagnosticError>) {
-    let scc_data = graph.compute_sccs();
+/// Detects dependency cycles across all parsed nodes (including duplicate-ID copies).
+fn check_dependency_cycles(
+    scan: &TaskDirScan,
+    ctx: &RunContext,
+    errors: &mut Vec<DiagnosticError>,
+) {
+    let scc_data = TaskGraph::compute_sccs_for_nodes(scan.all_parsed_nodes());
     for scc in &scc_data.sccs {
         if scc_data.is_cycle(scc) {
             let mut cycle_ids = scc.clone();
@@ -186,20 +260,23 @@ fn check_dependency_cycles(graph: &TaskGraph, ctx: &RunContext, errors: &mut Vec
             let message = format!("Dependency cycle detected: {}", cycle_ids.join(", "));
 
             for id in scc {
-                if let Some(node) = graph.nodes.get(id) {
-                    let rel_path = node
-                        .path
-                        .strip_prefix(&ctx.current_dir)
-                        .unwrap_or(&node.path)
-                        .display()
-                        .to_string();
-
+                if let Some(node) = scan.unique_nodes.get(id) {
                     errors.push(DiagnosticError {
-                        file: rel_path,
+                        file: display_rel_path(&ctx.current_dir, &node.path),
                         line: None,
                         message: message.clone(),
                         code: Some("dependency_cycle".to_string()),
                     });
+                }
+                if let Some(copies) = scan.duplicates.get(id) {
+                    for copy in copies {
+                        errors.push(DiagnosticError {
+                            file: display_rel_path(&ctx.current_dir, &copy.path),
+                            line: None,
+                            message: message.clone(),
+                            code: Some("dependency_cycle".to_string()),
+                        });
+                    }
                 }
             }
         }

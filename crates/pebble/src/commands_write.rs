@@ -154,6 +154,7 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
 
     if let Some(b) = mutations.body {
         node.body = b;
+        node.raw_body_suffix = None;
     }
     if let Some(a) = mutations.append_body
         && !a.is_empty()
@@ -165,6 +166,7 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
             node.body.push_str("\n\n");
             node.body.push_str(&a);
         }
+        node.raw_body_suffix = None;
     }
 
     Ok(())
@@ -303,12 +305,6 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         remove_blocks,
     } = input;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
-    if graph.is_duplicate_id(&id) {
-        return Err(eyre!(
-            "Duplicate task ID '{}' found in multiple files; cannot safely target this ID.",
-            id
-        ));
-    }
     let mut node = graph
         .nodes
         .remove(&id)

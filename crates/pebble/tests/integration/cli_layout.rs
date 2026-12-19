@@ -192,12 +192,7 @@ fn test_check_healthy_with_active_subfolders_and_archived_dependency() -> Result
     fs::write(active_dir.join("PROJ-ACT.md"), active_root)?;
     fs::write(active_sub_dir.join("PROJ-SUB.md"), active_sub)?;
 
-    for args in [
-        vec!["check"],
-        vec!["check", "--warn-only"],
-        vec!["check", "--json"],
-        vec!["check", "--warn-only", "--json"],
-    ] {
+    for args in [vec!["check"], vec!["check", "--json"]] {
         let output = env.pebble().args(&args).output()?;
         assert!(
             output.status.success(),
@@ -207,6 +202,8 @@ fn test_check_healthy_with_active_subfolders_and_archived_dependency() -> Result
         if args.contains(&"--json") {
             let json: Value = serde_json::from_slice(&output.stdout)?;
             assert_eq!(json["ok"], true);
+            assert_eq!(json["detected"], 3);
+            assert_eq!(json["parsed"], 3);
             assert_eq!(
                 json["errors"]
                     .as_array()
@@ -217,7 +214,7 @@ fn test_check_healthy_with_active_subfolders_and_archived_dependency() -> Result
         } else {
             assert_eq!(
                 String::from_utf8_lossy(&output.stdout),
-                "Graph is healthy. No issues found.\n"
+                "Checked 3 task files. No problems found.\n"
             );
         }
     }
@@ -257,15 +254,6 @@ fn test_check_flags_actionable_tasks_in_archive_without_moving_on_fix() -> Resul
             errors.iter().any(|e| e["code"] == "actionable_in_archive"),
             "expected actionable_in_archive in {errors:?}"
         );
-
-        // Warn-only exits 0 with same diagnostic
-        let warn = env
-            .pebble()
-            .args(["check", "--warn-only", "--json"])
-            .output()?;
-        assert!(warn.status.success());
-        let warn_json: Value = serde_json::from_slice(&warn.stdout)?;
-        assert_eq!(warn_json, strict_json);
 
         // --fix does not move file and still exits 1 with finding
         let fix = env.pebble().args(["check", "--fix", "--json"]).output()?;
@@ -336,7 +324,7 @@ fn test_check_flags_misplaced_tasks_outside_active_and_archive() -> Result<()> {
     );
     assert!(stray_root.is_file());
     assert!(stray_other.is_file());
-    assert!(fs::read_to_string(&stray_root)?.contains("\"created_at\":"));
+    assert!(fs::read_to_string(&stray_root)?.contains("created_at:"));
     assert!(!env.tasks_dir.join("active/stray.md").exists());
 
     Ok(())

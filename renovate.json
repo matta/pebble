@@ -23,11 +23,6 @@
       "minimumReleaseAge": "14 days"
     },
     {
-      "matchManagers": ["cargo"],
-      "matchPackageNames": ["serde-saphyr"],
-      "enabled": false
-    },
-    {
       "matchUpdateTypes": ["major"],
       "minimumReleaseAge": "28 days"
     }

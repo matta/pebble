@@ -132,8 +132,11 @@ fn test_archive_collision_appends_numeric_suffix() {
 
     let archive_dir = env.tasks_dir.join("archive");
     fs::create_dir_all(&archive_dir).expect("archive directory should be created");
-    fs::write(archive_dir.join("PROJ-COLL.md"), "already here")
-        .expect("archive file should be written");
+    fs::write(
+        archive_dir.join("PROJ-COLL.md"),
+        "---\n{\n  \"id\": \"PROJ-COLL-EXISTING\",\n  \"title\": \"Existing Archive\",\n  \"status\": \"done\",\n  \"created_at\": \"2024-01-01T00:00:00+00:00\",\n  \"resolved_at\": \"2024-01-01T00:00:00+00:00\"\n}\n---\n",
+    )
+    .expect("archive file should be written");
 
     let output = env
         .pebble()
@@ -310,29 +313,14 @@ fn test_archive_does_not_clobber_or_hang_on_dangling_symlink() {
         .output()
         .expect("pebble command should execute successfully");
 
-    assert!(
-        output.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let json: Value = serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
-    let archived = json["archived"]
-        .as_array()
-        .expect("archived should be an array");
-    assert_eq!(archived.len(), 1);
-    assert_eq!(archived[0]["id"], "PROJ-LINK");
-    assert_eq!(archived[0]["moved_to"], "archive/PROJ-LINK-2.md");
-
-    assert!(!env.tasks_dir.join("PROJ-LINK.md").exists());
+    // Broken .md symlinks inside tasks-dir fail closed under C1/C2 without clobbering or hanging.
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(env.tasks_dir.join("PROJ-LINK.md").exists());
     assert!(
         fs::symlink_metadata(&symlink_path)
             .expect("dangling symlink metadata should still exist")
             .file_type()
             .is_symlink()
     );
-    let moved_path = archive_dir.join("PROJ-LINK-2.md");
-    assert!(moved_path.exists());
-    let moved_contents = fs::read_to_string(&moved_path).expect("archived file should be readable");
-    assert!(moved_contents.contains("PROJ-LINK"));
 }

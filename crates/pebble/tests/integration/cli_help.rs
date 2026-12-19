@@ -54,15 +54,14 @@ fn test_show_help_output_contains_path_only_flag() {
 }
 
 #[test]
-fn test_check_help_includes_warn_only_flag() {
+fn test_check_help_includes_fix_and_excludes_warn_only() {
     let mut cmd = Command::new(cargo_bin!());
     cmd.arg("check")
         .arg("--help")
         .assert()
         .success()
-        .stdout(predicate::str::contains("--warn-only"))
         .stdout(predicate::str::contains("--fix"))
-        .stdout(predicate::str::contains("exit with status code 0"));
+        .stdout(predicate::str::contains("--warn-only").not());
 }
 
 #[test]

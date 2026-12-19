@@ -8,10 +8,9 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
-    TaskNode {
-        path: PathBuf::from(format!("{id}.md")),
-        body: String::new(),
-        frontmatter: TaskFrontmatter {
+    TaskNode::new(
+        PathBuf::from(format!("{id}.md")),
+        TaskFrontmatter {
             id: id.to_string(),
             title: id.to_string(),
             status,
@@ -27,7 +26,8 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
             tags: vec![],
             extra: BTreeMap::new(),
         },
-    }
+        String::new(),
+    )
 }
 
 #[test]

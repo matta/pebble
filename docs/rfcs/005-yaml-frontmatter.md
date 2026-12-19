@@ -1,5 +1,6 @@
-[STATUS: DRAFT]
+[STATUS: SUPERSEDED]
 Supersedes: RFC 004
+Superseded-By: RFC 006
 
 # RFC 005: YAML Frontmatter (via `serde-saphyr`)
 

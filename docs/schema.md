@@ -3,7 +3,7 @@
 Pebble uses a Markdown-native storage model. Each task is represented as a single Markdown file located within the configured tasks directory. 
 
 The file consists of two parts:
-1. **JSON Frontmatter**: Contains all structured metadata and graph edges as a JSON object delimited by `---` (with indefinite read-only support for legacy YAML frontmatter).
+1. **YAML Frontmatter**: Contains all structured metadata and graph edges as a YAML 1.2 mapping delimited by column-0 `---` lines (which naturally reads legacy JSON frontmatter and Prettier-formatted YAML). CLI writes emit clean block-style YAML while preserving the Markdown body byte-for-byte.
 2. **Markdown Body**: Contains free-form description, notes, conversational elements, and checklists, separated from the frontmatter.
 
 ## Rust Schema Definitions
@@ -31,7 +31,7 @@ bounded_integer::bounded_integer! {
     pub struct Priority(0, 99);
 }
 
-/// Represents the exact structure of the front matter (JSON canonical, legacy YAML readable).
+/// Represents the exact structure of the YAML 1.2 frontmatter (block YAML on write; any valid YAML 1.2 / JSON mapping on read).
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct TaskFrontmatter {
     pub id: String,
@@ -93,5 +93,4 @@ Unknown frontmatter keys are **not** fatal for normal reads and are never remove
 
 * **Read commands** ignore unknown keys without warning.
 * **`pebble check`** reports unknown fields as findings and exits non-zero.
-* **`pebble check --warn-only`** reports the same findings but exits `0`.
 * **`pebble check --fix`** reports unknown fields as findings, does **not** remove them, and exits non-zero while any findings remain.

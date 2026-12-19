@@ -49,12 +49,12 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 ## File Scanning & Error Handling
 
-* The CLI **recursively** treats every `*.md` file under `tasks-dir` as a potential task file, loading both active and archived tasks into the task graph.
+* The CLI **recursively** treats every `*.md` file under `tasks-dir` (case-insensitive `.md` extension, with no exempt filenames; other extensions are ignored) as a task file, loading both active and archived tasks into the task graph.
 * Within `tasks-dir`, active tasks live in the `active/` peer subdirectory and archived tasks live in the `archive/` peer subdirectory. Both subdirectories are created lazily on first write (`pebble add`, reopening via `pebble update`, or `pebble archive`), while `pebble init` creates only `tasks-dir`.
-* If a file contains unparseable frontmatter (JSON or legacy YAML), the CLI skips it with a warning to `stderr`.
-* If multiple files share the same `id`, read commands skip all files with that ID (logging a warning to `stderr`). Write commands targeting a duplicated ID fail with a clear error.
-* Tasks missing required schema keys (for example `created_at`) may still be loaded for repair workflows; `pebble check` reports them as schema issues and `pebble check --fix` can backfill supported fields.
-* Unknown frontmatter keys are ignored by read commands (no warnings). `pebble check` and `pebble check --warn-only` report them as findings. `pebble check --fix` reports them as findings but does not remove unknown fields.
+* If `tasks-dir` does not exist, commands fail with guidance to run `pebble init`. An existing empty `tasks-dir` succeeds with zero tasks.
+* Commands fail closed on any unreadable/non-UTF-8/unparseable `*.md` file, bad known-field data, or duplicate task `id` in files they load.
+* Tasks missing `created_at` remain loadable for normal commands and repair workflows; `pebble check` reports them as schema issues and `pebble check --fix` backfills `created_at`.
+* Unknown frontmatter keys are ignored and preserved by non-`check` commands (no warnings). `pebble check` reports them as findings and exits non-zero. `pebble check --fix` reports them as findings without removing them.
 * Renaming or moving a file within `tasks-dir` does not change the `id` and does not break references — the frontmatter `id` is canonical; filenames are advisory.
 * The CLI never rewrites the frontmatter `id` for an existing task file.
 
@@ -134,9 +134,8 @@ In addition to the general requirements above, each command's `--help` **MUST** 
     * Destination path behavior (`<tasks-dir>/archive/`), idempotency, and filename collision handling.
 * `pebble check`
     * Read-only diagnostics scope and non-mutating behavior.
-    * Default strict behavior (non-zero exit on issues, including layout findings).
-    * `--warn-only` behavior (same diagnostics, exit code `0`).
-    * `--fix` behavior: what repairs are allowed, what is explicitly not rewritten (including not moving files), and that findings are reported to `stderr`.
+    * Strict fail-closed behavior (non-zero exit on any parse error, schema violation, duplicate ID, graph issue, or layout finding).
+    * `--fix` behavior: what repairs are allowed, what is explicitly not rewritten (including not moving files or mutating unparseable files), and that findings are reported to `stderr`.
     * `--fix` exit behavior: non-zero if any findings remain after attempted repairs.
 
 If any command omits its command-specific semantics above, its `--help` output is incomplete.
@@ -186,7 +185,7 @@ Field shape, presence, ordering, and naming in `help-json` output **may change b
 ## Timestamp Rules
 
 * `created_at` is set to the current UTC time on `pebble add`.
-* Missing `created_at` is a schema issue reported by `pebble check` and `pebble check --warn-only`.
+* Missing `created_at` is a schema issue reported by `pebble check`.
 * `modified_at` is automatically set to the current UTC time on every `pebble update` invocation.
 * `resolved_at` is automatically set to the current UTC time when `pebble update` transitions a task's status to `done` or `canceled` (if not already set).
 * `resolved_at` is automatically cleared when `pebble update` transitions a task's status away from `done` or `canceled`.
@@ -307,24 +306,25 @@ Automated lifecycle manager that sweeps non-archived completed (`done`, `cancele
 ## Validation & Diagnostics
 
 ### `pebble check`
-Read-only graph verification tool by default. With `--fix`, applies safe deterministic repairs before reporting remaining findings.
+Read-only strict verification tool by default. With `--fix`, applies safe deterministic repairs before reporting remaining findings.
 * **Inputs**:
-    * `--warn-only`: report issues but always exit with status code `0`.
     * `--fix`: apply safe deterministic repairs (for example, backfilling `created_at`) before reporting remaining findings.
-    * `--warn-only` and `--fix` are mutually exclusive.
-* **Default behavior** (without `--warn-only`): exits with a non-zero status code if graph or schema errors exist.
+* **Fail-closed two-stage behavior**: exits with status code `1` if any `*.md` file under `tasks-dir` fails to load or parse (`detected != parsed`) or if any contract finding exists. Stage 1 validates every `*.md` file and duplicate IDs; if any file fails to parse in Stage 1, Stage 2 (dangling `needs` and cycles) is skipped to avoid cascading false reports.
 * **Checks Performed**:
+    * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
-    * **Duplicate Task IDs**: reports when multiple files declare the same `id`.
+    * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.
     * **Dangling References**: reports when a task lists a `needs` ID that does not exist in the graph.
     * **Dependency Cycles**: reports circular dependencies (for example, A needs B, B needs A).
     * **Actionable Tasks in Archive** (`actionable_in_archive`): reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
-    * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter/formatting in place without moving files).
-* **Output (`--json`)**:
-    * `pebble check` / `pebble check --warn-only`: `{"ok": bool, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
-    * `pebble check --fix`: `{"ok": bool, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
+    * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter in place without moving files).
+* **Output**:
+    * Human success: `Checked <N> task files. No problems found.`
+    * `pebble check --json`: `{"ok": bool, "detected": N, "parsed": M, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
+    * `pebble check --fix --json`: `{"ok": bool, "detected": N, "parsed": M, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
 * **`--fix` semantics**:
+    * Refuses to mutate unparseable files or ambiguous duplicate-ID copies.
     * Repairs currently include backfilling missing `created_at`.
     * Unknown keys are reported as findings and preserved.
     * Dependency edges are never rewritten.

@@ -140,8 +140,11 @@ resolved_at: "{now}"
     // Also pre-create a file in archive to trigger collision
     let archive_dir = env.tasks_dir.join("archive");
     fs::create_dir_all(&archive_dir).expect("archive directory should be created");
-    fs::write(archive_dir.join("PROJ-old.md"), "already here")
-        .expect("archive file should be written");
+    fs::write(
+        archive_dir.join("PROJ-old.md"),
+        "---\n{\n  \"id\": \"PROJ-old-existing\",\n  \"title\": \"Existing Archive\",\n  \"status\": \"done\",\n  \"created_at\": \"2024-01-01T00:00:00+00:00\",\n  \"resolved_at\": \"2024-01-01T00:00:00+00:00\"\n}\n---\n",
+    )
+    .expect("archive file should be written");
 
     let output = env
         .pebble()
@@ -287,7 +290,7 @@ fn test_update_no_changes_does_not_modify_disk() {
 
     // Verify Y actually needs X
     let content_y = fs::read_to_string(&path_y).expect("read y");
-    assert!(content_y.contains("\"needs\": [\n    \"X\"\n  ]"));
+    assert!(content_y.contains("needs:\n  - X"));
 }
 
 #[test]
@@ -320,24 +323,24 @@ fn test_update_body_and_append_body_together() {
 }
 
 #[test]
-fn test_update_rewrites_legacy_yaml_task_to_canonical_json() {
+fn test_update_rewrites_legacy_json_task_to_block_yaml_and_preserves_body() {
     let env = setup_test_env();
     let active_dir = env.tasks_dir.join("active");
     fs::create_dir_all(&active_dir).expect("active dir");
     let task_path = active_dir.join("legacy.md");
     fs::write(
         &task_path,
-        "---\nid: PROJ-YAML\ntitle: Legacy YAML\nstatus: todo\ncreated_at: 2026-01-01T00:00:00+00:00\n---\n\nKeep this body\n",
+        "---\n{\n  \"id\": \"PROJ-JSON\",\n  \"title\": \"Legacy JSON\",\n  \"status\": \"todo\",\n  \"created_at\": \"2026-01-01T00:00:00+00:00\"\n}\n---\n\nKeep this body\n",
     )
-    .expect("seed yaml task");
+    .expect("seed json task");
 
     env.pebble()
-        .args(["update", "PROJ-YAML", "--status", "in_progress"])
+        .args(["update", "PROJ-JSON", "--status", "in_progress"])
         .assert()
         .success();
 
     let updated = fs::read_to_string(&task_path).expect("read updated file");
-    assert!(updated.starts_with("---\n{\n"));
-    assert!(updated.contains("\"status\": \"in_progress\""));
-    assert!(updated.contains("\n}\n---\n\nKeep this body\n"));
+    assert!(updated.starts_with("---\nid: PROJ-JSON\n"));
+    assert!(updated.contains("status: in_progress\n"));
+    assert!(updated.contains("\n---\n\nKeep this body\n"));
 }

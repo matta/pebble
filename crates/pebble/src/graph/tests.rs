@@ -7,10 +7,9 @@ use std::collections::{BTreeMap, HashMap};
 mod load;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
-    TaskNode {
-        path: Path::new("").to_path_buf(),
-        body: "".to_string(),
-        frontmatter: TaskFrontmatter {
+    TaskNode::new(
+        Path::new("").to_path_buf(),
+        TaskFrontmatter {
             id: id.to_string(),
             title: id.to_string(),
             status,
@@ -26,7 +25,8 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
             tags: vec![],
             extra: BTreeMap::new(),
         },
-    }
+        String::new(),
+    )
 }
 
 #[test]

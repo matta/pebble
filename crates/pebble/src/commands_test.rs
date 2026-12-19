@@ -9,26 +9,30 @@ use std::fs;
 use std::path::PathBuf;
 use tempfile::tempdir;
 
-fn assert_json_frontmatter(content: &str) {
+fn assert_yaml_frontmatter(content: &str) {
     assert!(
-        content.starts_with("---\n{\n"),
-        "task file should start with --- and JSON object"
+        content.starts_with("---\n"),
+        "task file should start with --- delimiter"
     );
     assert!(
-        content.contains("\n}\n---\n"),
-        "task file should include closing JSON object and --- delimiter"
+        !content.starts_with("---\n{"),
+        "frontmatter should be block YAML, not JSON"
     );
     assert!(
-        content.contains("  \"id\":"),
-        "frontmatter should use JSON key syntax for id"
+        content.contains("\n---\n"),
+        "task file should include closing --- delimiter"
     );
     assert!(
-        content.contains("  \"title\":"),
-        "frontmatter should include title in JSON syntax"
+        content.contains("id: "),
+        "frontmatter should use YAML key syntax for id"
     );
     assert!(
-        content.contains("  \"status\":"),
-        "frontmatter should include status in JSON syntax"
+        content.contains("title: "),
+        "frontmatter should include title in YAML syntax"
+    );
+    assert!(
+        content.contains("status: "),
+        "frontmatter should include status in YAML syntax"
     );
     assert!(
         !content.contains("+++"),
@@ -56,6 +60,7 @@ fn add_task(ctx: &RunContext, title: &str) {
 fn test_init_and_add() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
+    fs::create_dir_all(current_dir.join("docs/pebble")).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
@@ -137,6 +142,7 @@ fn test_add_slug_filename() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
+    fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
@@ -202,10 +208,11 @@ fn test_add_slug_filename() {
 }
 
 #[test]
-fn test_add_writes_json_frontmatter() {
+fn test_add_writes_yaml_frontmatter() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
+    fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
@@ -219,7 +226,7 @@ fn test_add_writes_json_frontmatter() {
         json: false,
     };
 
-    add_task(&ctx, "JSON frontmatter from add");
+    add_task(&ctx, "YAML frontmatter from add");
 
     let task_file = fs::read_dir(tasks_dir.join("active"))
         .expect("active tasks directory should be readable")
@@ -229,11 +236,11 @@ fn test_add_writes_json_frontmatter() {
         .expect("add should create one markdown task file");
 
     let content = fs::read_to_string(task_file).expect("task file should be readable");
-    assert_json_frontmatter(&content);
+    assert_yaml_frontmatter(&content);
 }
 
 #[test]
-fn test_update_migrates_legacy_yaml_to_json_frontmatter() {
+fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
@@ -255,10 +262,12 @@ fn test_update_migrates_legacy_yaml_to_json_frontmatter() {
     fs::write(
         &task_path,
         r#"---
-id: TEST-1
-title: Existing task
-status: todo
-created_at: "2026-03-01T00:00:00Z"
+{
+  "id": "TEST-1",
+  "title": "Existing task",
+  "status": "todo",
+  "created_at": "2026-03-01T00:00:00Z"
+}
 ---
 Body
 "#,
@@ -286,5 +295,6 @@ Body
     .expect("update should execute successfully");
 
     let content = fs::read_to_string(task_path).expect("updated task file should be readable");
-    assert_json_frontmatter(&content);
+    assert_yaml_frontmatter(&content);
+    assert!(content.contains("title: Updated task"));
 }
