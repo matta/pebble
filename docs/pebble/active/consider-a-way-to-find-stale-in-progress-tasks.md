@@ -1,10 +1,11 @@
 ---
 id: pebl-2ygpgifelm
 title: Consider a way to find stale in-progress tasks
-status: todo
+status: canceled
 priority: 90
 created_at: 2026-12-19T02:15:28.829769+00:00
-modified_at: 2026-12-19T02:31:29.956552+00:00
+modified_at: 2026-12-19T02:41:36.956098+00:00
+resolved_at: 2026-12-19T02:41:36.956093+00:00
 tags:
   - cli
   - design
@@ -25,21 +26,9 @@ Finished or abandoned work stays open, which makes `pebble next` less trustworth
 
 Template task: `pebl-nv6xovqnvv`.
 
-## Hand edits don't update `modified_at`
+## Decisions
 
-`docs/schema.md` calls `modified_at` a "clear, deterministic indicator of stale or neglected tasks", but only the CLI sets it. An agent that edits a task body directly leaves it unchanged, so a filter based on `modified_at` alone would report active tasks as stale.
+Made by the user on 2026-12-18:
 
-**Likely answer: git dates.** Use the later of `modified_at` and the file's last commit date. This needs no new field and no repair step. Catches:
-
-- It needs a git checkout with full history.
-- Uncommitted edits need separate handling.
-- Bulk reformatting commits make every task look fresh.
-
-**Considered: a content hash in the frontmatter**, to detect when `modified_at` should be updated. Reasons against:
-
-- It shows that a file changed, not when. `modified_at` would get the date of detection.
-- Something has to act on a mismatch. If `check` fails, every hand edit breaks CI until someone runs a fix. If `check` only warns, it gets ignored. If read commands repair it, `pebble list` writes files.
-- Branches that update different parts of one task would conflict on the hash line, and a clean merge of two body edits leaves a wrong hash.
-- `docs/schema.md` leaves audit trails to git history, to avoid "write contention, metadata bloat, and manual synchronization effort".
-
-Reconsider the hash if pebble has to work without git, or has to detect edits that bypass the CLI for their own sake.
+- Canceled. `pebble list --status in_progress --sort modified_at` already lists the oldest tasks first, and the workflow guide will mention it (`pebl-nv6xovqnvv`).
+- The idea of using git dates to notice hand edits is kept in `pebl-96rg191tt2`.
