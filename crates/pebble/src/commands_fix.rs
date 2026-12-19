@@ -3,6 +3,7 @@ use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr}
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
 use crate::task_io::current_task_time;
+use crate::task_write::{StagedEdit, commit_all};
 use color_eyre::eyre::{Result, eyre};
 
 /// Executes repair behavior for `pebble check --fix`.
@@ -17,13 +18,16 @@ use color_eyre::eyre::{Result, eyre};
 pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let mut scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let mut modified_ids = Vec::new();
+    let mut staged = Vec::new();
 
     for (id, node) in scan.unique_nodes.iter_mut() {
-        if repair_node(node)? {
+        if repair_node(node) {
+            staged.push(StagedEdit::new(node)?);
             modified_ids.push(id.clone());
         }
     }
 
+    commit_all(staged)?;
     modified_ids.sort();
 
     let report = collect_diagnostics(ctx)?;
@@ -57,13 +61,12 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     }
 }
 
-/// Applies deterministic repairs (backfilling missing `created_at`) to `node`.
-fn repair_node(node: &mut TaskNode) -> Result<bool> {
+/// Applies deterministic repairs (backfilling missing `created_at`) to `node` in memory, and returns whether it changed.
+fn repair_node(node: &mut TaskNode) -> bool {
     if node.frontmatter.created_at.is_none() {
         node.frontmatter.created_at = Some(current_task_time());
-        node.write_to_disk()?;
-        return Ok(true);
+        return true;
     }
 
-    Ok(false)
+    false
 }

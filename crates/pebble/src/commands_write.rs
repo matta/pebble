@@ -7,6 +7,7 @@ use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::task_io::{
     active_dir, current_task_time, is_archived_path, next_available_destination_path,
 };
+use crate::task_write::{StagedEdit, commit_all};
 use color_eyre::eyre::{Result, eyre};
 use std::collections::HashSet;
 use std::fs;
@@ -16,15 +17,23 @@ fn path_to_lossy_json_string(path: &Path) -> String {
     path.as_os_str().to_string_lossy().into_owned()
 }
 
+/// Adds `source_node` to the `needs` of each add target and takes it out of each remove target.
+///
+/// A target in both lists is only removed from. Returns the staged edits of the targets that changed;
+/// a change to `source_node` itself is left for the caller to write.
 fn apply_reverse_update(
     graph: &mut TaskGraph,
     source_node: &mut TaskNode,
     add_targets: Vec<String>,
     remove_targets: Vec<String>,
-) -> Result<()> {
+) -> Result<Vec<StagedEdit>> {
     let source_id = source_node.frontmatter.id.clone();
+    let mut staged = Vec::new();
 
     for target_id in add_targets {
+        if remove_targets.contains(&target_id) {
+            continue;
+        }
         if target_id == source_id {
             if !source_node
                 .frontmatter
@@ -51,7 +60,7 @@ fn apply_reverse_update(
         }
         target_node.frontmatter.needs.push(source_id.clone());
         target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
+        staged.push(StagedEdit::new(&target_node)?);
         graph.nodes.insert(target_id, target_node);
     }
 
@@ -77,11 +86,11 @@ fn apply_reverse_update(
             continue;
         }
         target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
+        staged.push(StagedEdit::new(&target_node)?);
         graph.nodes.insert(target_id, target_node);
     }
 
-    Ok(())
+    Ok(staged)
 }
 
 struct UpdateMutations {
@@ -272,12 +281,11 @@ fn persist_updated_node(
         let old_path = node.path.clone();
         let new_path = next_available_destination_path(&dest_dir, &old_path, |p| p.exists())?;
         node.frontmatter.modified_at = Some(current_task_time());
-        node.write_to_disk()?;
-        fs::rename(&old_path, &new_path)?;
+        StagedEdit::new(node)?.commit_with_move(&old_path, &new_path)?;
         node.path = new_path;
     } else if node != original_node {
         node.frontmatter.modified_at = Some(current_task_time());
-        node.write_to_disk()?;
+        StagedEdit::new(node)?.commit()?;
     }
 
     Ok(())
@@ -336,13 +344,14 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
             remove_needs,
         },
     )?;
-    apply_reverse_update(
+    let staged_targets = apply_reverse_update(
         &mut graph,
         &mut node,
         add_blocks_targets,
         remove_blocks_targets,
     )?;
 
+    // This stages the task's own file before it commits it, so everything is staged by then.
     persist_updated_node(
         ctx,
         &mut node,
@@ -350,6 +359,7 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         was_archived,
         status_requested,
     )?;
+    commit_all(staged_targets)?;
 
     if ctx.json {
         graph

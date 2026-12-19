@@ -4,17 +4,18 @@ use crate::commands::{
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::task_io::{active_dir, current_task_time};
-use color_eyre::eyre::{Result, eyre};
+use crate::task_write::{StagedEdit, StagedNewTask, commit_all};
+use color_eyre::eyre::Result;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Error, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const ID_ALPHABET: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
     'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y', 'z',
 ];
 const MAX_SLUG_LEN: usize = 80;
+const MAX_FILENAME_ATTEMPTS: usize = 1000;
 
 fn required_random_id_length(n: usize) -> usize {
     if n == 0 {
@@ -27,11 +28,13 @@ fn required_random_id_length(n: usize) -> usize {
     l.ceil().max(8.0) as usize
 }
 
+/// Adds `new_id` to the `needs` of each target, and returns the staged edits.
 fn apply_reverse_blocks(
     graph: &mut TaskGraph,
     block_targets: Vec<String>,
     new_id: &str,
-) -> Result<()> {
+) -> Result<Vec<StagedEdit>> {
+    let mut staged = Vec::new();
     for target_id in block_targets {
         let mut target_node = graph
             .nodes
@@ -50,10 +53,10 @@ fn apply_reverse_blocks(
 
         target_node.frontmatter.needs.push(new_id.to_string());
         target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
+        staged.push(StagedEdit::new(&target_node)?);
         graph.nodes.insert(target_id, target_node);
     }
-    Ok(())
+    Ok(staged)
 }
 
 pub fn slugify(s: &str) -> String {
@@ -96,44 +99,13 @@ pub struct RunAddInput {
     pub blocks: Vec<String>,
 }
 
-fn create_node_with_unique_filename(
-    tasks_dir: &Path,
-    title: &str,
-    frontmatter: TaskFrontmatter,
-    body: Option<String>,
-) -> Result<TaskNode> {
+/// Returns the paths to try for a new task in `dir`: the slug of `title`, then `-2`, `-3` and so on.
+fn candidate_paths(dir: &Path, title: &str) -> impl Iterator<Item = PathBuf> {
     let base_slug = slugify(title);
-    let mut filename = format!("{}.md", base_slug);
-    let mut filepath = tasks_dir.join(&filename);
-    let mut counter = 2;
-
-    let mut node = TaskNode::new(filepath.clone(), frontmatter, body.unwrap_or_default());
-
-    loop {
-        if counter > 1000 {
-            return Err(eyre!(
-                "Failed to find a unique filename for task after 1000 attempts: {}",
-                title
-            ));
-        }
-
-        match node.create_new_to_disk() {
-            Ok(_) => break,
-            Err(e)
-                if e.downcast_ref::<Error>()
-                    .map(|io| io.kind() == ErrorKind::AlreadyExists)
-                    .unwrap_or(false) =>
-            {
-                filename = format!("{}-{}.md", base_slug, counter);
-                filepath = tasks_dir.join(&filename);
-                node.path = filepath.clone();
-                counter += 1;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-
-    Ok(node)
+    (1..=MAX_FILENAME_ATTEMPTS).map(move |n| match n {
+        1 => dir.join(format!("{base_slug}.md")),
+        _ => dir.join(format!("{base_slug}-{n}.md")),
+    })
 }
 
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
@@ -177,9 +149,12 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     let active_dir = active_dir(&ctx.tasks_dir);
     fs::create_dir_all(&active_dir)?;
 
-    let node = create_node_with_unique_filename(&active_dir, &title, frontmatter, body)?;
-
-    apply_reverse_blocks(&mut graph, deduped_blocks, &new_id)?;
+    let mut node = TaskNode::new(PathBuf::new(), frontmatter, body.unwrap_or_default());
+    let staged_node = StagedNewTask::new(&active_dir, &node)?;
+    let staged_targets = apply_reverse_blocks(&mut graph, deduped_blocks, &new_id)?;
+    // The new task goes first, so that no target ever needs a task that doesn't exist.
+    node.path = staged_node.commit(candidate_paths(&active_dir, &title))?;
+    commit_all(staged_targets)?;
     graph
         .nodes
         .insert(node.frontmatter.id.clone(), node.clone());
