@@ -10,8 +10,6 @@ How to make coding agents use pebble in your project.
 Read .pebble/AGENTS.md before you work on tasks.
 ```
 
-If your project runs pebble in another way, such as `cargo pebble`, say so in `.pebble/AGENTS.md`, above the key rules.
-
 ## Update an existing project
 
 Pebble never edits `.pebble/AGENTS.md` after `init`, so a project that was set up with an older version keeps the old text. To switch:
