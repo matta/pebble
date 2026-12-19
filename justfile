@@ -16,7 +16,7 @@ fix:
 
 # Install the pebble binary to the Cargo bin directory
 install:
-    cargo install --path crates/pebble --force
+    cargo install --path crates/pebble --locked --force
 
 # Fuzz each target in turn for this many seconds (10 minutes in all by default); see fuzz/README.md
 fuzz seconds="300": (fuzz-target "parse_file" seconds) (fuzz-target "round_trip" seconds)

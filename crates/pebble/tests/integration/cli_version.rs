@@ -13,6 +13,7 @@ fn source_revision() -> Result<Option<String>> {
         .arg("-C")
         .arg(root)
         .args(["rev-parse", "HEAD"])
+        .env_remove("GIT_DIR")
         .output()
         .context("run git")?;
     anyhow::ensure!(output.status.success(), "git rev-parse failed");

@@ -21,12 +21,10 @@ fn git_revision() -> Option<String> {
         return None;
     }
 
-    // The reflog changes on every commit and checkout, unlike `.git/HEAD`. Cargo would rebuild
-    // every time if it were told to watch a missing file.
+    // The reflog changes on every commit and checkout, unlike `.git/HEAD`. In a repository without
+    // one, Cargo reruns this script on every build, which is slower but never out of date.
     let reflog = root.join(git(&root, &["rev-parse", "--git-path", "logs/HEAD"])?);
-    if reflog.exists() {
-        println!("cargo::rerun-if-changed={}", reflog.display());
-    }
+    println!("cargo::rerun-if-changed={}", reflog.display());
 
     // A fixed length, because git's default grows with the repository and differs between clones.
     git(&root, &["rev-parse", "--short=12", "HEAD"])
@@ -37,6 +35,8 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .arg("-C")
         .arg(root)
         .args(args)
+        // Git hooks set this, and it would override the directory given above.
+        .env_remove("GIT_DIR")
         .output()
         .ok()?;
     if !output.status.success() {
