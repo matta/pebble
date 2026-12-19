@@ -22,6 +22,7 @@ mod integration {
     mod cli_list_sort;
     mod cli_mutation_semantics;
     mod cli_next;
+    mod cli_paths;
     mod cli_renaming;
     mod cli_scan_duplicates;
     mod cli_search;
