@@ -275,7 +275,7 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         emit_json(&TaskObject::from_node(
             node,
             &updated_graph,
-            &ctx.invocation_dir,
+            &ctx.current_dir,
         ))?;
     } else {
         eprintln!("Updated task {id}");

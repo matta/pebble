@@ -49,9 +49,9 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 ### Output Paths
 
-A task file path in command output is relative to the directory where the user ran pebble, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, and the human output of `add` and `show`.
+A task file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, and the human output of `add` and `show`.
 
-* `-C` does not change this: paths are relative to the directory before `-C`, not the one it names.
+* `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`.
 * In the example above, the paths start with `../notes/`.
 * On Windows, the path of a file on another drive is absolute.
 

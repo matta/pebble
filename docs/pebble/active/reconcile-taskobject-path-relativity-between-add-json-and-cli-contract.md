@@ -26,9 +26,13 @@ Made by the user on 2026-12-19:
 
 - Build this next, without waiting for `pebl-9ck2tj70ej`. Pebble has no releases yet, so a second change to the JSON contract costs little.
 
+From the user's review of pull request 368 on 2026-12-19:
+
+- `-C` keeps its usual meaning: pebble runs as if it was started in that directory. So paths are relative to the directory that `-C` names, as with `git -C`. The first version made them relative to the directory before `-C`, which was the agent's choice.
+
 Settled by the agent:
 
-- From a subdirectory, or with `-C` or `--dir`, use `..` components as needed. The path must open from the directory where the user ran pebble.
+- From a subdirectory, or with `--dir`, use `..` components as needed.
 - The path in the text output of `show` follows the same rule, and so do `show --path-only` and `moved_to` in `archive --json`.
 
 ## Checklist
@@ -42,6 +46,6 @@ Settled by the agent:
 
 ## Outcome
 
-- `display_path_from` in `crates/pebble/src/task_io.rs` formats every path, relative to the new `RunContext::invocation_dir`, which is recorded before `-C` takes effect.
-- It keeps a `..` that the user typed in `--dir`, because the directory before it may be a symlink. So `-C src --dir ../tasks` gives `src/../tasks/...`, which opens.
+- `display_path_from` in `crates/pebble/src/task_io.rs` formats every path, relative to `RunContext::current_dir`, which is read after `-C` takes effect.
+- It keeps a `..` that the user typed in `--dir`, because the directory before it may be a symlink. So `--dir link/..` gives `link/../...`, which opens.
 - `pebble check` still has its own rule for `file`. Filed as `pebl-kvv7kshhbi`.

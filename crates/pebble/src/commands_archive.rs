@@ -50,7 +50,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
         if ctx.json {
             archived.push(serde_json::json!({
                 "id": node.frontmatter.id,
-                "moved_to": display_path_from(&ctx.invocation_dir, &new_path)
+                "moved_to": display_path_from(&ctx.current_dir, &new_path)
             }));
         } else {
             eprintln!("Archived {}", node.frontmatter.id);

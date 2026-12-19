@@ -175,7 +175,6 @@ fn run() -> Result<()> {
 
     let cli = Cli::try_parse()?;
 
-    let invocation_dir = env::current_dir()?;
     if let Some(ref dir) = cli.directory {
         env::set_current_dir(dir)?;
     }
@@ -185,13 +184,7 @@ fn run() -> Result<()> {
     if let Some(command) =
         prepare_dispatch_command(&current_dir, cli.command, cli.dir.clone(), cli.json)?
     {
-        let ctx = RunContext::load(
-            invocation_dir,
-            current_dir,
-            cli.dir.clone(),
-            cli.config,
-            cli.json,
-        )?;
+        let ctx = RunContext::load(current_dir, cli.dir.clone(), cli.config, cli.json)?;
         dispatch_command(&ctx, command)
     } else {
         Ok(())

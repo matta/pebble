@@ -1,4 +1,4 @@
-//! Every path that a command reports opens as it is from the directory where pebble was run.
+//! Every path that a command reports opens as it is from the current directory, as `-C` sets it.
 
 use super::support::{TaskBuilder, TestEnv, setup_test_env};
 use anyhow::{Context, Result};
@@ -40,11 +40,22 @@ fn run(env: &TestEnv, cwd: &Path, global_args: &[&str], args: &[&str]) -> Result
 ///
 /// Checks that the paths start with `tasks_prefix` and open from `cwd`.
 fn assert_paths_open(cwd: &str, global_args: &[&str], tasks_prefix: &str) -> Result<()> {
+    assert_paths_open_from(cwd, cwd, global_args, tasks_prefix)
+}
+
+/// Like [`assert_paths_open`], but the paths must open from `base`, which a `-C` flag names.
+fn assert_paths_open_from(
+    base: &str,
+    cwd: &str,
+    global_args: &[&str],
+    tasks_prefix: &str,
+) -> Result<()> {
     let env = setup()?;
     let cwd = env.root.join(cwd);
+    let base = env.root.join(base);
     let check = |args: &[&str], path: &str, file: &str| {
         assert_eq!(path, format!("{tasks_prefix}{file}"), "{args:?}");
-        assert!(cwd.join(path).is_file(), "{args:?}: {path} does not open");
+        assert!(base.join(path).is_file(), "{args:?}: {path} does not open");
     };
 
     let json_commands: [(&[&str], &str, &str); 8] = [
@@ -115,9 +126,9 @@ fn test_paths_from_inside_tasks_dir() -> Result<()> {
 }
 
 #[test]
-fn test_paths_with_directory_flag_are_relative_to_the_original_directory() -> Result<()> {
-    assert_paths_open("", &["-C", "src/deep"], "tasks/")?;
-    assert_paths_open("src/deep", &["-C", "../.."], "../../tasks/")
+fn test_paths_with_directory_flag_are_relative_to_the_directory_it_names() -> Result<()> {
+    assert_paths_open_from("src/deep", "", &["-C", "src/deep"], "../../tasks/")?;
+    assert_paths_open_from("", "src/deep", &["-C", "../.."], "tasks/")
 }
 
 #[test]
@@ -129,7 +140,7 @@ fn test_paths_with_dir_flag() -> Result<()> {
 
 #[test]
 fn test_paths_with_both_directory_and_dir_flags() -> Result<()> {
-    assert_paths_open("src", &["-C", "..", "--dir", "tasks"], "../tasks/")
+    assert_paths_open_from("src", "", &["-C", "src", "--dir", "../tasks"], "../tasks/")
 }
 
 /// A symlink in `--dir` must not be resolved by cancelling a `..` against its name.

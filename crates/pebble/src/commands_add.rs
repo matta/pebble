@@ -120,10 +120,10 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         emit_json(&TaskObject::from_node(
             node,
             &updated_graph,
-            &ctx.invocation_dir,
+            &ctx.current_dir,
         ))?;
     } else {
-        let path = display_path_from(&ctx.invocation_dir, &node.path);
+        let path = display_path_from(&ctx.current_dir, &node.path);
         eprintln!("Created task {new_id} at {path}");
     }
 

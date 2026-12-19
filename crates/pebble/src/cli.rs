@@ -209,7 +209,7 @@ pub enum Commands {
         /// Task ID to show.
         #[arg(value_name = "ID")]
         id: String,
-        /// Output only the file path, relative to the directory where pebble was run.
+        /// Output only the file path, relative to the current directory.
         #[arg(long)]
         path_only: bool,
     },
