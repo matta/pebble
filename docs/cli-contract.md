@@ -53,7 +53,6 @@ A task file path in command output is relative to the current directory, with `.
 
 * `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`.
 * In the example above, the paths start with `../notes/`.
-* On Windows, the path of a file on another drive is absolute.
 
 ## File Scanning & Error Handling
 

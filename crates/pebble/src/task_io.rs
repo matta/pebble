@@ -58,17 +58,13 @@ pub fn is_archived_path(tasks_dir: &Path, task_path: &Path) -> bool {
 /// Formats `path` relative to `dir`, with `..` where needed, so that it opens from `dir`.
 ///
 /// Both must be absolute, and `dir` free of symlinks, as [`std::env::current_dir`] returns it.
-/// A `..` in `path` is kept, because the directory before it may be a symlink. A path on another
-/// Windows drive stays absolute.
+/// A `..` in `path` is kept, because the directory before it may be a symlink.
 pub fn display_path_from(dir: &Path, path: &Path) -> String {
     let common = dir
         .components()
         .zip(path.components())
         .take_while(|(a, b)| a == b)
         .count();
-    if common == 0 {
-        return path.display().to_string();
-    }
     let up = dir.components().skip(common).map(|_| Component::ParentDir);
     let relative: PathBuf = up.chain(path.components().skip(common)).collect();
     relative.display().to_string()
@@ -170,15 +166,6 @@ mod tests {
         assert_eq!(from("/p", "/p/./tasks//a.md"), "tasks/a.md");
         assert_eq!(from("/p/src", "/p/src/../tasks/a.md"), "../tasks/a.md");
         assert_eq!(from("/p", "/p/link/../a.md"), "link/../a.md");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn test_display_path_from_another_drive_is_absolute() {
-        assert_eq!(
-            display_path_from(Path::new(r"C:\p"), Path::new(r"D:\tasks\a.md")),
-            r"D:\tasks\a.md"
-        );
     }
 
     #[test]
