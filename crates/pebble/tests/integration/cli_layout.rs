@@ -324,7 +324,7 @@ fn test_check_flags_misplaced_tasks_outside_active_and_archive() -> Result<()> {
     );
     assert!(stray_root.is_file());
     assert!(stray_other.is_file());
-    assert!(fs::read_to_string(&stray_root)?.contains("\"created_at\":"));
+    assert!(fs::read_to_string(&stray_root)?.contains("created_at:"));
     assert!(!env.tasks_dir.join("active/stray.md").exists());
 
     Ok(())

@@ -1,17 +1,14 @@
 ---
-{
-  "id": "pebl-vd77ua8h6h",
-  "title": "RFC 006: Unified serde-saphyr YAML read/write and drop uncanonical_file",
-  "status": "todo",
-  "created_at": "2026-12-18T20:18:59.113538+00:00",
-  "modified_at": "2026-12-18T23:57:25.842811+00:00",
-  "needs": [
-    "pebl-2c61kiejfl"
-  ],
-  "tags": [
-    "rfc006"
-  ]
-}
+id: pebl-vd77ua8h6h
+title: "RFC 006: Unified serde-saphyr YAML read/write and drop uncanonical_file"
+status: done
+created_at: 2026-12-18T20:18:59.113538+00:00
+modified_at: 2026-12-19T00:28:49.266793+00:00
+resolved_at: 2026-12-19T00:28:49.266787+00:00
+needs:
+  - pebl-2c61kiejfl
+tags:
+  - rfc006
 ---
 
 Implements RFC 006 (`docs/rfcs/006-fail-closed-yaml-frontmatter.md`) sections 3, 4, 6, and 7.1–7.3.
@@ -47,10 +44,10 @@ Reverting most of commit `9e94700` is a convenient mechanical starting point for
 
 ## Checklist
 
-- [ ] `serde-saphyr` v2 upgraded, configured, and unexcluded in `renovate.json`
-- [ ] Soundness & round-trip unit tests (RFC section 7.1): duplicate keys (including with `#[serde(flatten)]`), coercion & `extra` round-trips, null/blank handling, column-0 fence boundaries, and pathological/unsupported YAML inputs
-- [ ] Static Prettier 3.10.3 regression fixtures (RFC section 7.2: defaults with trailing commas, `singleQuote`, `proseWrap: always`, `tabWidth: 4`, `endOfLine: crlf`) plus real-repo JSON (`docs/pebble/active/`) and historical YAML (`ad3b8bd`) parsing tests
-- [ ] Markdown body byte-preservation tests across frontmatter-only write paths while keeping `--json` `body` output unchanged (RFC section 7.3)
-- [ ] `uncanonical_file` removed and normalization tests reversed
-- [ ] `docs/schema.md`, `docs/cli-contract.md`, and `AGENTS.md` updated for YAML frontmatter; RFC 005 marked superseded by RFC 006 and RFC 006 marked `FROZEN`
-- [ ] #349 can be closed once this is released
+- [x] `serde-saphyr` v2 upgraded, configured, and unexcluded in `renovate.json`
+- [x] Soundness & round-trip unit tests (RFC section 7.1): duplicate keys (including with `#[serde(flatten)]`), coercion & `extra` round-trips, null/blank handling, column-0 fence boundaries, and pathological/unsupported YAML inputs
+- [x] Static Prettier 3.10.3 regression fixtures (RFC section 7.2: defaults with trailing commas, `singleQuote`, `proseWrap: always`, `tabWidth: 4`, `endOfLine: crlf`) plus real-repo JSON (`docs/pebble/active/`) and historical YAML (`ad3b8bd`) parsing tests
+- [x] Markdown body byte-preservation tests across frontmatter-only write paths while keeping `--json` `body` output unchanged (RFC section 7.3)
+- [x] `uncanonical_file` removed and normalization tests reversed
+- [x] `docs/schema.md`, `docs/cli-contract.md`, and `AGENTS.md` updated for YAML frontmatter; RFC 005 marked superseded by RFC 006 and RFC 006 marked `FROZEN`
+- [x] #349 can be closed once this is released

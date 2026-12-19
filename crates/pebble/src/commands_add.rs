@@ -107,11 +107,7 @@ fn create_node_with_unique_filename(
     let mut filepath = tasks_dir.join(&filename);
     let mut counter = 2;
 
-    let mut node = TaskNode {
-        path: filepath.clone(),
-        frontmatter,
-        body: body.unwrap_or_default(),
-    };
+    let mut node = TaskNode::new(filepath.clone(), frontmatter, body.unwrap_or_default());
 
     loop {
         if counter > 1000 {

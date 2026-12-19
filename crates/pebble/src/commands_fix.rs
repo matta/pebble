@@ -4,7 +4,6 @@ use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
 use crate::task_io::current_task_time;
 use color_eyre::eyre::{Result, eyre};
-use std::fs;
 
 /// Executes repair behavior for `pebble check --fix`.
 ///
@@ -53,25 +52,13 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     }
 }
 
-/// Applies deterministic repairs (missing `created_at` and Step 1 canonical normalization) to `node`.
+/// Applies deterministic repairs (backfilling missing `created_at`) to `node`.
 fn repair_node(node: &mut TaskNode) -> Result<bool> {
-    let mut modified = false;
-
     if node.frontmatter.created_at.is_none() {
         node.frontmatter.created_at = Some(current_task_time());
-        modified = true;
-    }
-
-    if let Ok(disk_content) = fs::read_to_string(&node.path)
-        && let Ok(canonical_content) = node.get_content_for_disk()
-        && disk_content != canonical_content
-    {
-        modified = true;
-    }
-
-    if modified {
         node.write_to_disk()?;
+        return Ok(true);
     }
 
-    Ok(modified)
+    Ok(false)
 }

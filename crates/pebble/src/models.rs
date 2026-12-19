@@ -212,8 +212,8 @@ bounded_integer::bounded_integer! {
 /// ```
 /// # use pebble::models::{TaskFrontmatter, TaskStatus};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let json_str = r#"{"id":"issue-123","title":"Test","status":"todo","created_at":"2023-01-01T00:00:00Z"}"#;
-/// let fm: TaskFrontmatter = serde_json::from_str(json_str)?;
+/// let yaml_str = "id: issue-123\ntitle: Test\nstatus: todo\ncreated_at: 2023-01-01T00:00:00Z";
+/// let fm: TaskFrontmatter = serde_saphyr::from_str(yaml_str)?;
 /// assert_eq!(fm.title, "Test");
 /// assert_eq!(fm.status, TaskStatus::todo());
 /// # Ok(())
@@ -256,13 +256,12 @@ pub struct TaskFrontmatter {
 ///
 /// ```
 /// # use std::path::PathBuf;
-/// # use std::str::FromStr;
 /// # use pebble::models::{TaskNode, TaskFrontmatter, TaskStatus};
 /// # use chrono::{DateTime, Utc};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let node = TaskNode {
-///     path: PathBuf::from("tasks/issue-123.md"),
-///     frontmatter: TaskFrontmatter {
+/// let node = TaskNode::new(
+///     PathBuf::from("tasks/issue-123.md"),
+///     TaskFrontmatter {
 ///         id: "issue-123".into(),
 ///         title: "My Task".into(),
 ///         status: TaskStatus::todo(),
@@ -274,24 +273,33 @@ pub struct TaskFrontmatter {
 ///         tags: vec![],
 ///         extra: Default::default(),
 ///     },
-///     body: "Detailed description".into(),
-/// };
+///     "Detailed description",
+/// );
 /// assert_eq!(node.frontmatter.title, "My Task");
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct TaskNode {
     /// Absolute path to the Markdown file on disk.
     pub path: PathBuf,
     /// Parsed task frontmatter for this task.
     pub frontmatter: TaskFrontmatter,
-    /// Raw Markdown content after the frontmatter delimiter. Free-form; no structural requirements.
+    /// Trimmed Markdown content after the frontmatter delimiter. Free-form; no structural requirements.
     pub body: String,
+    /// Raw byte suffix starting immediately after the closing `---` delimiter, preserved on
+    /// frontmatter-only writes so untouched Markdown bodies remain byte-identical.
+    pub(crate) raw_body_suffix: Option<String>,
+}
+
+impl PartialEq for TaskNode {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path && self.frontmatter == other.frontmatter && self.body == other.body
+    }
 }
 
 #[derive(Serialize)]
-struct JsonTaskFrontmatter {
+struct YamlTaskFrontmatter {
     id: String,
     title: String,
     status: TaskStatus,
@@ -312,8 +320,18 @@ struct JsonTaskFrontmatter {
 }
 
 impl TaskNode {
+    /// Constructs a new [`TaskNode`] without a preserved raw body suffix.
+    pub fn new(path: PathBuf, frontmatter: TaskFrontmatter, body: impl Into<String>) -> Self {
+        Self {
+            path,
+            frontmatter,
+            body: body.into(),
+            raw_body_suffix: None,
+        }
+    }
+
     pub(crate) fn get_content_for_disk(&self) -> Result<String> {
-        let json_frontmatter = JsonTaskFrontmatter {
+        let yaml_frontmatter = YamlTaskFrontmatter {
             id: self.frontmatter.id.clone(),
             title: self.frontmatter.title.clone(),
             status: self.frontmatter.status,
@@ -326,13 +344,31 @@ impl TaskNode {
             extra: self.frontmatter.extra.clone(),
         };
 
-        let json_payload = serde_json::to_string_pretty(&json_frontmatter)?;
+        let options = serde_saphyr::ser_options! {
+            compact_list_indent: false,
+            yaml_12: true,
+            no_lang_directive: true,
+        };
+        let mut yaml_payload = serde_saphyr::to_string_with_options(&yaml_frontmatter, options)?;
+        if let Some(stripped) = yaml_payload.strip_prefix("---\n") {
+            yaml_payload = stripped.to_string();
+        }
+        if let Some(stripped) = yaml_payload.strip_suffix("...\n") {
+            yaml_payload = stripped.to_string();
+        }
+        if !yaml_payload.ends_with('\n') {
+            yaml_payload.push('\n');
+        }
+
+        if let Some(raw_suffix) = &self.raw_body_suffix {
+            return Ok(format!("---\n{yaml_payload}---{raw_suffix}"));
+        }
 
         let body = self.body.trim();
         if body.is_empty() {
-            Ok(format!("---\n{}\n---\n", json_payload))
+            Ok(format!("---\n{yaml_payload}---\n"))
         } else {
-            Ok(format!("---\n{}\n---\n\n{}\n", json_payload, body))
+            Ok(format!("---\n{yaml_payload}---\n\n{body}\n"))
         }
     }
 

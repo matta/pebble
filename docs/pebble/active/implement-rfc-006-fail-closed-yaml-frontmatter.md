@@ -1,18 +1,15 @@
 ---
-{
-  "id": "pebl-x0sqtd2ag9",
-  "title": "Implement RFC 006: fail-closed YAML frontmatter",
-  "status": "todo",
-  "created_at": "2026-12-18T20:18:59.656617+00:00",
-  "modified_at": "2026-12-18T23:57:25.574574+00:00",
-  "needs": [
-    "pebl-2c61kiejfl",
-    "pebl-vd77ua8h6h"
-  ],
-  "tags": [
-    "rfc006"
-  ]
-}
+id: pebl-x0sqtd2ag9
+title: "Implement RFC 006: fail-closed YAML frontmatter"
+status: done
+created_at: 2026-12-18T20:18:59.656617+00:00
+modified_at: 2026-12-19T00:28:49.530456+00:00
+resolved_at: 2026-12-19T00:28:49.530449+00:00
+needs:
+  - pebl-2c61kiejfl
+  - pebl-vd77ua8h6h
+tags:
+  - rfc006
 ---
 
 Tracks the implementation of RFC 006 (`docs/rfcs/006-fail-closed-yaml-frontmatter.md`), which fixes issue #349.

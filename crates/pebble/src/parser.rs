@@ -2,6 +2,8 @@ use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use chrono::{DateTime, Utc};
 use color_eyre::eyre::{Result, eyre};
 use serde::Deserialize;
+use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
+use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy};
 use std::collections::BTreeMap;
 use std::error;
 use std::fmt;
@@ -95,6 +97,73 @@ fn is_frontmatter_delimiter(line: &str) -> bool {
         .is_some_and(|rest| rest.bytes().all(|b| b == b' ' || b == b'\t'))
 }
 
+/// Rejects any explicit YAML tag (`!!str`, `!!int`, `!custom`, `!`, etc.) in frontmatter.
+fn reject_explicit_yaml_tags(raw_yaml: &str) -> StdResult<(), ParseTaskError> {
+    let parser = YamlEventParser::new_from_str(raw_yaml);
+    let mut events_seen = 0usize;
+    const MAX_PRESCAN_EVENTS: usize = 20_000;
+
+    for item in parser {
+        events_seen += 1;
+        if events_seen > MAX_PRESCAN_EVENTS {
+            return Err(ParseTaskError {
+                line: None,
+                code: "invalid_frontmatter".to_string(),
+                message: "Frontmatter exceeds maximum YAML complexity budget".to_string(),
+            });
+        }
+        let Ok((event, span)) = item else {
+            // Defer syntax error formatting to serde-saphyr for consistent diagnostics.
+            break;
+        };
+        let has_tag = match event {
+            YamlEvent::Scalar(_, _, _, tag)
+            | YamlEvent::SequenceStart(_, _, tag)
+            | YamlEvent::MappingStart(_, _, tag) => tag.is_some(),
+            _ => false,
+        };
+        if has_tag {
+            return Err(ParseTaskError {
+                line: Some(span.start.line() + 1),
+                code: "invalid_frontmatter".to_string(),
+                message: "Explicit YAML tags are not supported in task frontmatter".to_string(),
+            });
+        }
+    }
+
+    Ok(())
+}
+
+/// Builds strict YAML 1.2 deserialization options for task frontmatter.
+fn yaml_parse_options() -> serde_saphyr::Options {
+    serde_saphyr::options! {
+        duplicate_keys: DuplicateKeyPolicy::Error,
+        strict_booleans: true,
+        leading_zero_numbers_as_strings: true,
+        underscored_numbers_as_strings: true,
+        merge_keys: MergeKeyPolicy::Error,
+        reject_unsupported_tags: true,
+        with_snippet: false,
+        emit_comments: false,
+        budget: serde_saphyr::budget! {
+            max_documents: 1,
+            max_anchors: 0,
+            max_aliases: 0,
+            max_merge_keys: 0,
+            max_depth: 32,
+            flow_nesting_limit: 32,
+            max_nodes: 10_000,
+            max_events: 20_000,
+            max_total_scalar_bytes: 1_048_576,
+        },
+        alias_limits: serde_saphyr::alias_limits! {
+            max_total_replayed_events: 0,
+            max_replay_stack_depth: 0,
+            max_alias_expansions_per_anchor: 0,
+        },
+    }
+}
+
 /// Validates required string fields and list entries after deserialization.
 fn validate_frontmatter_fields(
     id: &str,
@@ -140,21 +209,25 @@ fn validate_frontmatter_fields(
     Ok(())
 }
 
-/// Extracts the task body from the content following the frontmatter closing delimiter.
-fn extract_body_after_frontmatter(content: &str, end_idx: usize) -> &str {
+/// Extracts the trimmed task body and the exact raw byte suffix starting immediately after the
+/// closing `---` token.
+fn extract_body_and_suffix(content: &str, end_idx: usize) -> (&str, &str) {
     let mut offset = 0usize;
 
     for (i, segment) in content.split_inclusive('\n').enumerate() {
+        let line_start = offset;
         offset += segment.len();
         if i == end_idx {
-            return content[offset..].trim();
+            let trimmed_body = content[offset..].trim();
+            let raw_suffix = &content[line_start + 3..];
+            return (trimmed_body, raw_suffix);
         }
     }
 
-    ""
+    ("", "")
 }
 
-/// Parses a Markdown file with JSON (or legacy YAML) frontmatter into a [`TaskNode`],
+/// Parses a Markdown file with YAML 1.2 frontmatter (including JSON) into a [`TaskNode`],
 /// returning structured line and code diagnostics on failure.
 pub(crate) fn parse_task_file_detailed(
     path: &Path,
@@ -195,23 +268,20 @@ pub(crate) fn parse_task_file_detailed(
     })?;
 
     let raw_str = lines[1..end_idx].join("\n");
-    let raw_frontmatter: RawTaskFrontmatter = if raw_str.trim_start().starts_with('{') {
-        serde_json::from_str(&raw_str).map_err(|e| ParseTaskError {
-            line: (e.line() > 0).then_some(e.line() + 1),
-            code: "invalid_frontmatter".to_string(),
-            message: format!("Failed to parse JSON frontmatter: {e}"),
-        })?
-    } else {
-        serde_saphyr::from_str(&raw_str).map_err(|e| ParseTaskError {
-            line: e
-                .location()
-                .and_then(|loc| usize::try_from(loc.line()).ok())
-                .filter(|&line| line > 0)
-                .map(|line| line + 1),
-            code: "invalid_frontmatter".to_string(),
-            message: format!("Failed to parse YAML frontmatter: {e}"),
-        })?
-    };
+    reject_explicit_yaml_tags(&raw_str)?;
+
+    let raw_frontmatter: RawTaskFrontmatter =
+        serde_saphyr::from_str_with_options(&raw_str, yaml_parse_options()).map_err(|e| {
+            ParseTaskError {
+                line: e
+                    .location()
+                    .and_then(|loc| usize::try_from(loc.line()).ok())
+                    .filter(|&line| line > 0)
+                    .map(|line| line + 1),
+                code: "invalid_frontmatter".to_string(),
+                message: format!("Failed to parse YAML frontmatter: {e}"),
+            }
+        })?;
 
     let needs = raw_frontmatter.needs.unwrap_or_default();
     let tags = raw_frontmatter.tags.unwrap_or_default();
@@ -230,29 +300,30 @@ pub(crate) fn parse_task_file_detailed(
         extra: raw_frontmatter.extra,
     };
 
-    let body = extract_body_after_frontmatter(content, end_idx);
+    let (body, raw_suffix) = extract_body_and_suffix(content, end_idx);
 
     Ok(TaskNode {
         path: path.to_path_buf(),
         frontmatter,
         body: body.to_string(),
+        raw_body_suffix: Some(raw_suffix.to_string()),
     })
 }
 
-/// Parses a Markdown file with JSON (or legacy YAML) frontmatter into a [`TaskNode`].
+/// Parses a Markdown file with YAML 1.2 frontmatter (including JSON) into a [`TaskNode`].
 ///
 /// The file must start with a frontmatter block delimited by `---` on the first
-/// line and another `---` on a subsequent line, both starting at column 0. If the
-/// extracted payload begins with `{` (ignoring leading whitespace), it is parsed
-/// strictly as JSON; otherwise it is parsed as legacy YAML. The content after the
-/// second delimiter is treated as the task body.
+/// line and another `---` on a subsequent line, both starting at column 0. All
+/// frontmatter is parsed through `serde-saphyr` as strict YAML 1.2. The content
+/// after the second delimiter is treated as the task body.
 ///
 /// # Errors
 ///
 /// Returns an error if:
 /// * The file does not start with `---` at column 0 (including leading BOM or blank line).
 /// * The closing `---` delimiter at column 0 is missing.
-/// * The JSON or YAML content cannot be parsed or fails required field validation.
+/// * The YAML content cannot be parsed, contains duplicate keys or unsupported constructs
+///   (anchors, aliases, merge keys, explicit tags), or fails required field validation.
 ///
 /// # Examples
 ///
@@ -261,12 +332,10 @@ pub(crate) fn parse_task_file_detailed(
 /// # use pebble::parser::parse_task_file;
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let content = r#"---
-/// {
-///   "id": "issue-1",
-///   "title": "Fix bug",
-///   "status": "todo",
-///   "created_at": "2023-01-01T00:00:00Z"
-/// }
+/// id: issue-1
+/// title: Fix bug
+/// status: todo
+/// created_at: 2023-01-01T00:00:00Z
 /// ---
 ///
 /// Description of the bug."#;

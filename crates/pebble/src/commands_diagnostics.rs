@@ -6,7 +6,6 @@ use crate::task_io::{TaskLocation, classify_task_location};
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
@@ -234,19 +233,6 @@ fn check_node_stage1_diagnostics(
             line: None,
             message: format!("Unknown frontmatter key: '{key}'"),
             code: Some("unknown_key".to_string()),
-        });
-    }
-
-    // Check for uncanonical task file content (kept in Step 1 until Step 2 verifies duplicate keys).
-    if let Ok(disk_content) = fs::read_to_string(&node.path)
-        && let Ok(canonical_content) = node.get_content_for_disk()
-        && disk_content != canonical_content
-    {
-        errors.push(DiagnosticError {
-            file: rel_path,
-            line: None,
-            message: "Task file is not canonical".to_string(),
-            code: Some("uncanonical_file".to_string()),
         });
     }
 }

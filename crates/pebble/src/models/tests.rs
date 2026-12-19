@@ -159,12 +159,12 @@ fn test_priority_into_u32() {
 }
 
 #[test]
-fn test_task_node_disk_content_uses_json_frontmatter() {
-    let node = TaskNode {
-        path: PathBuf::from("docs/pebble/task.md"),
-        frontmatter: TaskFrontmatter {
+fn test_task_node_disk_content_uses_yaml_frontmatter() {
+    let node = TaskNode::new(
+        PathBuf::from("docs/pebble/task.md"),
+        TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "JSON writer".to_string(),
+            title: "YAML writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -178,25 +178,25 @@ fn test_task_node_disk_content_uses_json_frontmatter() {
             tags: vec![],
             extra: BTreeMap::new(),
         },
-        body: "Body\n".to_string(),
-    };
+        "Body\n",
+    );
 
     let content = node
         .get_content_for_disk()
         .expect("task content should render");
     assert_eq!(
         content,
-        "---\n{\n  \"id\": \"issue-123\",\n  \"title\": \"JSON writer\",\n  \"status\": \"todo\",\n  \"created_at\": \"2026-03-01T00:00:00+00:00\"\n}\n---\n\nBody\n"
+        "---\nid: issue-123\ntitle: YAML writer\nstatus: todo\ncreated_at: 2026-03-01T00:00:00+00:00\n---\n\nBody\n"
     );
 }
 
 #[test]
 fn test_task_node_disk_content_elides_empty_collections() {
-    let node = TaskNode {
-        path: PathBuf::from("docs/pebble/task.md"),
-        frontmatter: TaskFrontmatter {
+    let node = TaskNode::new(
+        PathBuf::from("docs/pebble/task.md"),
+        TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "JSON writer".to_string(),
+            title: "YAML writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -210,34 +210,34 @@ fn test_task_node_disk_content_elides_empty_collections() {
             tags: vec![],
             extra: BTreeMap::new(),
         },
-        body: "Body\n".to_string(),
-    };
+        "Body\n",
+    );
 
     let content = node
         .get_content_for_disk()
         .expect("task content should render");
 
     assert!(
-        !content.contains("\"needs\""),
+        !content.contains("needs:"),
         "Key 'needs' should be absent from frontmatter, but found:\n{content}"
     );
     assert!(
-        !content.contains("\"tags\""),
+        !content.contains("tags:"),
         "Key 'tags' should be absent from frontmatter, but found:\n{content}"
     );
     assert!(
-        !content.contains("\"priority\""),
+        !content.contains("priority:"),
         "Key 'priority' should be absent from frontmatter, but found:\n{content}"
     );
 }
 
 #[test]
 fn test_task_node_disk_content_separates_body_with_blank_line() {
-    let node = TaskNode {
-        path: PathBuf::from("docs/pebble/task.md"),
-        frontmatter: TaskFrontmatter {
+    let node = TaskNode::new(
+        PathBuf::from("docs/pebble/task.md"),
+        TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "JSON writer".to_string(),
+            title: "YAML writer".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: Some(
@@ -251,30 +251,30 @@ fn test_task_node_disk_content_separates_body_with_blank_line() {
             tags: vec![],
             extra: BTreeMap::new(),
         },
-        body: "Body content".to_string(),
-    };
+        "Body content",
+    );
 
     let content = node
         .get_content_for_disk()
         .expect("task content should render");
 
     assert!(
-        content.contains("\n}\n---\n\nBody content\n"),
+        content.contains("\n---\n\nBody content\n"),
         "body should be separated from closing delimiter by a blank line, but got:\n{content}"
     );
 }
 
 #[test]
-fn test_task_node_disk_content_formats_pretty_json_arrays_and_round_trips() {
+fn test_task_node_disk_content_formats_block_yaml_lists_and_round_trips() {
     let mut extra = BTreeMap::new();
     extra.insert("z_flag".to_string(), serde_json::json!("no"));
     extra.insert("a_code".to_string(), serde_json::json!("0123"));
 
-    let node = TaskNode {
-        path: PathBuf::from("docs/pebble/task.md"),
-        frontmatter: TaskFrontmatter {
+    let node = TaskNode::new(
+        PathBuf::from("docs/pebble/task.md"),
+        TaskFrontmatter {
             id: "issue-123".to_string(),
-            title: "JSON writer".to_string(),
+            title: "YAML writer".to_string(),
             status: TaskStatus::todo(),
             priority: Some(Priority::new(5).expect("priority 5 is valid")),
             created_at: Some(
@@ -288,8 +288,8 @@ fn test_task_node_disk_content_formats_pretty_json_arrays_and_round_trips() {
             tags: vec!["tag-1".to_string()],
             extra,
         },
-        body: String::new(),
-    };
+        String::new(),
+    );
 
     let content = node
         .get_content_for_disk()
@@ -297,6 +297,6 @@ fn test_task_node_disk_content_formats_pretty_json_arrays_and_round_trips() {
 
     assert_eq!(
         content,
-        "---\n{\n  \"id\": \"issue-123\",\n  \"title\": \"JSON writer\",\n  \"status\": \"todo\",\n  \"priority\": 5,\n  \"created_at\": \"2026-03-01T00:00:00+00:00\",\n  \"needs\": [\n    \"dep-1\"\n  ],\n  \"tags\": [\n    \"tag-1\"\n  ],\n  \"a_code\": \"0123\",\n  \"z_flag\": \"no\"\n}\n---\n"
+        "---\nid: issue-123\ntitle: YAML writer\nstatus: todo\npriority: 5\ncreated_at: 2026-03-01T00:00:00+00:00\nneeds:\n  - dep-1\ntags:\n  - tag-1\na_code: \"0123\"\nz_flag: no\n---\n"
     );
 }

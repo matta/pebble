@@ -140,7 +140,7 @@ fn test_two_stage_check_skips_dangling_needs_when_parse_fails() {
     write_active(
         &env,
         "broken.md",
-        "---\n{\"id\": \"BROKEN-1\", \"title\": \"Broken\", \"status\": \"todo\",}\n---\n",
+        "---\nid: BROKEN-1\ntitle: [unclosed\nstatus: todo\n---\n",
     );
 
     let out = run_cmd(&env, &["check", "--json"]);

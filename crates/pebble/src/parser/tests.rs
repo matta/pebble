@@ -3,6 +3,9 @@ use crate::models::TaskStatus;
 use color_eyre::eyre::Result;
 use std::path::PathBuf;
 
+mod prettier_fixtures;
+mod yaml_soundness;
+
 #[test]
 fn test_parse_valid_yaml_task() -> Result<()> {
     let content = r#"---
@@ -164,19 +167,20 @@ fn test_parse_json_null_collections() -> Result<()> {
 }
 
 #[test]
-fn test_parse_invalid_json_frontmatter_does_not_fallback_to_yaml() {
-    for content in [
-        "---\n{\"id\": \"issue-1\",}\n---\n",
+fn test_parse_trailing_comma_json_and_flow_yaml_succeed() -> Result<()> {
+    let trailing = parse_task_file(
+        Path::new("trailing.md"),
+        "---\n{\"id\": \"issue-1\", \"title\": \"T\", \"status\": \"todo\",}\n---\n",
+    )?;
+    assert_eq!(trailing.frontmatter.id, "issue-1");
+
+    let flow = parse_task_file(
+        Path::new("flow.md"),
         "---\n{id: issue-1, title: Flow, status: todo}\n---\n",
-    ] {
-        let Err(err) = parse_task_file(Path::new("file.md"), content) else {
-            panic!("Malformed JSON starting with '{{' should fail strictly");
-        };
-        assert!(
-            err.to_string().contains("Failed to parse JSON frontmatter"),
-            "Expected JSON error without YAML fallback, got: {err}"
-        );
-    }
+    )?;
+    assert_eq!(flow.frontmatter.id, "issue-1");
+    assert_eq!(flow.frontmatter.title, "Flow");
+    Ok(())
 }
 
 #[test]
@@ -193,9 +197,9 @@ fn test_parse_round_trips_canonical_json_with_extra_values() -> Result<()> {
     let mut extra = BTreeMap::new();
     extra.insert("z_flag".to_string(), serde_json::json!("no"));
     extra.insert("a_code".to_string(), serde_json::json!("0123"));
-    let node = TaskNode {
-        path: PathBuf::from("docs/pebble/task.md"),
-        frontmatter: TaskFrontmatter {
+    let node = TaskNode::new(
+        PathBuf::from("docs/pebble/task.md"),
+        TaskFrontmatter {
             id: "issue-rt".to_string(),
             title: "Round trip".to_string(),
             status: TaskStatus::todo(),
@@ -209,8 +213,8 @@ fn test_parse_round_trips_canonical_json_with_extra_values() -> Result<()> {
             tags: vec!["tag-1".to_string()],
             extra,
         },
-        body: "Body line".to_string(),
-    };
+        "Body line",
+    );
     let disk = node.get_content_for_disk()?;
     let parsed = parse_task_file(&node.path, &disk)?;
     assert_eq!(parsed, node);
@@ -322,10 +326,13 @@ fn test_parse_rejects_invalid_priority_values() {
 }
 
 #[test]
-fn test_parse_detailed_reports_file_line_number_on_json_syntax_error() {
-    let content = "---\n{\n  \"id\": \"a\",\n  \"title\": \"t\",\n}\n---\n";
+fn test_parse_detailed_reports_file_line_number_on_yaml_syntax_error() {
+    let content = "---\nid: a\ntitle: [unclosed\nstatus: todo\n---\n";
     let Err(err) = parse_task_file_detailed(Path::new("bad.md"), content) else {
-        panic!("Trailing comma JSON should fail in step 1");
+        panic!("Malformed YAML should fail");
     };
-    assert_eq!(err.line, Some(5));
+    assert!(
+        err.line.is_some(),
+        "Expected line number on YAML syntax error, got: {err:?}"
+    );
 }

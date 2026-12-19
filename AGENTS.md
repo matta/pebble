@@ -9,7 +9,7 @@ Read @.pebble/AGENTS.md to understand tool usage.
 ## Project Goals & Immutable Invariants
 
 1. **Markdown-Native Storage**: 
-    - Task data is stored entirely in Markdown files with JSON frontmatter (delimited by `---`, with indefinite read-only support for legacy YAML frontmatter).
+    - Task data is stored entirely in Markdown files with YAML 1.2 frontmatter (delimited by column-0 `---`, reading any valid YAML style including legacy JSON; CLI writes emit block YAML and preserve Markdown bodies byte-for-byte).
     - There is no JSONL database, no SQLite database, and no hidden Git worktrees.
     - The files themselves act as the directed graph.
 

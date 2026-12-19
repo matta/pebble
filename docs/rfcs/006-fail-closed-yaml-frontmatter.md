@@ -1,4 +1,4 @@
-[STATUS: ACCEPTED]
+[STATUS: FROZEN]
 Supersedes: RFC 005, and the JSON frontmatter decision recorded in task `pebl-n3vub0x47x`
 
 # RFC 006: Fail-Closed YAML Frontmatter and a Contract for `check`

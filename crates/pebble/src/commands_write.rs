@@ -154,6 +154,7 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
 
     if let Some(b) = mutations.body {
         node.body = b;
+        node.raw_body_suffix = None;
     }
     if let Some(a) = mutations.append_body
         && !a.is_empty()
@@ -165,6 +166,7 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
             node.body.push_str("\n\n");
             node.body.push_str(&a);
         }
+        node.raw_body_suffix = None;
     }
 
     Ok(())
