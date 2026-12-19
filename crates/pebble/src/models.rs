@@ -339,7 +339,7 @@ impl TaskNode {
     /// # Errors
     ///
     /// Returns an error if YAML serialization of the frontmatter fails.
-    pub(crate) fn get_content_for_disk(&self) -> Result<String> {
+    pub fn get_content_for_disk(&self) -> Result<String> {
         let yaml_frontmatter = YamlTaskFrontmatter {
             id: self.frontmatter.id.clone(),
             title: self.frontmatter.title.clone(),
