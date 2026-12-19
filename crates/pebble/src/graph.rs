@@ -28,6 +28,33 @@ struct NodeKey {
     id: String,
 }
 
+impl NodeKey {
+    /// Builds the composite sort key for `node` using pre-computed scoring maps.
+    ///
+    /// Falls back to a blocking count of `0`, the node's own base priority, and
+    /// [`default_datetime`] when an entry or timestamp is absent.
+    pub(super) fn for_node(
+        node: &TaskNode,
+        blocking_counts: &HashMap<String, usize>,
+        effective_priorities: &HashMap<String, PriorityRank>,
+    ) -> Self {
+        let blocking_count = *blocking_counts.get(&node.frontmatter.id).unwrap_or(&0);
+        let base_priority = PriorityRank::for_node(node);
+        let effective_priority = *effective_priorities
+            .get(&node.frontmatter.id)
+            .unwrap_or(&base_priority);
+        let created_at = node.frontmatter.created_at.unwrap_or_else(default_datetime);
+
+        Self {
+            effective_priority,
+            base_priority,
+            blocking_count: Reverse(blocking_count),
+            created_at,
+            id: node.frontmatter.id.clone(),
+        }
+    }
+}
+
 /// Internal ranking key for priorities.
 ///
 /// `Set` values sort before `Unset`, and among `Set` values lower numbers sort first.
@@ -35,6 +62,17 @@ struct NodeKey {
 pub(super) enum PriorityRank {
     Set(u32),
     Unset,
+}
+
+impl PriorityRank {
+    /// Returns the base priority ranking key for `node`.
+    pub(super) fn for_node(node: &TaskNode) -> Self {
+        node.frontmatter
+            .priority
+            .map(u32::from)
+            .map(Self::Set)
+            .unwrap_or(Self::Unset)
+    }
 }
 
 /// In-memory task graph with forward nodes and a reverse dependency index.
@@ -174,15 +212,6 @@ impl TaskGraph {
         count
     }
 
-    /// Returns the base priority ranking key for a task node.
-    fn base_priority(node: &TaskNode) -> PriorityRank {
-        node.frontmatter
-            .priority
-            .map(u32::from)
-            .map(PriorityRank::Set)
-            .unwrap_or(PriorityRank::Unset)
-    }
-
     /// Returns the minimum base priority among actionable transitive downstream dependents.
     ///
     /// Traversal follows reverse `needs` edges, excludes the task itself, and only
@@ -207,7 +236,7 @@ impl TaskGraph {
                     };
 
                     if node.frontmatter.status.is_actionable() {
-                        min_priority = min_priority.min(Self::base_priority(node));
+                        min_priority = min_priority.min(PriorityRank::for_node(node));
                         stack.push(downstream_id.as_str());
                     }
                 }
@@ -223,35 +252,9 @@ impl TaskGraph {
             return PriorityRank::Unset;
         };
 
-        let base = Self::base_priority(node);
+        let base = PriorityRank::for_node(node);
         let downstream_min = self.downstream_min_priority(task_id);
         base.min(downstream_min)
-    }
-
-    /// Builds the composite [`NodeKey`] for a task, used during sort comparisons.
-    ///
-    /// Looks up the pre-computed blocking count; falls back to 0 if the task is not
-    /// present in `blocking_counts`.
-    fn next_task_key(
-        &self,
-        node: &TaskNode,
-        blocking_counts: &HashMap<String, usize>,
-        effective_priorities: &HashMap<String, PriorityRank>,
-    ) -> NodeKey {
-        let blocking_count = *blocking_counts.get(&node.frontmatter.id).unwrap_or(&0);
-        let base_priority = Self::base_priority(node);
-        let effective_priority = *effective_priorities
-            .get(&node.frontmatter.id)
-            .unwrap_or(&base_priority);
-        let created_at = node.frontmatter.created_at.unwrap_or_else(default_datetime);
-
-        NodeKey {
-            effective_priority,
-            base_priority,
-            blocking_count: Reverse(blocking_count),
-            created_at,
-            id: node.frontmatter.id.clone(),
-        }
     }
 
     /// Order tasks by dependency-aware default sort
@@ -301,7 +304,7 @@ impl TaskGraph {
         for node in &ready_tasks {
             keys.insert(
                 node.frontmatter.id.clone(),
-                self.next_task_key(node, &blocking_counts, &effective_priorities),
+                NodeKey::for_node(node, &blocking_counts, &effective_priorities),
             );
         }
 

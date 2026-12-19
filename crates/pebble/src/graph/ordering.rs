@@ -1,7 +1,7 @@
 use super::{NodeKey, PriorityRank, TaskGraph};
 use crate::models::{TaskNode, default_datetime};
 use color_eyre::eyre::{Result, eyre};
-use std::cmp::{Ordering, Reverse};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 /// Adjacency list mapping each task ID to the IDs of tasks that depend on it.
@@ -67,33 +67,6 @@ pub(super) fn default_order<'a>(
     }
 
     Ok(ordered_nodes)
-}
-
-/// Builds a [`NodeKey`] for a single task, using pre-computed scoring keys.
-fn node_key(
-    node: &TaskNode,
-    blocking_counts: &HashMap<String, usize>,
-    effective_priorities: &HashMap<String, PriorityRank>,
-) -> NodeKey {
-    let blocking_count = *blocking_counts.get(&node.frontmatter.id).unwrap_or(&0);
-    let base_priority = node
-        .frontmatter
-        .priority
-        .map(u32::from)
-        .map(PriorityRank::Set)
-        .unwrap_or(PriorityRank::Unset);
-    let effective_priority = *effective_priorities
-        .get(&node.frontmatter.id)
-        .unwrap_or(&base_priority);
-    let created_at = node.frontmatter.created_at.unwrap_or_else(default_datetime);
-
-    NodeKey {
-        effective_priority,
-        base_priority,
-        blocking_count: Reverse(blocking_count),
-        created_at,
-        id: node.frontmatter.id.clone(),
-    }
 }
 
 /// Extracts task IDs from a node slice, sorted and deduplicated.
@@ -179,7 +152,7 @@ fn scc_keys(
         .map(|scc| {
             scc.iter()
                 .filter_map(|id| id_to_node.get(id))
-                .map(|node| node_key(node, blocking_counts, effective_priorities))
+                .map(|node| NodeKey::for_node(node, blocking_counts, effective_priorities))
                 .min()
                 .ok_or_else(|| eyre!("Internal error: SCC must contain at least one node"))
         })
