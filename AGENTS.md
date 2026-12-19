@@ -111,6 +111,8 @@ Before marking a Pebble task complete for implementation work, agents must verif
 
 ## Documentation Index
 - .agents/README.md
+- .agents/skills/decide-pebbles/SKILL.md
+- .agents/skills/next-pebble/SKILL.md
 - .claude/skills/decide-pebbles/SKILL.md
 - .claude/skills/next-pebble/SKILL.md
 - .agents/checks/gemini-styleguide.md
