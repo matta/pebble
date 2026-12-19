@@ -79,7 +79,7 @@ impl PriorityRank {
 pub struct TaskGraph {
     pub nodes: HashMap<String, TaskNode>,
     /// Maps a task ID to the list of task IDs that depend on it.
-    pub blocking: HashMap<String, Vec<String>>,
+    blocking: HashMap<String, Vec<String>>,
     /// IDs that appeared in multiple task files during load.
     pub duplicate_ids: HashSet<String>,
 }
@@ -179,6 +179,47 @@ impl TaskGraph {
         }
 
         true
+    }
+
+    /// Returns the IDs in `task_id`'s `needs` that are missing or not in a terminal state.
+    ///
+    /// Returns an empty vector if `task_id` does not exist in the graph.
+    pub fn blocked_by(&self, task_id: &str) -> Vec<String> {
+        let Some(node) = self.nodes.get(task_id) else {
+            return Vec::new();
+        };
+
+        node.frontmatter
+            .needs
+            .iter()
+            .filter_map(|dep_id| {
+                if let Some(dep_node) = self.nodes.get(dep_id) {
+                    if !dep_node.frontmatter.status.is_closed() {
+                        return Some(dep_id.clone());
+                    }
+                } else {
+                    return Some(dep_id.clone()); // Dangling pointers block
+                }
+                None
+            })
+            .collect()
+    }
+
+    /// Returns the IDs of direct actionable dependents whose `needs` include `task_id`.
+    ///
+    /// Terminal dependents are excluded because concluded work cannot be blocked.
+    pub fn blocking(&self, task_id: &str) -> Vec<String> {
+        self.blocking
+            .get(task_id)
+            .into_iter()
+            .flat_map(|ids| ids.iter())
+            .filter(|dep_id| {
+                self.nodes
+                    .get(*dep_id)
+                    .is_some_and(|dep_node| dep_node.frontmatter.status.is_actionable())
+            })
+            .cloned()
+            .collect()
     }
 
     /// Returns the number of downstream non-terminal tasks (transitively) blocked by the given task.

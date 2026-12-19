@@ -81,36 +81,8 @@ impl<'a> TaskObject<'a> {
     /// Build a serializable task view from a graph node, with its path relative to `current_dir`.
     pub fn from_node(node: &'a TaskNode, graph: &TaskGraph, current_dir: &Path) -> Self {
         let is_ready = graph.is_ready(&node.frontmatter.id);
-
-        let blocked_by: Vec<String> = node
-            .frontmatter
-            .needs
-            .iter()
-            .filter_map(|dep_id| {
-                if let Some(dep_node) = graph.nodes.get(dep_id) {
-                    if !dep_node.frontmatter.status.is_closed() {
-                        return Some(dep_id.clone());
-                    }
-                } else {
-                    return Some(dep_id.clone()); // Dangling pointers block
-                }
-                None
-            })
-            .collect();
-
-        let blocking: Vec<String> = graph
-            .blocking
-            .get(&node.frontmatter.id)
-            .into_iter()
-            .flat_map(|ids| ids.iter())
-            .filter(|dep_id| {
-                graph
-                    .nodes
-                    .get(*dep_id)
-                    .is_some_and(|dep_node| dep_node.frontmatter.status.is_actionable())
-            })
-            .cloned()
-            .collect();
+        let blocked_by = graph.blocked_by(&node.frontmatter.id);
+        let blocking = graph.blocking(&node.frontmatter.id);
 
         TaskObject {
             id: &node.frontmatter.id,
