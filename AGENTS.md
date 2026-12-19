@@ -50,15 +50,16 @@ When implementing, strictly rely on the specifications extracted from the RFC:
 Pebble task tracking is the execution mechanism for Pebble's own development, with `implementation_plan.md` as the governance driver.
 
 1. **Driver authority**:
-    - `implementation_plan.md` is canonical for phase structure, process Rules, and completion state.
+    - `implementation_plan.md` is canonical for process Rules. The task files are canonical for status.
 2. **Task execution**:
     - Default graph shape is root task + phase tasks.
     - Implement phase details as markdown checklists in phase task bodies.
     - Promote checklist items to child Pebble tasks only when Adaptive Task Decomposition criteria are met.
     - Use `needs` to model sequencing between phases and any promoted child tasks.
 3. **Sync discipline**:
-    - Update `implementation_plan.md` checkboxes whenever task state changes (`[ ]` -> `[-]` -> `[x]`).
-    - Keep the plan's "Task ID Index" aligned with actual Pebble IDs (root/phase always; child IDs only when promoted).
+    - Task state travels with the code: the commit that finishes a task also marks it `done`. See [.pebble/AGENTS.md](.pebble/AGENTS.md).
+    - Do not track task status in `implementation_plan.md`.
+    - When building or reviewing turns up a bug that the branch won't fix, file it as a task on that branch, with the evidence.
 4. **Policy vs graph**:
     - Process requirements (TDD, gauntlets, push gates) are policy gates and must be followed even when not represented as `needs`.
 
@@ -106,7 +107,7 @@ This workflow requires the following steps to be done in order:
 Before marking a Pebble task complete for implementation work, agents must verify:
 1. A failing test was written first (TDD) when behavior changed.
 2. `just check` and `just test` pass locally.
-3. `implementation_plan.md` status and task linkage are updated.
+3. The status change is in the same branch as the work.
 
 ## Documentation Index
 - .agents/README.md

@@ -20,6 +20,8 @@ A decision belongs to the user when it:
 - changes the scope, or cancels a task
 - is a matter of taste with no clear winner
 
+Think each build through far enough to see what it needs. An approach that you settle can hide a decision: "write to a temporary file, then rename it" may mean a new dependency.
+
 Settle everything else yourself. If the specs, the code or a project invariant already answers a question, don't ask it.
 
 ## 2. Ask
