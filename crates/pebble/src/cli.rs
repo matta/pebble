@@ -19,6 +19,45 @@ fn non_blank(value: &str) -> Result<String, &'static str> {
     }
 }
 
+/// Suggests the right `pebble` command for common guessed subcommands.
+///
+/// `args` must exclude the program name (i.e. `argv[1..]`).
+pub fn suggested_command(args: &[String], invalid: &str) -> Option<String> {
+    let (pos, cmd) = next_positional(args)?;
+    if cmd != invalid {
+        return None;
+    }
+
+    match cmd {
+        "ready" => Some("pebble list --is-ready".to_string()),
+        "fix" => Some("pebble check --fix".to_string()),
+        "done" => {
+            let id = next_positional(&args[pos + 1..])
+                .map(|(_, value)| value)
+                .unwrap_or("<id>");
+            Some(format!("pebble update {id} --status done"))
+        }
+        _ => None,
+    }
+}
+
+fn next_positional(args: &[String]) -> Option<(usize, &str)> {
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if matches!(arg, "-C" | "--directory" | "-c" | "--config" | "--dir") {
+            i += 2;
+            continue;
+        }
+        if arg.starts_with('-') {
+            i += 1;
+            continue;
+        }
+        return Some((i, arg));
+    }
+    None
+}
+
 /// Top-level command-line argument parser.
 #[derive(Parser)]
 #[command(
@@ -105,6 +144,7 @@ pub enum Commands {
         #[arg(value_name = "TEXT")]
         query: String,
     },
+    #[command(aliases = ["new", "create"])]
     #[command(
         about = "Create a new task.",
         long_about = "Create a new task file in <tasks-dir>/active/ (created lazily) with generated ID and frontmatter. Filename is slugified from the title. ID suffix length scales with task count to avoid collisions.",

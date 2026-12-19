@@ -259,6 +259,40 @@ fn test_add_human_output_uses_path_relative_to_current_working_directory() {
 }
 
 #[test]
+fn test_new_and_create_aliases_behave_like_add() {
+    for alias in ["new", "create"] {
+        let env = setup_test_env();
+        let output = env
+            .pebble()
+            .args([
+                alias,
+                "Aliased Task",
+                "--priority",
+                "12",
+                "--tag",
+                "cli",
+                "--json",
+            ])
+            .output()
+            .expect("pebble command should execute successfully");
+
+        assert!(
+            output.status.success(),
+            "expected '{alias}' alias to succeed, stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stdout = String::from_utf8(output.stdout).expect("stdout should be valid UTF-8");
+        let json: Value = serde_json::from_str(&stdout).expect("stdout should be valid JSON");
+
+        assert_eq!(json["title"], "Aliased Task");
+        assert_eq!(json["priority"], 12);
+        assert_eq!(json["tags"], serde_json::json!(["cli"]));
+        assert_eq!(json["status"], "todo");
+        assert_eq!(json["path"], "tasks/active/aliased-task.md");
+    }
+}
+
+#[test]
 fn test_add_lazily_creates_active_dir_and_writes_task_there() -> anyhow::Result<()> {
     let env = setup_test_env();
     let active_dir = env.tasks_dir.join("active");
