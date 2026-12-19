@@ -71,7 +71,9 @@ pub struct TaskObject<'a> {
     pub is_ready: bool,
     pub blocked_by: Vec<String>,
     pub blocking: Vec<String>,
-    pub body: &'a str,
+    /// `None` leaves the key out, so that it can't be mistaken for an empty body.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<&'a str>,
     pub path: String,
 }
 
@@ -135,7 +137,7 @@ impl<'a> TaskObject<'a> {
             is_ready,
             blocked_by,
             blocking,
-            body: &node.body,
+            body: Some(&node.body),
             path: display_path_from(current_dir, &node.path),
         }
     }
@@ -215,23 +217,11 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> Result<()> {
     let next_tasks = graph.get_next_tasks();
     let tasks: Vec<&TaskNode> = next_tasks.into_iter().take(limit).collect();
 
-    if ctx.json {
-        let objects: Vec<TaskObject> = tasks
-            .into_iter()
-            .map(|n| TaskObject::from_node(n, &graph, &ctx.current_dir))
-            .collect();
-        emit_json(&serde_json::json!({ "tasks": objects }))?;
-        return Ok(());
-    }
-
-    if tasks.is_empty() {
+    if tasks.is_empty() && !ctx.json {
         return Err(NotFoundError("No ready tasks found.".to_string()).into());
     }
 
-    for task in tasks {
-        println!("{} {}", task.frontmatter.id, task.frontmatter.title);
-    }
-    Ok(())
+    listing::emit_task_list(ctx, &graph, tasks, true)
 }
 
 /// Show a task by ID, or just its path when `path_only` is set.
@@ -262,7 +252,7 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         }
         println!("Blocked by: {:?}", obj.blocked_by);
         println!("Blocking: {:?}", obj.blocking);
-        println!("\n{}", obj.body.trim());
+        println!("\n{}", node.body.trim());
     }
     Ok(())
 }

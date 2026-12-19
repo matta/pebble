@@ -107,9 +107,10 @@ fn help_json_output_schema(command_name: &str, subcommand_name: Option<&str>) ->
             "issue_prefix": "string"
         }),
         ("config", Some("get")) => json!({ "key": "string", "value": "string" }),
-        ("list", None) => json!({ "tasks": ["TaskObject"] }),
+        ("list" | "search", None) => {
+            json!({ "tasks": ["TaskObject (body only with --with-body)"] })
+        }
         ("next", None) => json!({ "tasks": ["TaskObject"] }),
-        ("search", None) => json!({ "tasks": ["TaskObject"] }),
         ("show", None) => json!("TaskObject|{path:string}"),
         ("add", None) => json!("TaskObject"),
         ("update", None) => json!("TaskObject"),

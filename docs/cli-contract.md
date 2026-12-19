@@ -135,6 +135,7 @@ In addition to the general requirements above, each command's `--help` **MUST** 
 * `pebble search <query>`
     * Search surface (title + body), case-insensitive substring semantics, and non-regex behavior.
     * Result ordering (default list ordering).
+    * That JSON output leaves out bodies unless `--with-body` is passed.
 * `pebble add <title>` / `pebble new` / `pebble create`
     * Generated fields and defaults (`id`, timestamps, status defaults).
     * Repeatable flags (`--need`, `--tag`, `--blocks`) and semantics.
@@ -164,7 +165,27 @@ Most commands emitting JSON will return either a single `TaskObject` or a list o
 A `TaskObject` includes:
 * **Basic Fields**: `id`, `title`, `status`, `priority` (optional), `created_at`, `modified_at` (optional), `resolved_at` (optional), `needs` (array), `tags` (array).
 * **Computed Fields**: `is_ready` (boolean), `blocked_by` (array of ID strings), `blocking` (array of ID strings — direct non-terminal dependents whose `needs` include this task).
-* **Content & Location**: `body` (raw Markdown content string), `path` (file path; see [Output Paths](#output-paths)).
+* **Content & Location**: `body` (raw Markdown content string; see [Bodies in JSON](#bodies-in-json)), `path` (file path; see [Output Paths](#output-paths)).
+
+### Bodies in JSON
+
+Commands for browsing leave bodies out, and commands for working on a task include them:
+
+* `list` and `search` leave out the `body` key, unless `--with-body` is passed. The key is absent rather than `null` or empty, so it can't be mistaken for an empty body.
+* `next`, `show`, `add` and `update` always include `body`.
+
+## Task Lines
+
+Without `--json`, `list`, `next` and `search` print one line per task:
+
+```
+proj-1ab Fix login timeout (Todo, priority 5)
+proj-2cd Add rate limiting (Todo, priority 10, blocked)
+proj-3ef Deploy staging environment (InProgress)
+```
+
+* `priority` is left out when the task has none.
+* `blocked` means that the task is `todo` or `in_progress` but not ready. Closed tasks are never shown as blocked.
 
 ## `help-json` Output (Guidance, Not Contract)
 
@@ -243,6 +264,7 @@ Parses the directory, builds the DAG, and lists tasks. Defaults to omitting `don
     * `--all`: Disables default omission of `done` and `canceled` tasks. (Note: explicitly requesting `--status done` or `--status canceled` also includes those tasks, even without `--all`.)
     * `--sort <field>`: Sort by a specific field. Valid fields: `priority`, `blocking`, `created_at`, `modified_at`, `status`, `title`. Defaults to ascending; prefix with `-` for descending (e.g., `--sort -created_at`). When sorting by `status`, the canonical order is: `todo`, `in_progress`, `done`, `canceled`. When sorting by `priority`, tasks with no `priority` sort after all prioritized tasks. When sorting by `blocking`, the key is the **transitive blocking count** (not `len(blocking)`).
     * `--limit <N>`: Limits returned rows.
+    * `--with-body`: Includes `body` in JSON output. No effect on text output.
 * **Default sort order**: Deterministic and dependency-aware:
     1. **Topological order** (respecting `needs`): if B depends on A, A appears before B. Missing needs are ignored for ordering (only existing tasks participate). Cycles are grouped together; tasks inside a cycle are ordered by `created_at` then `id`.
     2. **Effective priority** ascending: `min(base_priority, downstream_min_priority)`, where `base_priority` is the task's own priority (with unset values sorted after all explicit priorities) and `downstream_min_priority` is the minimum base priority among actionable transitive downstream dependents.
@@ -252,7 +274,8 @@ Parses the directory, builds the DAG, and lists tasks. Defaults to omitting `don
     6. **`id`** ascending (lexicographic) as the absolute tiebreaker, guaranteeing determinism.
 * When `--sort` is specified, topological ordering is NOT applied — the results are sorted purely by the requested field. Ties are broken by `created_at` ascending, then `id` ascending.
 * When `--is-ready` is active, all returned tasks are at the dependency frontier, so topological ordering has no practical effect and the order is effectively: effective priority → base priority → blocking count → created_at → id.
-* **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`
+* **Output**: See [Task Lines](#task-lines).
+* **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`, without `body` by default. See [Bodies in JSON](#bodies-in-json).
 
 #### `pebble list --help` Must-Have Semantics
 
@@ -268,11 +291,13 @@ The `pebble list --help` output **MUST** explicitly document:
 * `--all` interaction with default omission behavior.
 * `--limit` semantics (applied after ordering/filtering).
 * `--sort` field set and tie-breaker behavior.
+* That JSON output leaves out bodies unless `--with-body` is passed.
 
 ### `pebble next`
 Returns the highest-scoring ready tasks. Since `--is-ready` places all results at the dependency frontier, the effective sort is: `(effective_priority ASC, base_priority ASC, transitive_blocking_count DESC, created_at ASC, id ASC)`, where `effective_priority = min(base_priority, downstream_min_priority)`. Equivalent to `pebble list --is-ready --limit N` under the default sort order.
 * **Inputs**:
     * `--limit <N>`: Limits returned rows (default: 1).
+* **Output**: See [Task Lines](#task-lines).
 * **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`. (Always returns a wrapped list for consistency with `pebble list`).
 
 ### `pebble show <id>`
@@ -284,9 +309,12 @@ Outputs full details of a specific task.
 
 ### `pebble search <query>`
 Case-insensitive substring search against task `title` (frontmatter) and raw Markdown `body` (frontmatter excluded). No regex, stemming, or tokenization.
-* **Inputs**: `<query>` (string).
+* **Inputs**:
+    * `<query>` (string).
+    * `--with-body`: Includes `body` in JSON output. No effect on text output.
 * **Results order**: Default list order (see `pebble list` default sort).
-* **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`
+* **Output**: See [Task Lines](#task-lines).
+* **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`, without `body` by default. See [Bodies in JSON](#bodies-in-json).
 
 ## Mutation Commands
 
@@ -359,7 +387,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * Human output should be readable and may emit diagnostics to `stderr`.
 * Structured output must never be mixed with diagnostics.
 * Commands that return structured data:
-    * `list`, `search` => `{"tasks": [<TaskObject>, ...]}`
+    * `list`, `next`, `search` => `{"tasks": [<TaskObject>, ...]}`
     * `show`, `add`, `update` => single unwrapped `<TaskObject>`
     * `config get`, `init`, `archive` => structured JSON response
 

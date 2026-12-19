@@ -93,8 +93,8 @@ pub enum Commands {
     #[command(alias = "ls")]
     #[command(
         about = "List tasks from the graph.",
-        long_about = "List tasks from the markdown task graph. By default, list omits closed (done/canceled) tasks. Filters can be combined: status/need/priority are OR (match any), tag is AND (match all). Results use dependency-aware ordering unless --sort is specified.",
-        after_help = "Examples:\n  pebble list\n  pebble list --status todo --status in_progress --tag backend --is-ready\n  pebble list --sort -created_at --limit 20"
+        long_about = "List tasks from the markdown task graph. By default, list omits closed (done/canceled) tasks. Filters can be combined: status/need/priority are OR (match any), tag is AND (match all). Results use dependency-aware ordering unless --sort is specified. Text output is one line per task with its status, priority and whether it is blocked. JSON output leaves out task bodies unless --with-body is passed.",
+        after_help = "Examples:\n  pebble list\n  pebble list --status todo --status in_progress --tag backend --is-ready\n  pebble list --sort -created_at --limit 20\n  pebble list --tag backend --json --with-body"
     )]
     List {
         /// Filter by status (OR). Repeat for multiple.
@@ -121,10 +121,13 @@ pub enum Commands {
         /// Sort by field. Prefix with '-' for descending. Ties broken by created_at, then id.
         #[arg(long, allow_hyphen_values = true, value_name = "SORT_KEY")]
         sort: Option<String>,
+        /// Include each task's body in --json output. Text output never shows bodies.
+        #[arg(long)]
+        with_body: bool,
     },
     #[command(
         about = "Return the next task to work on.",
-        long_about = "Return the highest-ranked ready tasks using Pebble's default scoring: (effective_priority ASC, base_priority ASC, transitive_blocking_count DESC, created_at ASC, id ASC). effective_priority is min(base_priority, downstream_min_priority).",
+        long_about = "Return the highest-ranked ready tasks using Pebble's default scoring: (effective_priority ASC, base_priority ASC, transitive_blocking_count DESC, created_at ASC, id ASC). effective_priority is min(base_priority, downstream_min_priority). Text output is one line per task, as in `pebble list`. JSON output includes the task bodies.",
         after_help = "Examples:\n  pebble next\n  pebble next --limit 5\n  pebble next --json"
     )]
     /// Return the highest-priority task(s) that are ready to work on.
@@ -135,7 +138,7 @@ pub enum Commands {
     },
     #[command(
         about = "Search tasks by text.",
-        long_about = "Search title and body content using case-insensitive substring matching. Results follow the default list ordering. Default omits closed tasks.",
+        long_about = "Search title and body content using case-insensitive substring matching. Results follow the default list ordering. Default omits closed tasks. Text output is one line per task, as in `pebble list`. JSON output leaves out task bodies unless --with-body is passed.",
         after_help = "Examples:\n  pebble search bug\n  pebble search \"database timeout\" --json"
     )]
     /// Search for tasks using primitive text matching.
@@ -143,6 +146,9 @@ pub enum Commands {
         /// Search query string (case-insensitive substring over title + body).
         #[arg(value_name = "TEXT")]
         query: String,
+        /// Include each task's body in --json output. Text output never shows bodies.
+        #[arg(long)]
+        with_body: bool,
     },
     #[command(aliases = ["new", "create"])]
     #[command(

@@ -24,6 +24,8 @@ pub struct ListOptions {
     pub limit: Option<usize>,
     /// Explicit sort field (prefix with '-' for descending).
     pub sort: Option<String>,
+    /// Include task bodies in JSON output.
+    pub with_body: bool,
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -183,19 +185,45 @@ fn sort_list_tasks<'a>(
     Ok(tasks)
 }
 
-fn emit_task_list(ctx: &RunContext, graph: &TaskGraph, tasks: Vec<&TaskNode>) -> Result<()> {
+/// Formats a task as one line, such as `ID Title (Todo, priority 5, blocked)`.
+///
+/// Priority is left out when unset, and `blocked` is only for open tasks.
+fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {
+    let frontmatter = &task.frontmatter;
+    let mut details = frontmatter.status.to_string();
+    if let Some(priority) = frontmatter.priority {
+        details.push_str(&format!(", priority {priority}"));
+    }
+    if frontmatter.status.is_actionable() && !graph.is_ready(&frontmatter.id) {
+        details.push_str(", blocked");
+    }
+    format!("{} {} ({details})", frontmatter.id, frontmatter.title)
+}
+
+/// Prints tasks in the given order, as JSON or as one line of text each.
+///
+/// `with_body` only affects JSON.
+pub(super) fn emit_task_list(
+    ctx: &RunContext,
+    graph: &TaskGraph,
+    tasks: Vec<&TaskNode>,
+    with_body: bool,
+) -> Result<()> {
     if ctx.json {
         let objects: Vec<TaskObject> = tasks
             .into_iter()
-            .map(|n| TaskObject::from_node(n, graph, &ctx.current_dir))
+            .map(|n| {
+                let mut object = TaskObject::from_node(n, graph, &ctx.current_dir);
+                if !with_body {
+                    object.body = None;
+                }
+                object
+            })
             .collect();
         emit_json(&serde_json::json!({ "tasks": objects }))?;
     } else {
         for task in tasks {
-            println!(
-                "{} {} ({})",
-                task.frontmatter.id, task.frontmatter.title, task.frontmatter.status
-            );
+            println!("{}", task_line(graph, task));
         }
     }
     Ok(())
@@ -209,11 +237,13 @@ pub fn run_list(ctx: &RunContext, options: &ListOptions) -> Result<()> {
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
     }
-    emit_task_list(ctx, &graph, tasks)
+    emit_task_list(ctx, &graph, tasks, options.with_body)
 }
 
 /// Search tasks by case-insensitive substring across title and body.
-pub fn run_search(ctx: &RunContext, query: &str) -> Result<()> {
+///
+/// `with_body` includes the bodies in JSON output.
+pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> Result<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let needle = query.to_lowercase();
 
@@ -232,5 +262,5 @@ pub fn run_search(ctx: &RunContext, query: &str) -> Result<()> {
     }
 
     let tasks = graph.default_order(tasks)?;
-    emit_task_list(ctx, &graph, tasks)
+    emit_task_list(ctx, &graph, tasks, with_body)
 }

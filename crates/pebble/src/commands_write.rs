@@ -158,11 +158,12 @@ Tasks are stored as Markdown files under `{tasks_dir_display}`:
 
 ## Quick Reference
 
-All commands support `--json` for structured output. Prefer `--json` for agent workflows.
+Browse with the default text output. It is one short line per task. Use `--json` to work on a task, and in scripts.
 
 - What should I work on next? `pebble next --json`
-- List ready tasks: `pebble list --is-ready --json`
 - View a task: `pebble show <id> --json`
+- List ready tasks: `pebble list --is-ready`
+- Search titles and bodies: `pebble search <text>`
 - Create a task: `pebble add \"title\" --json`
 - Update a task status: `pebble update <id> --status in_progress --json`
 - Full CLI schema: `pebble help-json`

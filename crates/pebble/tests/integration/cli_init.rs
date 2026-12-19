@@ -24,14 +24,17 @@ fn test_init_generates_useful_agents_md() {
         agents_content.contains("pebble"),
         "AGENTS.md should mention pebble. Got: {agents_content}"
     );
-    assert!(
-        agents_content.contains("--json"),
-        "AGENTS.md should recommend --json output for agent workflows. Got: {agents_content}"
-    );
-    assert!(
-        agents_content.contains("pebble next --json"),
-        "AGENTS.md should include next-task workflow guidance. Got: {agents_content}"
-    );
+    for command in [
+        "`pebble next --json`",
+        "`pebble show <id> --json`",
+        "`pebble list --is-ready`",
+        "`pebble search <text>`",
+    ] {
+        assert!(
+            agents_content.contains(command),
+            "AGENTS.md should use text to browse and JSON to work on a task, with {command}. Got: {agents_content}"
+        );
+    }
     assert!(
         agents_content.contains("docs/pebble/"),
         "AGENTS.md should mention configured task storage path. Got: {agents_content}"
