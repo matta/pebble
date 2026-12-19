@@ -4,6 +4,7 @@ use crate::models::{Priority, TaskFrontmatter, TaskStatus};
 use chrono::{DateTime, Utc};
 use std::collections::{BTreeMap, HashMap};
 
+mod blocking;
 mod load;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {

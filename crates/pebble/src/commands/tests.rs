@@ -50,9 +50,7 @@ fn test_blocking_list_excludes_terminal_dependents() {
     let node = graph.nodes.get("A").expect("test node 'A' should exist");
     let obj = TaskObject::from_node(node, &graph, Path::new("."));
 
-    let mut blocking = obj.blocking.clone();
-    blocking.sort();
-    assert_eq!(blocking, vec!["B"]);
+    assert_eq!(obj.blocking, vec!["B"]);
 }
 
 #[test]
