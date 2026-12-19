@@ -147,6 +147,19 @@ fn test_yaml_preserves_markdown_body_bytes_on_frontmatter_rewrite() -> Result<()
     Ok(())
 }
 
+/// Regression test for YAML document-end marker (`...`) stripping in `get_content_for_disk`.
+///
+/// YAML allows a standalone `...` line to mark the end of a document, and `get_content_for_disk`
+/// strips that marker if a serializer emits one. However, `serde-saphyr` emits strings ending in
+/// `...` as unquoted plain scalars—for example, a final frontmatter line of:
+///
+/// ```yaml
+/// z_note: pending...
+/// ```
+///
+/// A naive `strip_suffix("...\n")` matches the trailing `...` on that value line and silently
+/// truncates `"pending..."` to `"pending"`. Only a standalone `\n...\n` marker line may be
+/// stripped.
 #[test]
 fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<()> {
     let mut extra = BTreeMap::new();
@@ -169,6 +182,18 @@ fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<(
         "",
     );
     let disk = node.get_content_for_disk()?;
+
+    // Confirm the bug precondition is actually triggered: the last line of the YAML payload
+    // before the closing `---` is an unquoted plain scalar ending in `...\n`.
+    assert!(
+        disk.ends_with("z_note: pending...\n---\n"),
+        "expected unquoted trailing-ellipsis scalar on the last frontmatter line, got:\n{disk}"
+    );
+    assert!(
+        disk.contains("title: Work in progress...\n"),
+        "expected unquoted trailing-ellipsis title, got:\n{disk}"
+    );
+
     let reparsed = parse_task_file(&node.path, &disk)?;
     assert_eq!(reparsed.frontmatter.title, "Work in progress...");
     assert_eq!(
