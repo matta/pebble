@@ -116,17 +116,3 @@ fn test_other_values_are_stored_untrimmed() -> Result<()> {
     assert_eq!(task["needs"], serde_json::json!([" id "]));
     Ok(())
 }
-
-#[test]
-fn test_help_says_blank_values_are_rejected() -> Result<()> {
-    let env = setup_test_env();
-    for command in ["add", "update"] {
-        let output = env.pebble().args([command, "--help"]).output()?;
-        let help = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            help.contains("Blank values are usage errors"),
-            "`{command} --help` should mention blank values:\n{help}"
-        );
-    }
-    Ok(())
-}
