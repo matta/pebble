@@ -27,3 +27,10 @@ In another project, an older installed build ranked a priority 50 task above a p
 ## Verify
 
 `pebble --version` shows the revision for a local build and for `cargo install --git`. A build without git metadata still succeeds.
+
+## Decisions
+
+Settled by the agent on 2026-12-18:
+
+- While the version is 0.x, raise the minor version when the on-disk format, the JSON contract or the ranking changes.
+- Read the git revision at build time without adding a dependency. Leave it out when there is no git metadata.

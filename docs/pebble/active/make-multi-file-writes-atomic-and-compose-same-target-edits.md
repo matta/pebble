@@ -14,3 +14,11 @@ Multi-file mutation paths currently write files incrementally before validating/
 - apply_reverse_update (crates/pebble/src/commands_write.rs) writes target files inside its loop before persisting the source node.
 - Passing the same target to both --blocks and --remove-blocks should compose edits cleanly rather than overwriting stale disk state.
 - Reopening an archived task writes in archive/ before renaming into active/.
+
+## Decisions
+
+Settled by the agent on 2026-12-18:
+
+- Validate and prepare every edit in memory, merged into one edit per file, before writing anything. Write each file to a temporary file in the same directory, then rename it.
+- Don't add a journal or rollback. A crash between two renames can still leave some files updated, but never a half-written one.
+- When the same ID is passed to `--blocks` and `--remove-blocks`, the removal wins. `--add-need` with `--remove-need` already works that way.

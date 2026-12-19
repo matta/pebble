@@ -19,13 +19,24 @@ Agents tried `new`, `create`, `ready`, `done`, `issue` and `fix`. `ready` came u
 ## Checklist
 
 - [ ] Suggest the right command in the error:
-  - `new`, `create` -> `add`
   - `ready` -> `list --is-ready`
   - `done <id>` -> `update <id> --status done`
   - `fix` -> `check --fix`
-- [ ] Decide whether `new` and `create` should be real aliases of `add` instead, since `list` already has `ls`
+- [ ] Make `new` and `create` aliases of `add`
 - [ ] Update `docs/cli-contract.md` to match
 
 ## Verify
 
-A test runs each guessed command and checks the suggestion. The exit code is still that of a usage error, unless the command became an alias.
+A test runs each guessed command and checks the suggestion. Those commands still exit with a usage error. `new` and `create` behave exactly like `add`.
+
+## Decisions
+
+Made by the user on 2026-12-18:
+
+- `new` and `create` are real aliases of `add`, because their meaning is obvious and an alias saves a retry. Rejected: only suggesting `add` in the error.
+
+Settled by the agent:
+
+- `ready`, `done` and `fix` only get a suggestion, because each maps to a command with flags.
+- `issue` gets neither, because it's unclear what it should do.
+- List the aliases in `docs/cli-contract.md`, as `ls` is.

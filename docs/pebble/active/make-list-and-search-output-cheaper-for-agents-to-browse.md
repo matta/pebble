@@ -11,7 +11,7 @@ tags:
   - agent-ux
 ---
 
-Finding 2 of issue #352. Needs a decision about the JSON contract before implementation.
+Finding 2 of issue #352.
 
 ## Problem
 
@@ -26,14 +26,21 @@ Sizes from a project with 66 open tasks:
 
 Bodies are about 60% of the `list --json` output. The `init` template tells agents to prefer `--json`, so they pay this cost by default. The text output is cheap, but it leaves out priority and whether a task is blocked.
 
-## Decision needed
+## Decisions
 
-Leaving `body` out of `list --json` and `search --json` by default, with a flag to include it, breaks the `TaskObject` shape in `docs/cli-contract.md`. Settle the new shape and the flag name first.
+Made by the user on 2026-12-18:
+
+- `list --json` and `search --json` leave out `body` unless `--with-body` is passed. `show` and `next` always include it. The rule of thumb: commands for browsing omit bodies, and commands for working on a task include them. Rejected: keeping bodies by default with a `--no-body` flag, and having no flag at all.
+
+Settled by the agent:
+
+- Leave the `body` key out entirely, rather than sending `null` or an empty string, which could be mistaken for an empty body.
+- `--with-body` only affects JSON output.
 
 ## Checklist
 
-- [ ] Decide the JSON contract change
-- [ ] Leave `body` out of `list --json` and `search --json` by default, with a flag to include it
+- [ ] Leave `body` out of `list --json` and `search --json` by default, and add `--with-body`
 - [ ] Show priority and blocked state in the text output of `list`, `next` and `search`
 - [ ] Change the `init` template to recommend text output for browsing, and `--json` for `next`, `show` and scripts
 - [ ] Update `docs/cli-contract.md` and `help-json`
+- [ ] Release together with `pebl-65zt2lqhr5`, so the JSON contract breaks only once
