@@ -1,6 +1,7 @@
 mod integration {
     mod cli_add;
     mod cli_archive;
+    mod cli_atomic_writes;
     mod cli_blank_args;
     mod cli_blocking;
     mod cli_check;

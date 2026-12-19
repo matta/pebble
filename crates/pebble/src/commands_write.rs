@@ -1,12 +1,12 @@
 use crate::commands::{
-    RunContext, TaskObject, emit_json, read_stdin_if_dash, validate_task_references,
+    RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
+    validate_task_references,
 };
 use crate::config::{Config, validate_tasks_dir};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::task_io::{
-    active_dir, current_task_time, is_archived_path, next_available_destination_path,
-};
+use crate::task_io::{active_dir, current_task_time, is_archived_path};
+use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::{Result, eyre};
 use std::collections::HashSet;
 use std::fs;
@@ -14,74 +14,6 @@ use std::path::{Path, PathBuf};
 
 fn path_to_lossy_json_string(path: &Path) -> String {
     path.as_os_str().to_string_lossy().into_owned()
-}
-
-fn apply_reverse_update(
-    graph: &mut TaskGraph,
-    source_node: &mut TaskNode,
-    add_targets: Vec<String>,
-    remove_targets: Vec<String>,
-) -> Result<()> {
-    let source_id = source_node.frontmatter.id.clone();
-
-    for target_id in add_targets {
-        if target_id == source_id {
-            if !source_node
-                .frontmatter
-                .needs
-                .iter()
-                .any(|need| need == &source_id)
-            {
-                source_node.frontmatter.needs.push(source_id.clone());
-            }
-            continue;
-        }
-        let mut target_node = graph
-            .nodes
-            .get(&target_id)
-            .cloned()
-            .unwrap_or_else(|| panic!("BUG: validated task ID should exist in graph"));
-        if target_node
-            .frontmatter
-            .needs
-            .iter()
-            .any(|need| need == &source_id)
-        {
-            continue;
-        }
-        target_node.frontmatter.needs.push(source_id.clone());
-        target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
-        graph.nodes.insert(target_id, target_node);
-    }
-
-    for target_id in remove_targets {
-        if target_id == source_id {
-            source_node
-                .frontmatter
-                .needs
-                .retain(|need| need != &source_id);
-            continue;
-        }
-        let mut target_node = graph
-            .nodes
-            .get(&target_id)
-            .cloned()
-            .unwrap_or_else(|| panic!("BUG: validated task ID should exist in graph"));
-        let before_len = target_node.frontmatter.needs.len();
-        target_node
-            .frontmatter
-            .needs
-            .retain(|need| need != &source_id);
-        if target_node.frontmatter.needs.len() == before_len {
-            continue;
-        }
-        target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
-        graph.nodes.insert(target_id, target_node);
-    }
-
-    Ok(())
 }
 
 struct UpdateMutations {
@@ -255,32 +187,29 @@ All commands support `--json` for structured output. Prefer `--json` for agent w
     Ok(())
 }
 
-/// Persists an updated task to disk, moving reopened archived tasks back to `active/`.
-fn persist_updated_node(
+/// Returns the edit that writes `node`, or `None` if it is the same as `original`.
+///
+/// A task in `archive/` that the command reopens moves back to `active/`.
+fn edit_for_update(
     ctx: &RunContext,
-    node: &mut TaskNode,
-    original_node: &TaskNode,
-    was_archived: bool,
+    original: &TaskNode,
+    mut node: TaskNode,
     status_requested: bool,
-) -> Result<()> {
-    let should_unarchive =
-        was_archived && status_requested && node.frontmatter.status.is_actionable();
-
-    if should_unarchive {
-        let dest_dir = active_dir(&ctx.tasks_dir);
-        fs::create_dir_all(&dest_dir)?;
-        let old_path = node.path.clone();
-        let new_path = next_available_destination_path(&dest_dir, &old_path, |p| p.exists())?;
-        node.frontmatter.modified_at = Some(current_task_time());
-        node.write_to_disk()?;
-        fs::rename(&old_path, &new_path)?;
-        node.path = new_path;
-    } else if node != original_node {
-        node.frontmatter.modified_at = Some(current_task_time());
-        node.write_to_disk()?;
+) -> Option<TaskEdit> {
+    let reopened = status_requested
+        && node.frontmatter.status.is_actionable()
+        && is_archived_path(&ctx.tasks_dir, &node.path);
+    if !reopened && node == *original {
+        return None;
     }
 
-    Ok(())
+    node.frontmatter.modified_at = Some(current_task_time());
+    Some(if reopened {
+        let to_dir = active_dir(&ctx.tasks_dir);
+        TaskEdit::Move { node, to_dir }
+    } else {
+        TaskEdit::Replace { node }
+    })
 }
 
 pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
@@ -307,20 +236,17 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         remove_blocks,
     } = input;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
-    let mut node = graph
+    let original = graph
         .nodes
-        .remove(&id)
+        .get(&id)
+        .cloned()
         .ok_or_else(|| NotFoundError(format!("Task '{}' not found", id)))?;
-
-    let original_node = node.clone();
-    let was_archived = is_archived_path(&ctx.tasks_dir, &node.path);
     let status_requested = status.is_some();
 
-    let add_blocks_targets =
-        validate_task_references(&graph, blocks, Some(id.as_str()), "--blocks")?;
-    let remove_blocks_targets =
-        validate_task_references(&graph, remove_blocks, Some(id.as_str()), "--remove-blocks")?;
+    let blocks = validate_task_references(&graph, blocks, "--blocks")?;
+    let remove_blocks = validate_task_references(&graph, remove_blocks, "--remove-blocks")?;
 
+    let mut node = original.clone();
     apply_update_mutations(
         &mut node,
         UpdateMutations {
@@ -336,30 +262,19 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
             remove_needs,
         },
     )?;
-    apply_reverse_update(
-        &mut graph,
-        &mut node,
-        add_blocks_targets,
-        remove_blocks_targets,
-    )?;
+    graph.nodes.insert(id.clone(), node);
+    let blocked_edits = edit_blocked_tasks(&mut graph.nodes, &id, &blocks, &remove_blocks);
 
-    persist_updated_node(
-        ctx,
-        &mut node,
-        &original_node,
-        was_archived,
-        status_requested,
-    )?;
+    let node = graph.nodes[&id].clone();
+    let mut edits = Vec::from_iter(edit_for_update(ctx, &original, node, status_requested));
+    edits.extend(blocked_edits);
+    let updated_graph = graph.with_written(apply(edits)?);
 
     if ctx.json {
-        graph
-            .nodes
-            .insert(node.frontmatter.id.clone(), node.clone());
-        let updated_graph = TaskGraph::new(graph.nodes);
-        let obj = TaskObject::from_node(&node, &updated_graph, &ctx.tasks_dir);
-        emit_json(&obj)?;
+        let node = &updated_graph.nodes[&id];
+        emit_json(&TaskObject::from_node(node, &updated_graph, &ctx.tasks_dir))?;
     } else {
-        eprintln!("Updated task {}", node.frontmatter.id);
+        eprintln!("Updated task {id}");
     }
 
     Ok(())

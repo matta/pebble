@@ -1,9 +1,11 @@
 use crate::config::{Config, find_project_root, parse_config};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
+use crate::task_io::current_task_time;
+use crate::task_write::TaskEdit;
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -289,7 +291,7 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> Result<()> {
 /// Validates and deduplicates a list of task IDs against the graph.
 ///
 /// Ensures that:
-/// 1. Referenced tasks exist in the graph (except optionally `self_id`).
+/// 1. Referenced tasks exist in the graph.
 /// 2. Referenced tasks are not marked as duplicates (ambiguous).
 /// 3. The returned list contains unique IDs.
 ///
@@ -297,7 +299,6 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> Result<()> {
 ///
 /// * `graph` - The task graph to validate against.
 /// * `targets` - A list of task IDs to validate.
-/// * `self_id` - An optional task ID to exclude from existence checks, used when a task refers to itself.
 /// * `flag_name` - The name of the CLI flag that provided the targets, used for error message context.
 ///
 /// # Errors
@@ -306,7 +307,6 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> Result<()> {
 pub fn validate_task_references(
     graph: &TaskGraph,
     targets: Vec<String>,
-    self_id: Option<&str>,
     flag_name: &str,
 ) -> Result<Vec<String>> {
     let mut deduped = Vec::new();
@@ -314,13 +314,6 @@ pub fn validate_task_references(
 
     for target_id in targets {
         if !seen.insert(target_id.clone()) {
-            continue;
-        }
-
-        if let Some(sid) = self_id
-            && target_id == sid
-        {
-            deduped.push(target_id);
             continue;
         }
 
@@ -341,6 +334,40 @@ pub fn validate_task_references(
     }
 
     Ok(deduped)
+}
+
+/// Adds `id` to the `needs` of each `add` task and takes it out of each `remove` task, in memory.
+///
+/// A task in both lists is only removed from. Returns an edit for each task that changed, except
+/// `id` itself, which the caller writes along with its other changes. The targets must be in `nodes`.
+pub(crate) fn edit_blocked_tasks(
+    nodes: &mut HashMap<String, TaskNode>,
+    id: &str,
+    add: &[String],
+    remove: &[String],
+) -> Vec<TaskEdit> {
+    let mut edits = Vec::new();
+    for target_id in add.iter().chain(remove) {
+        let node = nodes
+            .get_mut(target_id)
+            .unwrap_or_else(|| panic!("BUG: validated task ID should exist in graph"));
+        let needs = &mut node.frontmatter.needs;
+        let is_needed = needs.iter().any(|need| need == id);
+        let should_be_needed = !remove.contains(target_id);
+        if is_needed == should_be_needed {
+            continue;
+        }
+        if should_be_needed {
+            needs.push(id.to_string());
+        } else {
+            needs.retain(|need| need != id);
+        }
+        if target_id != id {
+            node.frontmatter.modified_at = Some(current_task_time());
+            edits.push(TaskEdit::Replace { node: node.clone() });
+        }
+    }
+    edits
 }
 
 fn config_values_map(config: &Config) -> Result<BTreeMap<String, String>> {
