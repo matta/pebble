@@ -1,7 +1,7 @@
 use super::super::*;
 use crate::models::TaskStatus;
 use color_eyre::eyre::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn test_yaml_rejects_duplicate_known_and_unknown_keys() {
@@ -39,6 +39,10 @@ fn test_yaml_reads_known_scalars_as_strings_and_handles_unicode_surrogates() -> 
     let n2 = parse_task_file(Path::new("num.md"), numeric_title)?;
     assert_eq!(n2.frontmatter.id, "3e8");
     assert_eq!(n2.frontmatter.title, "123");
+
+    let bool_title = "---\nid: pebl-bool\ntitle: true\nstatus: todo\n---\n";
+    let n_bool = parse_task_file(Path::new("bool.md"), bool_title)?;
+    assert_eq!(n_bool.frontmatter.title, "true");
 
     let special_title =
         "---\nid: pebl-349\ntitle: \"Fix #349: colons & quotes\"\nstatus: todo\n---\n";
@@ -106,6 +110,8 @@ fn test_yaml_rejects_anchors_aliases_merge_keys_explicit_tags_and_multidoc() {
         "---\nid: pebl-1\ntitle: ! Tagged\nstatus: todo\n---\n",
         // Explicit tag on mapping or sequence
         "---\n!!map\nid: pebl-1\ntitle: MapTag\nstatus: todo\n---\n",
+        // Multi-document YAML stream inside frontmatter fences
+        "---\nid: pebl-1\ntitle: One\nstatus: todo\n...\nid: pebl-2\ntitle: Two\nstatus: todo\n---\n",
     ];
 
     for case in cases {
@@ -138,5 +144,55 @@ fn test_yaml_preserves_markdown_body_bytes_on_frontmatter_rewrite() -> Result<()
     let reparsed = parse_task_file(Path::new("body.md"), &rewritten)?;
     assert_eq!(reparsed.frontmatter.status, TaskStatus::in_progress());
     assert_eq!(reparsed.body, node.body);
+    Ok(())
+}
+
+#[test]
+fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<()> {
+    let mut extra = BTreeMap::new();
+    extra.insert("z_note".to_string(), serde_json::json!("pending..."));
+
+    let tag_node = TaskNode::new(
+        PathBuf::from("ellipsis-tag.md"),
+        TaskFrontmatter {
+            id: "pebl-ell-1".to_string(),
+            title: "Ellipsis tag".to_string(),
+            status: TaskStatus::todo(),
+            priority: None,
+            created_at: None,
+            modified_at: None,
+            resolved_at: None,
+            needs: vec![],
+            tags: vec!["wip...".to_string()],
+            extra: BTreeMap::new(),
+        },
+        "",
+    );
+    let tag_disk = tag_node.get_content_for_disk()?;
+    let tag_reparsed = parse_task_file(&tag_node.path, &tag_disk)?;
+    assert_eq!(tag_reparsed.frontmatter.tags, vec!["wip..."]);
+
+    let extra_node = TaskNode::new(
+        PathBuf::from("ellipsis-extra.md"),
+        TaskFrontmatter {
+            id: "pebl-ell-2".to_string(),
+            title: "Ellipsis extra".to_string(),
+            status: TaskStatus::todo(),
+            priority: None,
+            created_at: None,
+            modified_at: None,
+            resolved_at: None,
+            needs: vec![],
+            tags: vec![],
+            extra,
+        },
+        "",
+    );
+    let extra_disk = extra_node.get_content_for_disk()?;
+    let extra_reparsed = parse_task_file(&extra_node.path, &extra_disk)?;
+    assert_eq!(
+        extra_reparsed.frontmatter.extra.get("z_note"),
+        Some(&serde_json::json!("pending..."))
+    );
     Ok(())
 }

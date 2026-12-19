@@ -305,26 +305,24 @@ impl TaskGraph {
         ready_tasks
     }
 
-    /// Computes strongly connected components (SCCs) for all tasks in the graph.
-    pub(crate) fn compute_sccs(&self) -> ordering::SccData {
-        let ids: Vec<String> = self.nodes.keys().cloned().collect();
-        let adjacency = self.build_adjacency(&ids);
-        ordering::compute_sccs(&ids, adjacency)
-    }
+    /// Computes strongly connected components (SCCs) across an arbitrary slice/iterator of nodes,
+    /// including duplicate-ID copies so cycle diagnostics never hide cycles involving duplicates.
+    pub(crate) fn compute_sccs_for_nodes<'a>(
+        nodes: impl IntoIterator<Item = &'a TaskNode>,
+    ) -> ordering::SccData {
+        let collected: Vec<&TaskNode> = nodes.into_iter().collect();
+        let mut included: HashSet<String> = HashSet::new();
+        for node in &collected {
+            included.insert(node.frontmatter.id.clone());
+        }
+        let mut ids: Vec<String> = included.iter().cloned().collect();
+        ids.sort();
 
-    /// Builds an adjacency list for the provided IDs based on graph edges.
-    fn build_adjacency(&self, ids: &[String]) -> ordering::Adjacency {
         let mut adjacency: ordering::Adjacency = HashMap::new();
-        let included: HashSet<String> = ids.iter().cloned().collect();
-
-        for id in ids {
+        for id in &ids {
             adjacency.entry(id.clone()).or_default();
         }
-
-        for node in self.nodes.values() {
-            if !included.contains(&node.frontmatter.id) {
-                continue;
-            }
+        for node in collected {
             for dep in &node.frontmatter.needs {
                 if included.contains(dep) {
                     adjacency
@@ -334,13 +332,12 @@ impl TaskGraph {
                 }
             }
         }
-
         for edges in adjacency.values_mut() {
             edges.sort();
             edges.dedup();
         }
 
-        adjacency
+        ordering::compute_sccs(&ids, adjacency)
     }
 }
 

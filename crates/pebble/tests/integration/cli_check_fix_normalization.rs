@@ -156,3 +156,54 @@ fn test_check_fix_backfill_preserves_body_bytes() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn test_prettier_variants_and_add_blocks_reopen_preserve_body_bytes() -> Result<()> {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    let archive_dir = env.tasks_dir.join("archive");
+    fs::create_dir_all(&active_dir)?;
+    fs::create_dir_all(&archive_dir)?;
+
+    let sq_path = active_dir.join("single-quote.md");
+    fs::write(
+        &sq_path,
+        "---\n{\n  'id': 'PR-SQ',\n  'title': 'Single quoted title',\n  'status': 'todo',\n  'created_at': '2026-03-01T00:00:00+00:00',\n}\n---\n\n  Indented body   \n\n",
+    )?;
+    let wrap_path = active_dir.join("wrapped.md");
+    fs::write(
+        &wrap_path,
+        "---\r\nid: PR-WRAP\r\ntitle: >-\r\n    Folded title across\r\n    two lines\r\nstatus: todo\r\ncreated_at: 2026-03-01T00:00:00+00:00\r\ntags:\r\n    - prettier\r\n---\r\n\r\nCRLF wrapped body   ",
+    )?;
+    let arch_path = archive_dir.join("reopen-me.md");
+    fs::write(
+        &arch_path,
+        "---\nid: PR-ARCH\ntitle: Archived task\nstatus: done\ncreated_at: 2026-03-01T00:00:00+00:00\nresolved_at: 2026-03-02T00:00:00+00:00\n---\r\n\r\nArchived body untouched  ",
+    )?;
+
+    // All three Prettier/CRLF files pass check cleanly.
+    env.pebble()
+        .arg("check")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "Checked 3 task files. No problems found.",
+        ));
+
+    // add --blocks updates PR-SQ's frontmatter while keeping its body byte-identical.
+    env.pebble()
+        .args(["add", "Blocker task", "--blocks", "PR-SQ"])
+        .assert()
+        .success();
+    let sq_after = fs::read_to_string(&sq_path)?;
+    assert!(sq_after.ends_with("---\n\n  Indented body   \n\n"));
+
+    // Reopening an archived task moves it to active/ while preserving its body byte-identical.
+    env.pebble()
+        .args(["update", "PR-ARCH", "--status", "todo"])
+        .assert()
+        .success();
+    let reopened = fs::read_to_string(active_dir.join("reopen-me.md"))?;
+    assert!(reopened.ends_with("---\r\n\r\nArchived body untouched  "));
+    Ok(())
+}

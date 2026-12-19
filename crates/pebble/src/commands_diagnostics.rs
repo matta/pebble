@@ -63,6 +63,11 @@ pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
 /// Executes a strict health check for `pebble check`.
 ///
 /// Fails with exit code 1 if any file cannot be parsed or any contract finding is present.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` is missing or not a directory, JSON serialization fails,
+/// or any diagnostic finding is present.
 pub fn run_check(ctx: &RunContext) -> Result<()> {
     let report = collect_diagnostics(ctx)?;
     let ok = report_diagnostics(ctx, report)?;
@@ -100,6 +105,10 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
 /// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
 /// duplicate-ID invariants. If any file fails to load or parse in Stage 1, Stage 2 (dangling
 /// `needs` and dependency cycles) is skipped to avoid cascading false reports.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` does not exist or is not a directory.
 pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
     let scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let detected = scan.detected;
@@ -109,7 +118,7 @@ pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport>
     collect_stage1_diagnostics(&scan, ctx, &mut errors);
 
     if scan.errors.is_empty() && detected == parsed {
-        collect_stage2_diagnostics(scan, ctx, &mut errors);
+        collect_stage2_diagnostics(&scan, ctx, &mut errors);
     }
 
     sort_diagnostics(&mut errors);
@@ -152,9 +161,9 @@ fn collect_stage1_diagnostics(
     }
 }
 
-/// Collects Stage 2 findings: dangling `needs` and dependency cycles.
+/// Collects Stage 2 findings: dangling `needs` and dependency cycles (including duplicate-ID nodes).
 fn collect_stage2_diagnostics(
-    scan: TaskDirScan,
+    scan: &TaskDirScan,
     ctx: &RunContext,
     errors: &mut Vec<DiagnosticError>,
 ) {
@@ -179,8 +188,7 @@ fn collect_stage2_diagnostics(
         }
     }
 
-    let graph = TaskGraph::new(scan.unique_nodes);
-    check_dependency_cycles(&graph, ctx, errors);
+    check_dependency_cycles(scan, ctx, errors);
 }
 
 /// Sorts diagnostic findings deterministically by file, line, code, and message.
@@ -194,6 +202,7 @@ fn sort_diagnostics(errors: &mut [DiagnosticError]) {
     });
 }
 
+/// Validates per-node Stage 1 invariants (location, required `created_at`, and unknown keys).
 fn check_node_stage1_diagnostics(
     node: &TaskNode,
     ctx: &RunContext,
@@ -237,8 +246,13 @@ fn check_node_stage1_diagnostics(
     }
 }
 
-fn check_dependency_cycles(graph: &TaskGraph, ctx: &RunContext, errors: &mut Vec<DiagnosticError>) {
-    let scc_data = graph.compute_sccs();
+/// Detects dependency cycles across all parsed nodes (including duplicate-ID copies).
+fn check_dependency_cycles(
+    scan: &TaskDirScan,
+    ctx: &RunContext,
+    errors: &mut Vec<DiagnosticError>,
+) {
+    let scc_data = TaskGraph::compute_sccs_for_nodes(scan.all_parsed_nodes());
     for scc in &scc_data.sccs {
         if scc_data.is_cycle(scc) {
             let mut cycle_ids = scc.clone();
@@ -246,15 +260,23 @@ fn check_dependency_cycles(graph: &TaskGraph, ctx: &RunContext, errors: &mut Vec
             let message = format!("Dependency cycle detected: {}", cycle_ids.join(", "));
 
             for id in scc {
-                if let Some(node) = graph.nodes.get(id) {
-                    let rel_path = display_rel_path(&ctx.current_dir, &node.path);
-
+                if let Some(node) = scan.unique_nodes.get(id) {
                     errors.push(DiagnosticError {
-                        file: rel_path,
+                        file: display_rel_path(&ctx.current_dir, &node.path),
                         line: None,
                         message: message.clone(),
                         code: Some("dependency_cycle".to_string()),
                     });
+                }
+                if let Some(copies) = scan.duplicates.get(id) {
+                    for copy in copies {
+                        errors.push(DiagnosticError {
+                            file: display_rel_path(&ctx.current_dir, &copy.path),
+                            line: None,
+                            message: message.clone(),
+                            code: Some("dependency_cycle".to_string()),
+                        });
+                    }
                 }
             }
         }

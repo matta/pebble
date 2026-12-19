@@ -305,12 +305,6 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         remove_blocks,
     } = input;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
-    if graph.is_duplicate_id(&id) {
-        return Err(eyre!(
-            "Duplicate task ID '{}' found in multiple files; cannot safely target this ID.",
-            id
-        ));
-    }
     let mut node = graph
         .nodes
         .remove(&id)

@@ -298,6 +298,7 @@ impl PartialEq for TaskNode {
     }
 }
 
+/// Serialization-only view of [`TaskFrontmatter`] emitted as block YAML.
 #[derive(Serialize)]
 struct YamlTaskFrontmatter {
     id: String,
@@ -330,6 +331,14 @@ impl TaskNode {
         }
     }
 
+    /// Renders this task to its on-disk Markdown representation with block YAML frontmatter.
+    ///
+    /// Preserves the raw suffix after the closing `---` delimiter verbatim when loaded from disk
+    /// and unmodified by `--body` / `--append-body`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if YAML serialization of the frontmatter fails.
     pub(crate) fn get_content_for_disk(&self) -> Result<String> {
         let yaml_frontmatter = YamlTaskFrontmatter {
             id: self.frontmatter.id.clone(),
@@ -353,8 +362,8 @@ impl TaskNode {
         if let Some(stripped) = yaml_payload.strip_prefix("---\n") {
             yaml_payload = stripped.to_string();
         }
-        if let Some(stripped) = yaml_payload.strip_suffix("...\n") {
-            yaml_payload = stripped.to_string();
+        if let Some(stripped) = yaml_payload.strip_suffix("\n...\n") {
+            yaml_payload = format!("{stripped}\n");
         }
         if !yaml_payload.ends_with('\n') {
             yaml_payload.push('\n');

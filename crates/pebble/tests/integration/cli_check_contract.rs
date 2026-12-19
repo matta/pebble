@@ -220,3 +220,49 @@ fn test_duplicate_ids_report_every_copy_preserve_copy_faults_and_avoid_false_dan
         "dependent of duplicate ID must not trigger false dangling_need: {errors:?}"
     );
 }
+
+#[test]
+fn test_duplicate_ids_do_not_hide_cycles_or_dangling_needs() {
+    let env = setup_test_env();
+    // Copy 1 of DUP-1 depends on OTHER and a missing task; OTHER depends back on DUP-1.
+    write_active(
+        &env,
+        "dup-1a.md",
+        &valid_json_task("DUP-1", "Dup A", &["OTHER", "NO-SUCH-TASK"]),
+    );
+    write_active(&env, "dup-1b.md", &valid_json_task("DUP-1", "Dup B", &[]));
+    write_active(
+        &env,
+        "other.md",
+        &valid_json_task("OTHER", "Other", &["DUP-1"]),
+    );
+
+    let out = run_cmd(&env, &["check", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let val = parse_json(&out);
+    let Some(errors) = val["errors"].as_array() else {
+        panic!("errors should be array");
+    };
+
+    assert!(
+        errors.iter().any(|e| {
+            e["code"] == "dangling_need"
+                && e["file"].as_str().is_some_and(|f| f.ends_with("dup-1a.md"))
+        }),
+        "duplicate copy's own dangling_need must be reported: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|e| {
+            e["code"] == "dependency_cycle"
+                && e["file"].as_str().is_some_and(|f| f.ends_with("other.md"))
+        }),
+        "cycle involving duplicate ID must be reported on OTHER: {errors:?}"
+    );
+    assert!(
+        errors.iter().any(|e| {
+            e["code"] == "dependency_cycle"
+                && e["file"].as_str().is_some_and(|f| f.ends_with("dup-1a.md"))
+        }),
+        "cycle involving duplicate ID must be reported on duplicate copies: {errors:?}"
+    );
+}

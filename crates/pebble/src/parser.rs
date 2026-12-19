@@ -29,21 +29,14 @@ impl fmt::Display for ParseTaskError {
 
 impl error::Error for ParseTaskError {}
 
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum RawPriority {
-    // Match strings before integers so quoted numbers like `"5"` are rejected rather than coerced.
-    Text(String),
-    Int(Priority),
-}
-
+/// Intermediate deserialization schema for task frontmatter prior to field validation.
 #[derive(Debug, Deserialize)]
 struct RawTaskFrontmatter {
     id: String,
     title: String,
     status: TaskStatus,
     #[serde(default)]
-    priority: Option<RawPriority>,
+    priority: Option<Priority>,
     created_at: Option<String>,
     modified_at: Option<String>,
     resolved_at: Option<String>,
@@ -55,40 +48,22 @@ struct RawTaskFrontmatter {
     extra: BTreeMap<String, serde_json::Value>,
 }
 
-/// Converts a parsed raw priority, treating blank text as absent and rejecting non-blank strings.
-fn parse_optional_priority(
-    value: Option<RawPriority>,
-) -> StdResult<Option<Priority>, ParseTaskError> {
-    match value {
-        None => Ok(None),
-        Some(RawPriority::Int(priority)) => Ok(Some(priority)),
-        Some(RawPriority::Text(raw)) if raw.trim().is_empty() => Ok(None),
-        Some(RawPriority::Text(raw)) => Err(ParseTaskError {
-            line: None,
-            code: "invalid_frontmatter".to_string(),
-            message: format!("Invalid 'priority' value '{raw}': expected an integer in 0..=99"),
-        }),
-    }
-}
-
-/// Parses an optional RFC 3339 timestamp, treating blank strings as absent.
+/// Parses an optional RFC 3339 timestamp string (`None` when absent or YAML null/blank).
 fn parse_optional_datetime(
     value: Option<String>,
     field: &str,
 ) -> StdResult<Option<DateTime<Utc>>, ParseTaskError> {
-    let Some(raw) = value else {
-        return Ok(None);
-    };
-    if raw.trim().is_empty() {
-        return Ok(None);
-    }
-    DateTime::parse_from_rfc3339(&raw)
-        .map(|dt| Some(dt.with_timezone(&Utc)))
-        .map_err(|err| ParseTaskError {
-            line: None,
-            code: "invalid_frontmatter".to_string(),
-            message: format!("Invalid '{}' datetime '{}': {}", field, raw, err),
+    value
+        .map(|raw| {
+            DateTime::parse_from_rfc3339(&raw)
+                .map(|dt| dt.with_timezone(&Utc))
+                .map_err(|err| ParseTaskError {
+                    line: None,
+                    code: "invalid_frontmatter".to_string(),
+                    message: format!("Invalid '{}' datetime '{}': {}", field, raw, err),
+                })
         })
+        .transpose()
 }
 
 /// Returns `true` when `line` starts at column 0 with `---` and optional trailing spaces/tabs.
@@ -229,6 +204,12 @@ fn extract_body_and_suffix(content: &str, end_idx: usize) -> (&str, &str) {
 
 /// Parses a Markdown file with YAML 1.2 frontmatter (including JSON) into a [`TaskNode`],
 /// returning structured line and code diagnostics on failure.
+///
+/// # Errors
+///
+/// Returns [`ParseTaskError`] if frontmatter delimiters are missing or invalid, the YAML fails
+/// strict YAML 1.2 parsing (including duplicate keys, anchors, aliases, merge keys, explicit
+/// tags, or multi-document streams), or required/known field validation fails.
 pub(crate) fn parse_task_file_detailed(
     path: &Path,
     content: &str,
@@ -291,7 +272,7 @@ pub(crate) fn parse_task_file_detailed(
         id: raw_frontmatter.id,
         title: raw_frontmatter.title,
         status: raw_frontmatter.status,
-        priority: parse_optional_priority(raw_frontmatter.priority)?,
+        priority: raw_frontmatter.priority,
         created_at: parse_optional_datetime(raw_frontmatter.created_at, "created_at")?,
         modified_at: parse_optional_datetime(raw_frontmatter.modified_at, "modified_at")?,
         resolved_at: parse_optional_datetime(raw_frontmatter.resolved_at, "resolved_at")?,

@@ -181,7 +181,7 @@ pub enum Commands {
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a strict health check across every *.md task file under tasks-dir. Does not rewrite state or move files unless --fix is passed. Exits with status code 1 if any file fails to load or any contract issue is found, including unreadable/unparseable files, blank/invalid required fields, missing created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/. Use --fix to apply deterministic repairs (for example backfilling created_at) before reporting remaining findings.",
+        long_about = "Performs a read-only strict health check across every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, blank/invalid required fields, missing created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
         after_help = "Examples:\n  pebble check\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.

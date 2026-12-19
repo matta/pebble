@@ -291,30 +291,38 @@ fn test_parse_rejects_blank_entries_in_needs_and_tags() {
 }
 
 #[test]
-fn test_parse_treats_blank_optional_fields_as_absent() -> Result<()> {
-    let content = r#"---
-{
-  "id": "issue-opt",
-  "title": "Optional blanks",
-  "status": "todo",
-  "priority": "",
-  "created_at": "",
-  "modified_at": "   ",
-  "resolved_at": ""
-}
----
-"#;
-    let node = parse_task_file(Path::new("opt.md"), content)?;
-    assert_eq!(node.frontmatter.priority, None);
-    assert_eq!(node.frontmatter.created_at, None);
-    assert_eq!(node.frontmatter.modified_at, None);
-    assert_eq!(node.frontmatter.resolved_at, None);
-    Ok(())
+fn test_parse_rejects_explicit_empty_strings_for_priority_and_datetimes() {
+    for case in [
+        "---\n{\"id\":\"a\",\"title\":\"t\",\"status\":\"todo\",\"priority\":\"\"}\n---\n",
+        "---\n{\"id\":\"a\",\"title\":\"t\",\"status\":\"todo\",\"created_at\":\"\"}\n---\n",
+        "---\n{\"id\":\"a\",\"title\":\"t\",\"status\":\"todo\",\"modified_at\":\"   \"}\n---\n",
+        "---\n{\"id\":\"a\",\"title\":\"t\",\"status\":\"todo\",\"resolved_at\":\"\"}\n---\n",
+        "---\nid: a\ntitle: t\nstatus: todo\ncreated_at: not-a-date\n---\n",
+        "---\nid: a\ntitle: t\nstatus: todo\nmodified_at: bad\n---\n",
+        "---\nid: a\ntitle: t\nstatus: todo\nresolved_at: bad\n---\n",
+    ] {
+        assert!(
+            parse_task_file(Path::new("opt.md"), case).is_err(),
+            "Explicit empty/invalid value must fail closed:\n{case}"
+        );
+    }
 }
 
 #[test]
-fn test_parse_rejects_invalid_priority_values() {
-    for raw in ["\"high\"", "\"5\"", "100", "-1"] {
+fn test_parse_priority_boundaries_and_invalid_values() -> Result<()> {
+    let p0 = parse_task_file(
+        Path::new("p0.md"),
+        "---\nid: a\ntitle: t\nstatus: todo\npriority: 0\n---\n",
+    )?;
+    assert_eq!(p0.frontmatter.priority.map(u32::from), Some(0));
+
+    let p99 = parse_task_file(
+        Path::new("p99.md"),
+        "---\nid: a\ntitle: t\nstatus: todo\npriority: 99\n---\n",
+    )?;
+    assert_eq!(p99.frontmatter.priority.map(u32::from), Some(99));
+
+    for raw in ["\"high\"", "\"\"", "100", "-1", "true", "1.5"] {
         let content = format!(
             "---\n{{\"id\":\"a\",\"title\":\"t\",\"status\":\"todo\",\"priority\":{raw}}}\n---\n"
         );
@@ -323,6 +331,37 @@ fn test_parse_rejects_invalid_priority_values() {
             "Expected error for priority {raw}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn test_parse_rejects_null_required_fields_and_bad_needs_element_types() {
+    for case in [
+        "---\nid: null\ntitle: t\nstatus: todo\n---\n",
+        "---\nid: a\ntitle: null\nstatus: todo\n---\n",
+        "---\nid: a\ntitle: t\nstatus: null\n---\n",
+        "---\nid: a\ntitle: t\nstatus: todo\nneeds: [ok, null]\n---\n",
+        "---\nid: a\ntitle: t\nstatus: todo\nneeds: [ok, {id: b}]\n---\n",
+    ] {
+        assert!(
+            parse_task_file(Path::new("null-bad.md"), case).is_err(),
+            "Expected failure for:\n{case}"
+        );
+    }
+}
+
+#[test]
+fn test_parse_and_rewrite_closing_fence_at_eof_without_trailing_newline() -> Result<()> {
+    let original = "---\nid: eof-1\ntitle: EOF fence\nstatus: todo\n---";
+    let mut node = parse_task_file(Path::new("eof.md"), original)?;
+    assert_eq!(node.body, "");
+    node.frontmatter.status = TaskStatus::done();
+    let rewritten = node.get_content_for_disk()?;
+    assert!(rewritten.ends_with("---"));
+    let reparsed = parse_task_file(Path::new("eof.md"), &rewritten)?;
+    assert_eq!(reparsed.frontmatter.status, TaskStatus::done());
+    assert_eq!(reparsed.body, "");
+    Ok(())
 }
 
 #[test]

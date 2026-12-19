@@ -9,12 +9,17 @@ use color_eyre::eyre::{Result, eyre};
 ///
 /// Refuses to mutate unparseable files or ambiguous duplicate-ID copies, applies deterministic
 /// repairs to unambiguous valid tasks, and fails if any findings remain.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` is missing or not a directory, writing a repaired file fails,
+/// or any unresolved diagnostic findings remain after repairs.
 pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let mut scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let mut modified_ids = Vec::new();
 
     for (id, node) in scan.unique_nodes.iter_mut() {
-        if repair_node(node)? && !modified_ids.contains(id) {
+        if repair_node(node)? {
             modified_ids.push(id.clone());
         }
     }

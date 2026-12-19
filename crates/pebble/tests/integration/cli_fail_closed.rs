@@ -161,3 +161,50 @@ fn test_check_reports_broken_symlink_and_unreadable_file_with_filename_in_json()
             .is_some_and(|f| f.ends_with("no-read.md"))
     }));
 }
+
+#[test]
+fn test_check_fix_repairs_valid_task_without_mutating_unparseable_or_duplicate_files() {
+    let env = setup_test_env();
+    let broken_original = "---\nid: BROKEN\ntitle: [unclosed\nstatus: todo\n---\n";
+    let dup_original = "---\nid: DUP-FIX\ntitle: Dup without created_at\nstatus: todo\n---\n";
+
+    write_active(&env, "broken.md", broken_original);
+    write_active(
+        &env,
+        "fixable.md",
+        "---\nid: FIX-ME\ntitle: Missing created_at\nstatus: todo\n---\n\nBody\n",
+    );
+    write_active(&env, "dup-a.md", dup_original);
+    write_active(&env, "dup-b.md", dup_original);
+
+    let out = run_cmd(&env, &["check", "--fix", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let val = parse_json(&out);
+    assert_eq!(val["ok"], Value::Bool(false));
+    assert_eq!(val["detected"], serde_json::json!(4));
+    assert_eq!(val["parsed"], serde_json::json!(3));
+    assert_eq!(val["fixed_tasks"], serde_json::json!(["FIX-ME"]));
+
+    // Unparseable and ambiguous duplicate files must remain untouched.
+    assert_eq!(
+        fs::read_to_string(env.tasks_dir.join("active/broken.md"))
+            .ok()
+            .as_deref(),
+        Some(broken_original)
+    );
+    assert_eq!(
+        fs::read_to_string(env.tasks_dir.join("active/dup-a.md"))
+            .ok()
+            .as_deref(),
+        Some(dup_original)
+    );
+    assert_eq!(
+        fs::read_to_string(env.tasks_dir.join("active/dup-b.md"))
+            .ok()
+            .as_deref(),
+        Some(dup_original)
+    );
+    // Valid task was repaired.
+    let repaired = fs::read_to_string(env.tasks_dir.join("active/fixable.md")).unwrap_or_default();
+    assert!(repaired.contains("created_at: "));
+}
