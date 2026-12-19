@@ -27,14 +27,17 @@ fuzz-target target seconds="300" *args: _fuzz-lock
     cargo +nightly fuzz run --sanitizer none {{target}} fuzz/corpus/{{target}} $(ls -d fuzz/seeds/{{target}} 2>/dev/null) -- \
         -max_total_time={{seconds}} -max_len=512 -timeout=10 -dict=fuzz/yaml.dict {{args}}
 
-# Run one saved input, such as a crash file
-fuzz-replay target file: _fuzz-lock
+# Run one saved input, such as a crash file, with the dependencies of the last fuzz run
+fuzz-replay target file:
     cargo +nightly fuzz run --sanitizer none {{target}} {{file}}
 
 # Shrink a crash file
-fuzz-min target file: _fuzz-lock
+fuzz-min target file:
     cargo +nightly fuzz tmin --sanitizer none --runs 100000 {{target}} {{file}}
 
-# Fuzz the dependency versions that Pebble ships with; Cargo adds the fuzz-only ones
+# Fuzz the dependency versions that Pebble ships with; Cargo adds the fuzz-only ones.
+# Compares with the last copy, not file times, which a fresh checkout makes meaningless.
 _fuzz-lock:
-    test fuzz/Cargo.lock -nt Cargo.lock || cp Cargo.lock fuzz/Cargo.lock
+    mkdir -p fuzz/target
+    cmp -s Cargo.lock fuzz/target/main-Cargo.lock || cp Cargo.lock fuzz/Cargo.lock
+    cp Cargo.lock fuzz/target/main-Cargo.lock
