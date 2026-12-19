@@ -1,14 +1,13 @@
 ---
 {
   "id": "pebl-x0sqtd2ag9",
-  "title": "Implement RFC 006: lenient YAML frontmatter",
+  "title": "Implement RFC 006: fail-closed YAML frontmatter",
   "status": "todo",
   "created_at": "2026-12-18T20:18:59.656617+00:00",
+  "modified_at": "2026-12-18T23:57:25.574574+00:00",
   "needs": [
     "pebl-2c61kiejfl",
-    "pebl-mdfwef73bt",
-    "pebl-vd77ua8h6h",
-    "pebl-95be2odbsh"
+    "pebl-vd77ua8h6h"
   ],
   "tags": [
     "rfc006"
@@ -20,12 +19,10 @@ Tracks the implementation of RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md
 
 ## Child Tasks
 
-- `pebl-2c61kiejfl`: make `check` fail on every problem. Independent; ship first, because it closes the CI hole.
-- `pebl-mdfwef73bt`: build and test the `yaml-edit` frontmatter module, not yet used by commands. Independent.
-- `pebl-vd77ua8h6h`: switch every command to the module in one change. Needs both of the above.
-- `pebl-95be2odbsh`: add `check --fix --canonicalize`. Needs the switch-over.
+- `pebl-2c61kiejfl`: make `check` and file loading fail closed (`C1`–`C11`, remove `--warn-only`). Ship first, because it closes the CI hole from issue #349.
+- `pebl-vd77ua8h6h`: switch to unified `serde-saphyr` v2 YAML read/write, preserve Markdown bodies byte-for-byte, and remove `uncanonical_file`. Needs `pebl-2c61kiejfl`.
 
-Each is meant to be about one PR, and updates the docs and help text it affects.
+Each is meant to be one PR, and updates the docs and help text it affects.
 
 ## The design in two rules
 

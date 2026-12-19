@@ -10,7 +10,7 @@
 }
 ---
 
-Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 5.1, 5.3 and 5.4, using today's parser. Independent of `yaml-edit`.
+Implements RFC 006 (`docs/rfcs/006-lenient-yaml-frontmatter.md`) sections 5.1, 5.3 and 5.4, using today's parser. Ships first to close the CI hole from issue #349.
 
 ## Why
 
@@ -34,7 +34,7 @@ Exit 0 and print nothing today (must fail closed):
 - missing `tasks-dir` or `--dir` naming a file
 
 Exit 0 with only a warning today (must fail closed):
-- trailing commas (until step 3 switches to YAML), merge conflict markers, no closing `---`
+- trailing commas (until step 2 switches to unified YAML), merge conflict markers, no closing `---`
 - missing or null `id`, `title` or `status`; unknown status; bad priority or date; scalar `needs`
 - every file in the project failing to parse
 
@@ -50,7 +50,7 @@ Non-`.md` file extensions (`.markdown`, `.mdx`, `.txt`, `.gitkeep`) are ignored 
 
 ## Traps
 
-- **Keep the canonical-format comparison in this task.** It is the only thing that catches duplicate unknown JSON keys, which `serde_json` silently collapses. The switch-over task removes it.
+- **Keep the canonical-format comparison in this task.** It is the only thing that catches duplicate unknown JSON keys, which `serde_json` silently collapses. Step 2 (`pebl-vd77ua8h6h`) removes it once `serde-saphyr` duplicate-key rejection is verified.
 - `parse_task_file` matches fences with `line.trim() == "---"`, so an indented `---` inside a block scalar ends the frontmatter. Require column 0; trailing spaces stay allowed.
 - A blank `id` or `title` is only caught by the canonical comparison today. Check for them explicitly.
 - An empty `tasks-dir` (0 detected, 0 parsed, 0 invalid) must pass `check` and return an empty list on `list`.
