@@ -81,7 +81,7 @@ pub struct TaskGraph {
     /// Maps a task ID to the sorted set of task IDs that depend on it.
     blocking: BTreeMap<String, BTreeSet<String>>,
     /// IDs that appeared in multiple task files during load.
-    pub duplicate_ids: HashSet<String>,
+    pub duplicate_ids: BTreeSet<String>,
 }
 
 impl TaskGraph {
@@ -105,7 +105,7 @@ impl TaskGraph {
 
     /// Creates a TaskGraph from an existing map of nodes, precomputing reverse indices.
     pub fn new(nodes: BTreeMap<String, TaskNode>) -> Self {
-        Self::new_with_duplicates(nodes, HashSet::new())
+        Self::new_with_duplicates(nodes, BTreeSet::new())
     }
 
     /// Creates a new [`TaskGraph`] from a map of nodes, computing the reverse dependency index.
@@ -122,7 +122,7 @@ impl TaskGraph {
     /// * `duplicate_ids` - A set of task IDs that were found in multiple files during loading.
     pub fn new_with_duplicates(
         nodes: BTreeMap<String, TaskNode>,
-        duplicate_ids: HashSet<String>,
+        duplicate_ids: BTreeSet<String>,
     ) -> Self {
         let mut blocking: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
@@ -371,12 +371,11 @@ impl TaskGraph {
         nodes: impl IntoIterator<Item = &'a TaskNode>,
     ) -> ordering::SccData {
         let collected: Vec<&TaskNode> = nodes.into_iter().collect();
-        let mut included: HashSet<String> = HashSet::new();
+        let mut included: BTreeSet<String> = BTreeSet::new();
         for node in &collected {
             included.insert(node.frontmatter.id.clone());
         }
-        let mut ids: Vec<String> = included.iter().cloned().collect();
-        ids.sort();
+        let ids: Vec<String> = included.iter().cloned().collect();
 
         let mut adjacency: ordering::Adjacency = HashMap::new();
         for id in &ids {

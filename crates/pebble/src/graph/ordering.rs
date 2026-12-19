@@ -2,7 +2,7 @@ use super::{NodeKey, PriorityRank, TaskGraph};
 use crate::models::{TaskNode, default_datetime};
 use color_eyre::eyre::{Result, eyre};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Adjacency list mapping each task ID to the IDs of tasks that depend on it.
 pub(crate) type Adjacency = HashMap<String, Vec<String>>;
@@ -171,9 +171,8 @@ fn topo_order_sccs(
     scc_keys: &[NodeKey],
 ) -> Vec<usize> {
     let scc_count = sccs.len();
-    let mut scc_edges: Vec<Vec<usize>> = vec![Vec::new(); scc_count];
+    let mut scc_edges: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); scc_count];
     let mut indegree = vec![0usize; scc_count];
-    let mut scc_edge_sets: Vec<HashSet<usize>> = vec![HashSet::new(); scc_count];
 
     for (from, tos) in adjacency {
         let from_idx = scc_index[from];
@@ -182,16 +181,10 @@ fn topo_order_sccs(
             if from_idx == to_idx {
                 continue;
             }
-            if scc_edge_sets[from_idx].insert(to_idx) {
+            if scc_edges[from_idx].insert(to_idx) {
                 indegree[to_idx] += 1;
             }
         }
-    }
-
-    for (idx, set) in scc_edge_sets.into_iter().enumerate() {
-        let mut edges: Vec<usize> = set.into_iter().collect();
-        edges.sort();
-        scc_edges[idx] = edges;
     }
 
     let mut available: Vec<usize> = (0..scc_count).filter(|i| indegree[*i] == 0).collect();
