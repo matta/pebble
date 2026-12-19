@@ -116,24 +116,59 @@ fn test_scan_collects_errors_for_stray_md_toml_non_utf8_and_agents_md() -> Resul
 
 #[cfg(unix)]
 #[test]
-fn test_scan_detects_broken_md_symlink_as_error() -> Result<()> {
+fn test_scan_rejects_every_symlink() -> Result<()> {
     let temp = tempdir()?;
-    let active = temp.path().join("active");
+    let outside = temp.path().join("outside");
+    let tasks = temp.path().join("tasks");
+    let active = tasks.join("active");
+    fs::create_dir_all(&outside)?;
     fs::create_dir_all(&active)?;
+    fs::write(outside.join("task.md"), valid_json_task("OUT-1", "Outside"))?;
+    fs::write(outside.join("notes.txt"), "plain text")?;
+    fs::write(active.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
 
-    symlink(
-        temp.path().join("missing-target.md"),
-        active.join("broken.md"),
-    )?;
-    // Non-.md broken symlink is ignored per C1.
-    symlink(temp.path().join("missing.txt"), active.join("broken.txt"))?;
+    symlink(outside.join("missing.md"), active.join("broken.md"))?;
+    symlink(outside.join("missing.txt"), active.join("broken.txt"))?;
+    symlink(&outside, active.join("dir"))?;
+    symlink(outside.join("notes.txt"), active.join("file.txt"))?;
+    symlink("..", active.join("loop"))?;
+    symlink(outside.join("task.md"), active.join("task.md"))?;
 
-    let scan = scan_tasks_dir(temp.path())?;
-    assert_eq!(scan.detected, 1);
-    assert_eq!(scan.parsed, 0);
-    assert_eq!(scan.errors.len(), 1);
-    assert!(scan.errors[0].path.ends_with("broken.md"));
-    assert!(TaskGraph::load_from_dir(temp.path()).is_err());
+    let scan = scan_tasks_dir(&tasks)?;
+    let found: Vec<_> = scan
+        .errors
+        .iter()
+        .map(|err| (err.path.clone(), err.code.as_str()))
+        .collect();
+    let expected = [
+        "broken.md",
+        "broken.txt",
+        "dir",
+        "file.txt",
+        "loop",
+        "task.md",
+    ]
+    .map(|name| (active.join(name), "symlink"));
+    assert_eq!(found, expected);
+    assert_eq!(scan.parsed, 1);
+    assert!(TaskGraph::load_from_dir(&tasks).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_scan_allows_symlinks_to_and_above_tasks_dir() -> Result<()> {
+    let temp = tempdir()?;
+    let tasks = temp.path().join("real/tasks");
+    fs::create_dir_all(&tasks)?;
+    fs::write(tasks.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
+    symlink(&tasks, temp.path().join("tasks-link"))?;
+    symlink(temp.path().join("real"), temp.path().join("parent-link"))?;
+
+    for dir in ["tasks-link", "parent-link/tasks"] {
+        let graph = TaskGraph::load_from_dir(&temp.path().join(dir))?;
+        assert!(graph.nodes.contains_key("OK-1"), "{dir}");
+    }
     Ok(())
 }
 

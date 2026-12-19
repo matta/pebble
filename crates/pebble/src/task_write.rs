@@ -82,35 +82,25 @@ pub(crate) fn apply(mut edits: Vec<TaskEdit>) -> Result<Vec<TaskNode>> {
 struct StagedEdit {
     edit: TaskEdit,
     temp: TempPath,
-    /// The file to replace, if the task file is a symlink. The symlink itself stays.
-    link_target: Option<PathBuf>,
 }
 
 impl StagedEdit {
     /// Writes the temporary file, and checks for anything that would stop the commit.
     fn new(edit: TaskEdit) -> Result<Self> {
-        let (temp, link_target) = match &edit {
-            TaskEdit::Create { node } => (stage_new(node)?, None),
+        let temp = match &edit {
+            TaskEdit::Create { node } => stage_new(node)?,
             TaskEdit::Replace { node } => stage_existing(node)?,
             TaskEdit::Move { node, to_dir } => {
                 fs::create_dir_all(to_dir)?;
                 stage_existing(node)?
             }
         };
-        Ok(Self {
-            edit,
-            temp,
-            link_target,
-        })
+        Ok(Self { edit, temp })
     }
 
     /// Renames the temporary file into place, and returns the task with its final path.
     fn commit(self) -> Result<TaskNode> {
-        let Self {
-            edit,
-            temp,
-            link_target,
-        } = self;
+        let Self { edit, temp } = self;
         let node = match edit {
             TaskEdit::Create { mut node } => {
                 node.path = commit_new(temp, &node.path)?;
@@ -123,9 +113,8 @@ impl StagedEdit {
                 node
             }
         };
-        let dest = link_target.as_ref().unwrap_or(&node.path);
-        temp.persist(dest)
-            .wrap_err_with(|| format!("Cannot replace task file {}", dest.display()))?;
+        temp.persist(&node.path)
+            .wrap_err_with(|| format!("Cannot replace task file {}", node.path.display()))?;
         Ok(node)
     }
 }
@@ -138,24 +127,17 @@ fn stage_new(node: &TaskNode) -> Result<TempPath> {
         .wrap_err_with(|| format!("Cannot write a task file in {}", dir.display()))
 }
 
-/// Stages new content for an existing file. Also returns the file it points to if it is a symlink.
-fn stage_existing(node: &TaskNode) -> Result<(TempPath, Option<PathBuf>)> {
+/// Stages new content for an existing file.
+fn stage_existing(node: &TaskNode) -> Result<TempPath> {
     let path = &node.path;
     let stage = || -> Result<_> {
-        let link_target = if fs::symlink_metadata(path)?.is_symlink() {
-            Some(fs::canonicalize(path)?)
-        } else {
-            None
-        };
-        let dest = link_target.as_ref().unwrap_or(path);
         // A rename would replace even a read-only file, so ask for write access here.
         let permissions = OpenOptions::new()
             .write(true)
-            .open(dest)?
+            .open(path)?
             .metadata()?
             .permissions();
-        let temp = write_temp_file(parent_dir(dest), node, Some(permissions))?;
-        Ok((temp, link_target))
+        write_temp_file(parent_dir(path), node, Some(permissions))
     };
     stage().wrap_err_with(|| format!("Cannot write task file {}", path.display()))
 }

@@ -1,8 +1,10 @@
 ---
 id: pebl-1eoahz105mi
 title: Keep relative symlinks working when archive or update moves a task
-status: todo
+status: canceled
 created_at: 2026-12-19T19:10:03.309204+00:00
+modified_at: 2026-12-19T22:21:20.304744+00:00
+resolved_at: 2026-12-19T22:21:20.304732+00:00
 tags:
   - cli
   - bug
@@ -21,6 +23,6 @@ Reproduced on 2026-12-19, on `main` as well:
 
 A link that moves between `active/` and `archive/` at the same depth keeps working.
 
-## Open questions
+## Decisions
 
-- Should the move rewrite the link's target, or should pebble refuse to move a symlinked task?
+- Canceled, because `pebl-4atdnmbyy7` makes any symlink under `tasks-dir` an error. Commands fail before they move anything, so there is no link to keep working.

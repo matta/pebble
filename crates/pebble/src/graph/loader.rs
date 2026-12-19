@@ -75,7 +75,9 @@ fn load_markdown_file(
 }
 
 /// Processes a single directory entry under `tasks-dir`, recursing into subdirectories
-/// and detecting all `*.md` files (including broken symlinks).
+/// and detecting all `*.md` files.
+///
+/// Any symlink is an error. Following them could load a task twice, or never finish.
 fn visit_dir_entry(
     path: PathBuf,
     detected: &mut usize,
@@ -105,30 +107,15 @@ fn visit_dir_entry(
     }
 
     if file_type.is_symlink() {
-        match fs::metadata(&path) {
-            Ok(target_meta) if target_meta.is_dir() => {
-                scan_dir_recursive(&path, detected, parsed_nodes, errors);
-            }
-            Ok(_) => {
-                if is_markdown_task_path(&path) {
-                    *detected += 1;
-                    load_markdown_file(path, parsed_nodes, errors);
-                }
-            }
-            Err(err) => {
-                if is_markdown_task_path(&path) {
-                    *detected += 1;
-                    errors.push(TaskLoadError {
-                        path,
-                        line: None,
-                        message: format!(
-                            "Unreadable task file (broken symlink or inaccessible target): {err}"
-                        ),
-                        code: "unreadable_file".to_string(),
-                    });
-                }
-            }
+        if is_markdown_task_path(&path) {
+            *detected += 1;
         }
+        errors.push(TaskLoadError {
+            path,
+            line: None,
+            message: "Symlinks are not allowed in the tasks directory".to_string(),
+            code: "symlink".to_string(),
+        });
         return;
     }
 
@@ -178,6 +165,8 @@ fn scan_dir_recursive(
 }
 
 /// Scans `tasks_dir` recursively and parses every `*.md` file without silently skipping failures.
+///
+/// `tasks_dir` may itself be a symlink, but nothing in it may be.
 ///
 /// # Errors
 ///

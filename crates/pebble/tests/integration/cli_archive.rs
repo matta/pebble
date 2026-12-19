@@ -313,7 +313,7 @@ fn test_archive_does_not_clobber_or_hang_on_dangling_symlink() {
         .output()
         .expect("pebble command should execute successfully");
 
-    // Broken .md symlinks inside tasks-dir fail closed under C1/C2 without clobbering or hanging.
+    // Any symlink inside tasks-dir fails closed, without clobbering or hanging.
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     assert!(env.tasks_dir.join("PROJ-LINK.md").exists());

@@ -1,7 +1,5 @@
 use super::*;
 use crate::parser::parse_task_file;
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 use tempfile::tempdir;
 
 const OLD: &str = "---\nid: T-1\ntitle: Old\nstatus: todo\n---\n";
@@ -162,24 +160,5 @@ fn replace_keeps_permissions_and_create_uses_the_usual_ones() -> Result<()> {
     assert_eq!(mode & 0o777, 0o640);
     let created = fs::metadata(dir.path().join("a-2.md"))?;
     assert_eq!(created.permissions(), usual);
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn moving_a_symlink_replaces_the_file_it_points_to() -> Result<()> {
-    let dir = tempdir()?;
-    let sub = dir.path().join("sub");
-    let target = dir.path().join("target.md");
-    let mut node = edited_task(&target)?;
-    node.path = dir.path().join("link.md");
-    symlink(&target, &node.path)?;
-
-    apply(vec![TaskEdit::Move {
-        node,
-        to_dir: sub.clone(),
-    }])?;
-    assert!(fs::symlink_metadata(sub.join("link.md"))?.is_symlink());
-    assert!(is_new(&target)?);
     Ok(())
 }

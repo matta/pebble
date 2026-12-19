@@ -162,6 +162,31 @@ fn test_check_reports_broken_symlink_and_unreadable_file_with_filename_in_json()
     }));
 }
 
+#[cfg(unix)]
+#[test]
+fn test_symlink_loop_is_reported_by_path() {
+    let env = setup_test_env();
+    write_active(&env, "ok.md", &valid_json_task("OK-1", "Regular"));
+    assert!(symlink("..", env.tasks_dir.join("active/loop")).is_ok());
+
+    let out = run_cmd(&env, &["check", "--json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let val = parse_json(&out);
+    let Some([error]) = val["errors"].as_array().map(Vec::as_slice) else {
+        panic!("expected one error, got {val}");
+    };
+    assert_eq!(error["code"], "symlink");
+    assert!(
+        error["file"]
+            .as_str()
+            .is_some_and(|f| f.ends_with("active/loop"))
+    );
+
+    let out = run_cmd(&env, &["list"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("active/loop"));
+}
+
 #[test]
 fn test_check_fix_repairs_valid_task_without_mutating_unparseable_or_duplicate_files() {
     let env = setup_test_env();

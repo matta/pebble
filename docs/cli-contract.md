@@ -60,6 +60,7 @@ A task file path in command output is relative to the current directory, with `.
 * Within `tasks-dir`, active tasks live in the `active/` peer subdirectory and archived tasks live in the `archive/` peer subdirectory. Both subdirectories are created lazily on first write (`pebble add`, reopening via `pebble update`, or `pebble archive`), while `pebble init` creates only `tasks-dir`.
 * If `tasks-dir` does not exist, commands fail with guidance to run `pebble init`. An existing empty `tasks-dir` succeeds with zero tasks.
 * Commands fail closed on any unreadable/non-UTF-8/unparseable `*.md` file, bad known-field data, or duplicate task `id` in files they load.
+* Any symlink under `tasks-dir` is an error that names its path, whatever it points to and whatever its extension. `tasks-dir` itself, and the directories above it, may be symlinks.
 * Tasks missing `created_at` remain loadable for normal commands and repair workflows; `pebble check` reports them as schema issues and `pebble check --fix` backfills `created_at`.
 * Unknown frontmatter keys are ignored and preserved by non-`check` commands (no warnings). `pebble check` reports them as findings and exits non-zero. `pebble check --fix` reports them as findings without removing them.
 * Renaming or moving a file within `tasks-dir` does not change the `id` and does not break references — the frontmatter `id` is canonical; filenames are advisory.
@@ -376,6 +377,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Fail-closed two-stage behavior**: exits with status code `1` if any `*.md` file under `tasks-dir` fails to load or parse (`detected != parsed`) or if any contract finding exists. Stage 1 validates every `*.md` file and duplicate IDs; if any file fails to parse in Stage 1, Stage 2 (dangling `needs` and cycles) is skipped to avoid cascading false reports.
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
+    * **Symlinks** (`symlink`): reports every symlink under `tasks-dir` (report-only).
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.
