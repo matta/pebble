@@ -46,7 +46,7 @@ All for the user. The research below feeds the first two.
 - Should Clippy's `print_stdout` and `print_stderr` lints enforce it? Changing the Clippy configuration needs the user's approval.
 - Which characters are escaped, and how are they shown? See "What to escape".
 - Should `show --path-only` escape? The contract says that it prints a raw path, and scripts pass that path to other commands, so an escaped one would not open. Suggestion: leave it raw.
-- Should error reports keep `color-eyre`'s colors? Both answers can be made safe. See "Boundaries with code that colors".
+- Should Pebble keep `color-eyre`? Without it, errors can go through the same writer as everything else. With it, its colors can stay or go, and both can be made safe. See "Boundaries with code that colors".
 - Should clap keep printing its own errors, trusting the command line?
 
 ## Research
@@ -84,6 +84,21 @@ By Claude on 2026-12-19, at 42b755e. Open: these are findings and options, not d
 `os_display` 0.1.4 also came up. It quotes file names and arguments for display, so it fits paths better than titles.
 
 Claude recommended option 1. The user asked for the options to be recorded as open research instead.
+
+### How other Rust projects do it
+
+Read from each project's main branch on 2026-12-19.
+
+- **[jj](https://github.com/jj-vcs/jj/blob/main/cli/src/formatter.rs)** wraps the output stream. Commands use plain `write!` and `writeln!`, and the writer replaces each ESC byte with the visible `␛`. Color never travels in the text: callers push and pop labels, and the writer adds the color itself. It prints errors, their causes and hints through the same writer, in about 40 lines in [`command_error.rs`](https://github.com/jj-vcs/jj/blob/main/cli/src/command_error.rs), and lets clap render clap's errors. When the output is piped without color, it isn't sanitized. Only ESC is replaced, so a newline in a value still gets through.
+- **[fd](https://github.com/sharkdp/fd/blob/master/src/sanitize.rs)** wraps each value, `sanitize_for_term(&name, is_terminal)`, and also only for a terminal. Its list covers control characters, bidirectional controls and invisible characters. Error messages were missed at one point: [issue 2119](https://github.com/sharkdp/fd/issues/2119), now closed.
+- **[eza](https://github.com/eza-community/eza/blob/main/src/output/escape.rs)** escapes file names one by one, and colors the escaped characters differently.
+- **[rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_errors/src/emitter.rs)** replaces control characters with symbols such as `␛`, and bidirectional controls with `�`.
+- **[gitoxide](https://rustsec.org/advisories/RUSTSEC-2024-0364)** and **[tracing-subscriber](https://rustsec.org/advisories/RUSTSEC-2025-0055)** didn't handle it, and got security advisories. The gitoxide one is Pebble's case: an untrusted repository that fakes output.
+- Cargo, uv and ruff turn on Clippy's `print_stdout` and `print_stderr`.
+
+None of those read uses a template library for this.
+
+This suggests a simpler form of option 1, as in jj: a writer that sanitizes whatever passes through, used with ordinary `writeln!`, instead of `line` and `block` functions. Errors would be simpler too if `main.rs` printed the chain through that writer and Pebble replaced `color-eyre` with plain `eyre`. The workarounds below are needed only to keep `color-eyre`'s report. Newlines in titles would need separate handling, in `task_line` and `show`. Not prototyped.
 
 ### What to escape
 
