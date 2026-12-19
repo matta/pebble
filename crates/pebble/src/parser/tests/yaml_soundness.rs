@@ -152,31 +152,11 @@ fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<(
     let mut extra = BTreeMap::new();
     extra.insert("z_note".to_string(), serde_json::json!("pending..."));
 
-    let tag_node = TaskNode::new(
-        PathBuf::from("ellipsis-tag.md"),
+    let node = TaskNode::new(
+        PathBuf::from("ellipsis.md"),
         TaskFrontmatter {
             id: "pebl-ell-1".to_string(),
-            title: "Ellipsis tag".to_string(),
-            status: TaskStatus::todo(),
-            priority: None,
-            created_at: None,
-            modified_at: None,
-            resolved_at: None,
-            needs: vec![],
-            tags: vec!["wip...".to_string()],
-            extra: BTreeMap::new(),
-        },
-        "",
-    );
-    let tag_disk = tag_node.get_content_for_disk()?;
-    let tag_reparsed = parse_task_file(&tag_node.path, &tag_disk)?;
-    assert_eq!(tag_reparsed.frontmatter.tags, vec!["wip..."]);
-
-    let extra_node = TaskNode::new(
-        PathBuf::from("ellipsis-extra.md"),
-        TaskFrontmatter {
-            id: "pebl-ell-2".to_string(),
-            title: "Ellipsis extra".to_string(),
+            title: "Work in progress...".to_string(),
             status: TaskStatus::todo(),
             priority: None,
             created_at: None,
@@ -188,10 +168,11 @@ fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<(
         },
         "",
     );
-    let extra_disk = extra_node.get_content_for_disk()?;
-    let extra_reparsed = parse_task_file(&extra_node.path, &extra_disk)?;
+    let disk = node.get_content_for_disk()?;
+    let reparsed = parse_task_file(&node.path, &disk)?;
+    assert_eq!(reparsed.frontmatter.title, "Work in progress...");
     assert_eq!(
-        extra_reparsed.frontmatter.extra.get("z_note"),
+        reparsed.frontmatter.extra.get("z_note"),
         Some(&serde_json::json!("pending..."))
     );
     Ok(())
