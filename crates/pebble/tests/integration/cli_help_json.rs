@@ -163,7 +163,7 @@ fn test_help_json_replaces_doctor_and_fix_with_check_flags() {
         .iter()
         .filter_map(|opt| opt["name"].as_str())
         .collect();
-    assert!(check_option_names.contains(&"--warn-only"));
+    assert!(!check_option_names.contains(&"--warn-only"));
     assert!(check_option_names.contains(&"--fix"));
 
     let check_output = commands
@@ -173,6 +173,8 @@ fn test_help_json_replaces_doctor_and_fix_with_check_flags() {
         .as_object()
         .expect("'check' output should be an object");
     assert!(check_output.contains_key("ok"));
+    assert!(check_output.contains_key("detected"));
+    assert!(check_output.contains_key("parsed"));
     assert!(check_output.contains_key("errors"));
     assert!(check_output.contains_key("fixed_tasks"));
 }

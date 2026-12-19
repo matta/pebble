@@ -2,8 +2,10 @@
 {
   "id": "pebl-2c61kiejfl",
   "title": "RFC 006: Make check fail on every problem",
-  "status": "todo",
+  "status": "done",
   "created_at": "2026-12-18T20:18:58.433417+00:00",
+  "modified_at": "2026-12-19T00:22:39.207948+00:00",
+  "resolved_at": "2026-12-19T00:22:39.207941+00:00",
   "tags": [
     "rfc006"
   ]
@@ -57,9 +59,9 @@ Non-`.md` file extensions (`.markdown`, `.mdx`, `.txt`, `.gitkeep`) are ignored 
 
 ## Checklist
 
-- [ ] Loader collects all file/parse errors; C1 to C11 enforced with passing and failing tests
-- [ ] All commands fail closed on parse errors and bad known-field data in files they read
-- [ ] High-value regression tests from the list above, with and without `--json`
-- [ ] Output: `Checked N task files. No problems found.`, plus `"detected"` and `"parsed"` counts in JSON (`help_json.rs` updated too)
-- [ ] `--warn-only` removed from `cli.rs`, `main.rs`, `commands_diagnostics.rs`, the `models.rs` comment, tests (`cli_check`, `cli_help`, `cli_help_json`, `cli_layout`), and `docs/{schema,cli-contract,graph-semantics}.md`
-- [ ] One test breaks every file in a project and confirms `check` fails (e.g. the 42 TOML task files at commit `015b3c9`)
+- [x] Loader collects all file/parse errors; C1 to C11 enforced with passing and failing tests
+- [x] All commands fail closed on parse errors and bad known-field data in files they read
+- [x] High-value regression tests from the list above, with and without `--json`
+- [x] Output: `Checked N task files. No problems found.`, plus `"detected"` and `"parsed"` counts in JSON (`help_json.rs` updated too)
+- [x] `--warn-only` removed from `cli.rs`, `main.rs`, `commands_diagnostics.rs`, the `models.rs` comment, tests (`cli_check`, `cli_help`, `cli_help_json`, `cli_layout`), and `docs/{schema,cli-contract,graph-semantics}.md`
+- [x] One test breaks every file in a project and confirms `check` fails (e.g. the 42 TOML task files at commit `015b3c9`)

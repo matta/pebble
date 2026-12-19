@@ -1,5 +1,4 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
-use assert_cmd::Command;
 use predicates::prelude::*;
 use serde_json::Value;
 use std::fs;
@@ -7,37 +6,9 @@ use std::process::Output;
 
 use super::support::{TestEnv, setup_test_env};
 
-#[derive(Clone, Copy, Debug)]
-enum CheckMode {
-    Strict,
-    WarnOnly,
-}
-
-impl CheckMode {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Strict => "strict",
-            Self::WarnOnly => "warn_only",
-        }
-    }
-
-    fn apply_args(self, cmd: &mut Command) {
-        cmd.arg("check");
-        if let Self::WarnOnly = self {
-            cmd.arg("--warn-only");
-        }
-    }
-
-    fn expects_failure_on_issues(self) -> bool {
-        matches!(self, Self::Strict)
-    }
-}
-
-const CHECK_MODES: [CheckMode; 2] = [CheckMode::Strict, CheckMode::WarnOnly];
-
-fn run_check(mode: CheckMode, env: &TestEnv, json: bool) -> Output {
+fn run_check(env: &TestEnv, json: bool) -> Output {
     let mut cmd = env.pebble();
-    mode.apply_args(&mut cmd);
+    cmd.arg("check");
     if json {
         cmd.arg("--json");
     }
@@ -58,58 +29,27 @@ fn write_file(env: &TestEnv, name: &str, body: &str) {
     fs::write(active_dir.join(name), body).expect("task file should be written");
 }
 
-fn assert_issue_exit(mode: CheckMode, output: &Output) {
-    if mode.expects_failure_on_issues() {
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "expected non-zero exit for {} mode",
-            mode.label()
-        );
-    } else {
-        assert!(
-            output.status.success(),
-            "expected success exit for {} mode",
-            mode.label()
-        );
-    }
-}
-
-fn assert_issue_stderr(
-    mode: CheckMode,
-    stderr: &str,
-    expected_messages: &[&str],
-    expected_issue_count: usize,
-) {
+fn assert_issue_stderr(stderr: &str, expected_messages: &[&str], expected_issue_count: usize) {
     assert!(
         stderr.contains("Graph is unhealthy."),
-        "expected overall unhealthy summary for {} mode; stderr was: {}",
-        mode.label(),
+        "expected overall unhealthy summary; stderr was: {}",
         stderr
     );
     for message in expected_messages {
         assert!(
             stderr.contains(message),
-            "missing message '{}' for {} mode; stderr was: {}",
+            "missing message '{}'; stderr was: {}",
             message,
-            mode.label(),
             stderr
         );
     }
     assert!(
         stderr.contains(&format!("Found {} issue(s).", expected_issue_count)),
-        "expected issue count summary for {} mode; stderr was: {}",
-        mode.label(),
+        "expected issue count summary; stderr was: {}",
         stderr
     );
-
-    if mode.expects_failure_on_issues() {
-        assert!(stderr.contains("Runtime error:"));
-        assert!(stderr.contains("Check failed: graph has issues."));
-    } else {
-        assert!(!stderr.contains("Runtime error:"));
-        assert!(!stderr.contains("Check failed: graph has issues."));
-    }
+    assert!(stderr.contains("Runtime error:"));
+    assert!(stderr.contains("Check failed: graph has issues."));
 }
 
 fn parse_json_stdout(output: &Output) -> Value {
@@ -217,39 +157,34 @@ fn setup_missing_created_at_graph(env: &TestEnv) {
 }
 
 #[test]
-fn test_check_modes_healthy_human_output() {
-    for mode in CHECK_MODES {
-        let env = setup_test_env();
-        setup_healthy_graph(&env);
+fn test_check_healthy_human_output() {
+    let env = setup_test_env();
+    setup_healthy_graph(&env);
 
-        let output = run_check(mode, &env, false);
-        assert!(output.status.success(), "mode {}", mode.label());
-        assert_eq!(stdout_text(&output), "Graph is healthy. No issues found.\n");
-        assert_eq!(stderr_text(&output), "");
-    }
+    let output = run_check(&env, false);
+    assert!(output.status.success());
+    assert_eq!(
+        stdout_text(&output),
+        "Checked 2 task files. No problems found.\n"
+    );
+    assert_eq!(stderr_text(&output), "");
 }
 
 #[test]
-fn test_check_modes_healthy_json_output_is_identical() {
-    let env_warn = setup_test_env();
-    setup_healthy_graph(&env_warn);
-    let warn_output = run_check(CheckMode::WarnOnly, &env_warn, true);
+fn test_check_healthy_json_output() {
+    let env = setup_test_env();
+    setup_healthy_graph(&env);
+    let output = run_check(&env, true);
 
-    let env_strict = setup_test_env();
-    setup_healthy_graph(&env_strict);
-    let strict_output = run_check(CheckMode::Strict, &env_strict, true);
+    assert!(output.status.success());
+    assert_eq!(stderr_text(&output), "");
 
-    assert!(warn_output.status.success());
-    assert!(strict_output.status.success());
-    assert_eq!(stderr_text(&warn_output), "");
-    assert_eq!(stderr_text(&strict_output), "");
-
-    let warn_json = parse_json_stdout(&warn_output);
-    let strict_json = parse_json_stdout(&strict_output);
-    assert_eq!(warn_json, strict_json);
-    assert_eq!(warn_json["ok"].as_bool(), Some(true));
+    let json = parse_json_stdout(&output);
+    assert_eq!(json["ok"].as_bool(), Some(true));
+    assert_eq!(json["detected"].as_u64(), Some(2));
+    assert_eq!(json["parsed"].as_u64(), Some(2));
     assert_eq!(
-        warn_json["errors"]
+        json["errors"]
             .as_array()
             .expect("errors should be an array")
             .len(),
@@ -258,108 +193,89 @@ fn test_check_modes_healthy_json_output_is_identical() {
 }
 
 #[test]
-fn test_check_modes_unknown_keys_human_output() {
-    for mode in CHECK_MODES {
-        let env = setup_test_env();
-        setup_unknown_keys_graph(&env);
+fn test_check_unknown_keys_human_output() {
+    let env = setup_test_env();
+    setup_unknown_keys_graph(&env);
 
-        let output = run_check(mode, &env, false);
-        assert_issue_exit(mode, &output);
-        assert_eq!(stdout_text(&output), "");
-        assert_issue_stderr(
-            mode,
-            &stderr_text(&output),
-            &[
-                "Unknown frontmatter key: 'weird_key'",
-                "Unknown frontmatter key: 'other_key'",
-            ],
-            2,
-        );
-    }
+    let output = run_check(&env, false);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout_text(&output), "");
+    assert_issue_stderr(
+        &stderr_text(&output),
+        &[
+            "Unknown frontmatter key: 'weird_key'",
+            "Unknown frontmatter key: 'other_key'",
+        ],
+        2,
+    );
 }
 
 #[test]
-fn test_check_modes_dangling_need_human_output() {
-    for mode in CHECK_MODES {
-        let env = setup_test_env();
-        setup_dangling_need_graph(&env);
+fn test_check_dangling_need_human_output() {
+    let env = setup_test_env();
+    setup_dangling_need_graph(&env);
 
-        let output = run_check(mode, &env, false);
-        assert_issue_exit(mode, &output);
-        assert_eq!(stdout_text(&output), "");
-        assert_issue_stderr(
-            mode,
-            &stderr_text(&output),
-            &["Dangling reference in 'needs': 'MISSING_TASK' not found"],
-            1,
-        );
-    }
+    let output = run_check(&env, false);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout_text(&output), "");
+    assert_issue_stderr(
+        &stderr_text(&output),
+        &["Dangling reference in 'needs': 'MISSING_TASK' not found"],
+        1,
+    );
 }
 
 #[test]
-fn test_check_modes_cycle_human_output() {
-    for mode in CHECK_MODES {
-        let env = setup_test_env();
-        setup_cycle_graph(&env);
+fn test_check_cycle_human_output() {
+    let env = setup_test_env();
+    setup_cycle_graph(&env);
 
-        let output = run_check(mode, &env, false);
-        assert_issue_exit(mode, &output);
-        assert_eq!(stdout_text(&output), "");
-        assert_issue_stderr(
-            mode,
-            &stderr_text(&output),
-            &["Dependency cycle detected: A, B"],
-            2,
-        );
-    }
+    let output = run_check(&env, false);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout_text(&output), "");
+    assert_issue_stderr(
+        &stderr_text(&output),
+        &["Dependency cycle detected: A, B"],
+        2,
+    );
 }
 
 #[test]
-fn test_check_modes_missing_created_at_human_output() {
-    for mode in CHECK_MODES {
-        let env = setup_test_env();
-        setup_missing_created_at_graph(&env);
+fn test_check_missing_created_at_human_output() {
+    let env = setup_test_env();
+    setup_missing_created_at_graph(&env);
 
-        let output = run_check(mode, &env, false);
-        assert_issue_exit(mode, &output);
-        assert_eq!(stdout_text(&output), "");
-        assert_issue_stderr(
-            mode,
-            &stderr_text(&output),
-            &["Missing required frontmatter key: 'created_at'"],
-            1,
-        );
-    }
+    let output = run_check(&env, false);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(stdout_text(&output), "");
+    assert_issue_stderr(
+        &stderr_text(&output),
+        &["Missing required frontmatter key: 'created_at'"],
+        1,
+    );
 }
 
 #[test]
-fn test_check_modes_issue_json_payload_is_identical() {
-    let env_warn = setup_test_env();
-    setup_unknown_keys_graph(&env_warn);
-    let warn_output = run_check(CheckMode::WarnOnly, &env_warn, true);
+fn test_check_issue_json_payload() {
+    let env = setup_test_env();
+    setup_unknown_keys_graph(&env);
+    let output = run_check(&env, true);
 
-    let env_strict = setup_test_env();
-    setup_unknown_keys_graph(&env_strict);
-    let strict_output = run_check(CheckMode::Strict, &env_strict, true);
+    assert_eq!(output.status.code(), Some(1));
 
-    assert!(warn_output.status.success());
-    assert_eq!(strict_output.status.code(), Some(1));
+    let json = parse_json_stdout(&output);
+    assert_eq!(json["ok"].as_bool(), Some(false));
+    assert_eq!(json["detected"].as_u64(), Some(1));
+    assert_eq!(json["parsed"].as_u64(), Some(1));
 
-    let warn_json = parse_json_stdout(&warn_output);
-    let strict_json = parse_json_stdout(&strict_output);
-    assert_eq!(warn_json, strict_json);
-    assert_eq!(warn_json["ok"].as_bool(), Some(false));
-
-    let errors = warn_json["errors"]
+    let errors = json["errors"]
         .as_array()
         .expect("errors should be an array");
     assert_eq!(errors.len(), 2);
 
-    let warn_stderr = stderr_text(&warn_output);
-    let strict_stderr = stderr_text(&strict_output);
-    assert_eq!(warn_stderr, "");
-    assert!(strict_stderr.contains("Runtime error:"));
-    assert!(strict_stderr.contains("Check failed: graph has issues."));
+    let stderr = stderr_text(&output);
+    assert!(stderr.contains("Runtime error:"));
+    assert!(stderr.contains("Check failed: graph has issues."));
 }
 
 #[test]
@@ -384,18 +300,4 @@ fn test_legacy_fix_command_is_no_longer_available() {
         .failure()
         .code(2)
         .stderr(predicate::str::contains("unrecognized subcommand 'fix'"));
-}
-
-#[test]
-fn test_check_warn_only_and_fix_are_mutually_exclusive() {
-    let env = setup_test_env();
-
-    let mut cmd = env.pebble();
-    cmd.args(["check", "--warn-only", "--fix"])
-        .assert()
-        .failure()
-        .code(2)
-        .stderr(predicate::str::contains(
-            "the argument '--warn-only' cannot be used with '--fix'",
-        ));
 }

@@ -1,0 +1,258 @@
+use crate::models::TaskNode;
+use crate::parser::parse_task_file_detailed;
+use color_eyre::eyre::{Report, Result, eyre};
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// A per-path I/O or parse error collected while scanning `tasks-dir`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TaskLoadError {
+    /// Path of the file or directory that failed to load.
+    pub path: PathBuf,
+    /// 1-based line number within the file, when known.
+    pub line: Option<usize>,
+    /// Human-readable error message.
+    pub message: String,
+    /// Machine-readable diagnostic error code.
+    pub code: String,
+}
+
+/// Complete scan result of `tasks-dir`, preserving both parsed tasks and load errors.
+#[derive(Debug)]
+pub(crate) struct TaskDirScan {
+    /// Number of `*.md` task files detected under `tasks-dir` (case-insensitive extension).
+    pub detected: usize,
+    /// Number of detected task files that parsed cleanly (including duplicate-ID copies).
+    pub parsed: usize,
+    /// Unique-ID parsed task nodes keyed by task ID.
+    pub unique_nodes: HashMap<String, TaskNode>,
+    /// Duplicate task IDs mapped to all parsed copies, sorted by file path.
+    pub duplicates: BTreeMap<String, Vec<TaskNode>>,
+    /// Per-file and per-directory errors collected during scanning and parsing.
+    pub errors: Vec<TaskLoadError>,
+}
+
+impl TaskDirScan {
+    /// Iterates over every parsed task node, including all copies of duplicate IDs.
+    pub(crate) fn all_parsed_nodes(&self) -> impl Iterator<Item = &TaskNode> {
+        self.unique_nodes
+            .values()
+            .chain(self.duplicates.values().flat_map(|copies| copies.iter()))
+    }
+}
+
+/// Returns `true` when `path` has a `.md` extension in any ASCII letter case.
+fn is_markdown_task_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+}
+
+/// Loads and parses a single detected `.md` file, updating `parsed_nodes` or `errors`.
+fn load_markdown_file(
+    path: PathBuf,
+    parsed_nodes: &mut Vec<TaskNode>,
+    errors: &mut Vec<TaskLoadError>,
+) {
+    match fs::read_to_string(&path) {
+        Ok(content) => match parse_task_file_detailed(&path, &content) {
+            Ok(node) => parsed_nodes.push(node),
+            Err(err) => errors.push(TaskLoadError {
+                path,
+                line: err.line,
+                message: err.message,
+                code: err.code,
+            }),
+        },
+        Err(err) => errors.push(TaskLoadError {
+            path,
+            line: None,
+            message: format!("Failed to read task file: {err}"),
+            code: "unreadable_file".to_string(),
+        }),
+    }
+}
+
+/// Processes a single directory entry under `tasks-dir`, recursing into subdirectories
+/// and detecting all `*.md` files (including broken symlinks).
+fn visit_dir_entry(
+    path: PathBuf,
+    detected: &mut usize,
+    parsed_nodes: &mut Vec<TaskNode>,
+    errors: &mut Vec<TaskLoadError>,
+) {
+    let symlink_meta = match fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(err) => {
+            if is_markdown_task_path(&path) {
+                *detected += 1;
+                errors.push(TaskLoadError {
+                    path,
+                    line: None,
+                    message: format!("Failed to inspect task file: {err}"),
+                    code: "unreadable_file".to_string(),
+                });
+            }
+            return;
+        }
+    };
+
+    let file_type = symlink_meta.file_type();
+    if file_type.is_dir() {
+        scan_dir_recursive(&path, detected, parsed_nodes, errors);
+        return;
+    }
+
+    if file_type.is_symlink() {
+        match fs::metadata(&path) {
+            Ok(target_meta) if target_meta.is_dir() => {
+                scan_dir_recursive(&path, detected, parsed_nodes, errors);
+            }
+            Ok(_) => {
+                if is_markdown_task_path(&path) {
+                    *detected += 1;
+                    load_markdown_file(path, parsed_nodes, errors);
+                }
+            }
+            Err(err) => {
+                if is_markdown_task_path(&path) {
+                    *detected += 1;
+                    errors.push(TaskLoadError {
+                        path,
+                        line: None,
+                        message: format!(
+                            "Unreadable task file (broken symlink or inaccessible target): {err}"
+                        ),
+                        code: "unreadable_file".to_string(),
+                    });
+                }
+            }
+        }
+        return;
+    }
+
+    if is_markdown_task_path(&path) {
+        *detected += 1;
+        load_markdown_file(path, parsed_nodes, errors);
+    }
+}
+
+/// Recursively scans `dir` in deterministic path order, collecting all task files and errors.
+fn scan_dir_recursive(
+    dir: &Path,
+    detected: &mut usize,
+    parsed_nodes: &mut Vec<TaskNode>,
+    errors: &mut Vec<TaskLoadError>,
+) {
+    let read_dir = match fs::read_dir(dir) {
+        Ok(rd) => rd,
+        Err(err) => {
+            errors.push(TaskLoadError {
+                path: dir.to_path_buf(),
+                line: None,
+                message: format!("Failed to read directory: {err}"),
+                code: "unreadable_directory".to_string(),
+            });
+            return;
+        }
+    };
+
+    let mut paths = Vec::new();
+    for entry_res in read_dir {
+        match entry_res {
+            Ok(entry) => paths.push(entry.path()),
+            Err(err) => errors.push(TaskLoadError {
+                path: dir.to_path_buf(),
+                line: None,
+                message: format!("Failed to read directory entry: {err}"),
+                code: "unreadable_directory".to_string(),
+            }),
+        }
+    }
+    paths.sort();
+
+    for path in paths {
+        visit_dir_entry(path, detected, parsed_nodes, errors);
+    }
+}
+
+/// Scans `tasks_dir` recursively and parses every `*.md` file without silently skipping failures.
+///
+/// # Errors
+///
+/// Returns an error if `tasks_dir` does not exist (with guidance to run `pebble init`) or is not
+/// a directory. Per-file and subdirectory read/parse failures are returned inside
+/// [`TaskDirScan::errors`].
+pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
+    if !tasks_dir.exists() {
+        return Err(eyre!(
+            "Tasks directory '{}' does not exist. Run 'pebble init' to initialize this project.",
+            tasks_dir.display()
+        ));
+    }
+    if !tasks_dir.is_dir() {
+        return Err(eyre!(
+            "Tasks path '{}' is not a directory.",
+            tasks_dir.display()
+        ));
+    }
+
+    let mut detected = 0usize;
+    let mut parsed_nodes = Vec::new();
+    let mut errors = Vec::new();
+    scan_dir_recursive(tasks_dir, &mut detected, &mut parsed_nodes, &mut errors);
+
+    let parsed = parsed_nodes.len();
+    let mut grouped: BTreeMap<String, Vec<TaskNode>> = BTreeMap::new();
+    for node in parsed_nodes {
+        grouped
+            .entry(node.frontmatter.id.clone())
+            .or_default()
+            .push(node);
+    }
+
+    let mut unique_nodes = HashMap::new();
+    let mut duplicates = BTreeMap::new();
+
+    for (id, mut copies) in grouped {
+        if copies.len() > 1 {
+            copies.sort_by(|a, b| a.path.cmp(&b.path));
+            duplicates.insert(id, copies);
+        } else if let Some(node) = copies.pop() {
+            unique_nodes.insert(id, node);
+        }
+    }
+
+    Ok(TaskDirScan {
+        detected,
+        parsed,
+        unique_nodes,
+        duplicates,
+        errors,
+    })
+}
+
+/// Formats a concise fail-closed error summary for non-`check` commands when scanning found errors
+/// or duplicate IDs.
+pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Report {
+    let mut lines = Vec::new();
+    for err in &scan.errors {
+        match err.line {
+            Some(line) => lines.push(format!("{}:{}: {}", err.path.display(), line, err.message)),
+            None => lines.push(format!("{}: {}", err.path.display(), err.message)),
+        }
+    }
+    for (id, copies) in &scan.duplicates {
+        let paths: Vec<String> = copies
+            .iter()
+            .map(|node| node.path.display().to_string())
+            .collect();
+        lines.push(format!(
+            "Duplicate task ID '{}' found in files: {}",
+            id,
+            paths.join(", ")
+        ));
+    }
+    eyre!("Failed to load task files:\n{}", lines.join("\n"))
+}

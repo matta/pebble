@@ -219,7 +219,6 @@ bounded_integer::bounded_integer! {
 /// # Ok(())
 /// # }
 /// ```
-// TODO: Implement unknown-key handling: reads ignore; check/check --warn-only report; check --fix preserves.
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq)]
 pub struct TaskFrontmatter {
     /// Unique, immutable task identifier (e.g. `"issue-abc123"`).

@@ -56,6 +56,7 @@ fn add_task(ctx: &RunContext, title: &str) {
 fn test_init_and_add() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
+    fs::create_dir_all(current_dir.join("docs/pebble")).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
@@ -137,6 +138,7 @@ fn test_add_slug_filename() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
+    fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
@@ -206,6 +208,7 @@ fn test_add_writes_json_frontmatter() {
     let dir = tempdir().expect("temp directory should be created");
     let current_dir = dir.path();
     let tasks_dir = current_dir.join("docs/pebble");
+    fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),

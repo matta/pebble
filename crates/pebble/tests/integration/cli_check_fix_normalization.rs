@@ -60,7 +60,9 @@ Body content"; // No trailing newline here
         .arg("check")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Graph is healthy"));
+        .stdout(predicate::str::contains(
+            "Checked 1 task files. No problems found.",
+        ));
 
     Ok(())
 }
@@ -241,7 +243,9 @@ fn test_legacy_yaml_active_and_archive_read_and_fix_migration() -> Result<()> {
         .arg("check")
         .assert()
         .success()
-        .stdout(predicate::str::contains("Graph is healthy"));
+        .stdout(predicate::str::contains(
+            "Checked 2 task files. No problems found.",
+        ));
 
     Ok(())
 }

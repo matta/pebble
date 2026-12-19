@@ -181,16 +181,13 @@ pub enum Commands {
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a health check on the graph. Does not rewrite state or move files unless noted (use --fix for deterministic frontmatter/formatting repairs). By default exits with status code 1 if any issues are found, including missing required created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/. Use --warn-only to report issues but exit with status code 0. Use --fix to apply deterministic repairs (for example backfilling created_at) before reporting remaining findings.",
-        after_help = "Examples:\n  pebble check\n  pebble check --warn-only\n  pebble check --fix\n  pebble check --json"
+        long_about = "Performs a strict health check across every *.md task file under tasks-dir. Does not rewrite state or move files unless --fix is passed. Exits with status code 1 if any file fails to load or any contract issue is found, including unreadable/unparseable files, blank/invalid required fields, missing created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/. Use --fix to apply deterministic repairs (for example backfilling created_at) before reporting remaining findings.",
+        after_help = "Examples:\n  pebble check\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.
     Check {
-        /// Report issues without failing; always exit with status code 0.
-        #[arg(long, conflicts_with = "fix")]
-        warn_only: bool,
         /// Apply deterministic repairs before reporting remaining findings.
-        #[arg(long, conflicts_with = "warn_only")]
+        #[arg(long)]
         fix: bool,
     },
     #[command(

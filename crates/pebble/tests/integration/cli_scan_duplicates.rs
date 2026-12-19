@@ -67,7 +67,7 @@ Body
 }
 
 #[test]
-fn test_list_json_skips_all_duplicate_ids_and_warns() {
+fn test_list_json_fails_closed_on_duplicate_ids() {
     let env = setup_test_env();
     let nested = env.tasks_dir.join("nested");
     fs::create_dir_all(&nested).expect("nested directory should be created");
@@ -107,17 +107,8 @@ Body
         .output()
         .expect("pebble command should execute successfully");
 
-    assert!(output.status.success());
-    let value: Value = serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
-    let ids: Vec<&str> = value["tasks"]
-        .as_array()
-        .expect("tasks should be an array")
-        .iter()
-        .filter_map(|task| task["id"].as_str())
-        .collect();
-
-    assert!(ids.contains(&"PROJ-UNIQUE"));
-    assert!(!ids.contains(&"PROJ-DUP"));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Duplicate task ID"));
@@ -125,7 +116,7 @@ Body
 }
 
 #[test]
-fn test_show_duplicate_id_is_treated_as_not_found() {
+fn test_show_duplicate_id_fails_closed() {
     let env = setup_test_env();
     let nested = env.tasks_dir.join("nested");
     fs::create_dir_all(&nested).expect("nested directory should be created");
@@ -150,7 +141,6 @@ Body
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Task 'PROJ-DUP-SHOW' not found"));
     assert!(stderr.contains("Duplicate task ID"));
     assert!(stderr.contains("PROJ-DUP-SHOW"));
 }
@@ -194,7 +184,7 @@ Body
 }
 
 #[test]
-fn test_show_unique_id_still_succeeds_when_other_duplicate_exists() {
+fn test_show_fails_closed_when_duplicate_exists_in_loaded_dir() {
     let env = setup_test_env();
     let nested = env.tasks_dir.join("nested");
     fs::create_dir_all(&nested).expect("nested directory should be created");
@@ -226,13 +216,14 @@ Body
         .output()
         .expect("pebble command should execute successfully");
 
-    assert!(output.status.success());
-    let value: Value = serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
-    assert_eq!(value["id"].as_str(), Some("PROJ-UNIQUE-SHOW"));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("PROJ-DUP-OTHER"));
 }
 
 #[test]
-fn test_duplicate_warning_mentions_every_file_for_each_duplicate_id() {
+fn test_duplicate_error_mentions_every_file_for_each_duplicate_id() {
     let env = setup_test_env();
     let nested_a = env.tasks_dir.join("nested-a");
     let nested_b = env.tasks_dir.join("nested-b");
@@ -272,7 +263,8 @@ Body
         .output()
         .expect("pebble command should execute successfully");
 
-    assert!(output.status.success());
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
 
     assert!(stderr.contains("PROJ-DUP-ONE"));

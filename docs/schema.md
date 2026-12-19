@@ -93,5 +93,4 @@ Unknown frontmatter keys are **not** fatal for normal reads and are never remove
 
 * **Read commands** ignore unknown keys without warning.
 * **`pebble check`** reports unknown fields as findings and exits non-zero.
-* **`pebble check --warn-only`** reports the same findings but exits `0`.
 * **`pebble check --fix`** reports unknown fields as findings, does **not** remove them, and exits non-zero while any findings remain.

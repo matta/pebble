@@ -140,8 +140,11 @@ resolved_at: "{now}"
     // Also pre-create a file in archive to trigger collision
     let archive_dir = env.tasks_dir.join("archive");
     fs::create_dir_all(&archive_dir).expect("archive directory should be created");
-    fs::write(archive_dir.join("PROJ-old.md"), "already here")
-        .expect("archive file should be written");
+    fs::write(
+        archive_dir.join("PROJ-old.md"),
+        "---\n{\n  \"id\": \"PROJ-old-existing\",\n  \"title\": \"Existing Archive\",\n  \"status\": \"done\",\n  \"created_at\": \"2024-01-01T00:00:00+00:00\",\n  \"resolved_at\": \"2024-01-01T00:00:00+00:00\"\n}\n---\n",
+    )
+    .expect("archive file should be written");
 
     let output = env
         .pebble()

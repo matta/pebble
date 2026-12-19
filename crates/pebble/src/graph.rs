@@ -1,14 +1,14 @@
 use crate::models::{TaskNode, default_datetime};
-use crate::parser::parse_task_file;
 use chrono::{DateTime, Utc};
 use color_eyre::eyre::Result;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::result;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
+pub(crate) mod loader;
 mod ordering;
+
+pub(crate) use loader::scan_tasks_dir;
 
 /// Composite sort key for ordering tasks in `pebble next` output.
 ///
@@ -47,97 +47,22 @@ pub struct TaskGraph {
 }
 
 impl TaskGraph {
-    /// Recursively collect all Markdown files under `dir` in deterministic order.
-    fn collect_markdown_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-        let mut entries: Vec<_> = fs::read_dir(dir)?.collect::<result::Result<_, _>>()?;
-        entries.sort_by_key(|entry| entry.path());
-
-        for entry in entries {
-            let path = entry.path();
-            if path.is_dir() {
-                Self::collect_markdown_files(&path, out)?;
-            } else if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
-                out.push(path);
-            }
-        }
-
-        Ok(())
-    }
-
-    /// Builds a graph from a directory of task files.
+    /// Builds a graph from a directory of task files, failing closed on any load error or duplicate ID.
     ///
-    /// Scans the directory and all subdirectories for Markdown (`.md`) files, parsing each
-    /// as a [`TaskNode`].
-    ///
-    /// The loading process handles the following cases:
-    /// * Valid Tasks: Files starting with `---` and containing valid JSON (or legacy YAML) frontmatter are loaded.
-    /// * Duplicates: If multiple files declare the same task ID, a warning is printed to stderr,
-    ///   and all occurrences of that ID are excluded from the graph to prevent ambiguity.
-    /// * Ignored Files: Files named `AGENTS.md` or those not starting with `---` are silently skipped.
-    /// * Parse Errors: Files starting with `---` but containing invalid frontmatter result in a
-    ///   warning to stderr but do not halt the loading process.
+    /// Scans `tasks_dir` and all subdirectories for Markdown (`.md`, case-insensitive) files.
+    /// Every detected `*.md` file must be readable UTF-8 with valid frontmatter and a unique task ID.
     ///
     /// # Errors
     ///
-    /// Returns an error if the directory walk fails or if any file read operation fails (e.g. permission denied).
+    /// Returns an error if `tasks_dir` does not exist or is not a directory, if any `*.md` file
+    /// cannot be read or parsed, or if duplicate task IDs are found across files.
     pub fn load_from_dir(tasks_dir: &Path) -> Result<Self> {
-        let mut parsed_nodes = Vec::new();
-
-        if tasks_dir.exists() {
-            let mut markdown_files = Vec::new();
-            Self::collect_markdown_files(tasks_dir, &mut markdown_files)?;
-
-            for path in markdown_files {
-                // Ignore AGENTS.md or other known non-task files if they live here.
-                if path.file_name().and_then(|n| n.to_str()) == Some("AGENTS.md") {
-                    continue;
-                }
-
-                let content = fs::read_to_string(&path)?;
-                // Skip files that don't start with frontmatter delimiters.
-                if content.starts_with("---") {
-                    match parse_task_file(&path, &content) {
-                        Ok(node) => {
-                            parsed_nodes.push(node);
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: Failed to parse {}: {}", path.display(), e);
-                        }
-                    }
-                }
-            }
+        let scan = scan_tasks_dir(tasks_dir)?;
+        if !scan.errors.is_empty() || !scan.duplicates.is_empty() {
+            return Err(loader::format_load_failure(&scan));
         }
 
-        let mut grouped: BTreeMap<String, Vec<TaskNode>> = BTreeMap::new();
-        for node in parsed_nodes {
-            grouped
-                .entry(node.frontmatter.id.clone())
-                .or_default()
-                .push(node);
-        }
-
-        let mut nodes = HashMap::new();
-        let mut duplicate_ids = HashSet::new();
-
-        for (id, mut id_nodes) in grouped {
-            if id_nodes.len() > 1 {
-                id_nodes.sort_by(|a, b| a.path.cmp(&b.path));
-                let paths: Vec<String> = id_nodes
-                    .iter()
-                    .map(|node| node.path.display().to_string())
-                    .collect();
-                eprintln!(
-                    "Warning: Duplicate task ID '{}' found in files: {}. Skipping all files with this ID.",
-                    id,
-                    paths.join(", ")
-                );
-                duplicate_ids.insert(id);
-            } else if let Some(node) = id_nodes.pop() {
-                nodes.insert(node.frontmatter.id.clone(), node);
-            }
-        }
-
-        Ok(Self::new_with_duplicates(nodes, duplicate_ids))
+        Ok(Self::new(scan.unique_nodes))
     }
 
     /// Creates a TaskGraph from an existing map of nodes, precomputing reverse indices.

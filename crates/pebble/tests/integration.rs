@@ -3,9 +3,11 @@ mod integration {
     mod cli_archive;
     mod cli_blocking;
     mod cli_check;
+    mod cli_check_contract;
     mod cli_check_fix_normalization;
     mod cli_config;
     mod cli_errors;
+    mod cli_fail_closed;
     mod cli_fix;
     mod cli_help;
     mod cli_help_completeness;
