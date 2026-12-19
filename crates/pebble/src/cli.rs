@@ -10,6 +10,15 @@ use clap::{Parser, Subcommand};
 use const_format::formatcp;
 use std::path::PathBuf;
 
+/// Rejects empty and whitespace-only values. Anything else is kept as given, untrimmed.
+fn non_blank(value: &str) -> Result<String, &'static str> {
+    if value.trim().is_empty() {
+        Err("must not be blank")
+    } else {
+        Ok(value.to_string())
+    }
+}
+
 /// Top-level command-line argument parser.
 #[derive(Parser)]
 #[command(
@@ -104,7 +113,7 @@ pub enum Commands {
     /// Create a new task file in the tasks directory.
     Add {
         /// Task title.
-        #[arg(value_name = "TITLE")]
+        #[arg(value_name = "TITLE", value_parser = non_blank)]
         title: String,
         /// Initial status (defaults to todo).
         #[arg(long, value_enum, value_name = "STATUS")]
@@ -113,16 +122,16 @@ pub enum Commands {
         #[arg(long, value_name = "PRIORITY")]
         priority: Option<Priority>,
         /// Initial markdown body content. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT")]
+        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
         body: Option<String>,
         /// Add the task with this ID as a prerequisite of the new task (repeatable).
-        #[arg(long = "need", value_name = "ID")]
+        #[arg(long = "need", value_name = "ID", value_parser = non_blank)]
         needs: Vec<String>,
         /// Add a tag (repeatable).
-        #[arg(long = "tag", value_name = "TAG")]
+        #[arg(long = "tag", value_name = "TAG", value_parser = non_blank)]
         tags: Vec<String>,
         /// Make the new task a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "blocks", value_name = "ID")]
+        #[arg(long = "blocks", value_name = "ID", value_parser = non_blank)]
         blocks: Vec<String>,
     },
     #[command(
@@ -136,7 +145,7 @@ pub enum Commands {
         #[arg(value_name = "ID")]
         id: String,
         /// Replace task title.
-        #[arg(long, value_name = "TITLE")]
+        #[arg(long, value_name = "TITLE", value_parser = non_blank)]
         title: Option<String>,
         /// Set task status. Terminal transitions manage resolved_at.
         #[arg(long, value_enum, value_name = "STATUS")]
@@ -148,28 +157,28 @@ pub enum Commands {
         #[arg(long)]
         clear_priority: bool,
         /// Replace the entire markdown body. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT")]
+        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
         body: Option<String>,
         /// Append content to the end of the markdown body. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT")]
+        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
         append_body: Option<String>,
         /// Add a tag (repeatable).
-        #[arg(long = "add-tag", value_name = "TAG")]
+        #[arg(long = "add-tag", value_name = "TAG", value_parser = non_blank)]
         add_tags: Vec<String>,
         /// Remove a tag (repeatable).
-        #[arg(long = "remove-tag", value_name = "TAG")]
+        #[arg(long = "remove-tag", value_name = "TAG", value_parser = non_blank)]
         remove_tags: Vec<String>,
         /// Add the task with this ID as a prerequisite of this task (repeatable).
-        #[arg(long = "add-need", value_name = "ID")]
+        #[arg(long = "add-need", value_name = "ID", value_parser = non_blank)]
         add_needs: Vec<String>,
         /// Remove the task with this ID as a prerequisite of this task (repeatable).
-        #[arg(long = "remove-need", value_name = "ID")]
+        #[arg(long = "remove-need", value_name = "ID", value_parser = non_blank)]
         remove_needs: Vec<String>,
         /// Make this task a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "blocks", value_name = "ID")]
+        #[arg(long = "blocks", value_name = "ID", value_parser = non_blank)]
         blocks: Vec<String>,
         /// Remove this task as a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "remove-blocks", value_name = "ID")]
+        #[arg(long = "remove-blocks", value_name = "ID", value_parser = non_blank)]
         remove_blocks: Vec<String>,
     },
     #[command(

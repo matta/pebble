@@ -146,7 +146,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         tags,
         blocks,
     } = input;
-    let body = read_stdin_if_dash(body)?;
+    let body = read_stdin_if_dash(body, "--body")?;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let deduped_blocks = validate_task_references(&graph, blocks, None, "--blocks")?;
 

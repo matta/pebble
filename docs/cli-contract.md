@@ -274,6 +274,8 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 
 ## Mutation Commands
 
+`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. Other titles, tags and task IDs are stored as given, without trimming; whitespace around a body is trimmed. To clear a body, edit the task file.
+
 ### `pebble add <title>`
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
 * **Inputs**: `<title>` (string).

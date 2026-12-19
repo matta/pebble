@@ -1,10 +1,11 @@
 ---
 id: pebl-uil4sdxrf3
 title: Reject blank values in CLI task arguments
-status: todo
+status: done
 priority: 20
 created_at: 2026-12-18T21:20:37.967196+00:00
-modified_at: 2026-12-19T02:27:54.617049+00:00
+modified_at: 2026-12-19T02:58:25.311097+00:00
+resolved_at: 2026-12-19T02:58:25.311077+00:00
 tags:
   - bug
   - cli

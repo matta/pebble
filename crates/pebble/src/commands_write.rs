@@ -156,9 +156,7 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
         node.body = b;
         node.raw_body_suffix = None;
     }
-    if let Some(a) = mutations.append_body
-        && !a.is_empty()
-    {
+    if let Some(a) = mutations.append_body {
         if node.body.trim().is_empty() {
             node.body = a;
         } else {
@@ -286,8 +284,12 @@ fn persist_updated_node(
 }
 
 pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
-    input.body = read_stdin_if_dash(input.body)?;
-    input.append_body = read_stdin_if_dash(input.append_body)?;
+    // Stdin can only be read once. If both flags ask for it, `--body` gets it.
+    if input.body.as_deref() == Some("-") && input.append_body.as_deref() == Some("-") {
+        input.append_body = None;
+    }
+    input.body = read_stdin_if_dash(input.body, "--body")?;
+    input.append_body = read_stdin_if_dash(input.append_body, "--append-body")?;
 
     let RunUpdateInput {
         id,
