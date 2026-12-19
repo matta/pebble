@@ -12,7 +12,7 @@ use std::result::Result as StdResult;
 
 /// Structured parse failure returned when a task file cannot be parsed or validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ParseTaskError {
+pub struct ParseTaskError {
     /// 1-based line number in the task file, when known.
     pub line: Option<usize>,
     /// Machine-readable diagnostic error code.
@@ -216,10 +216,7 @@ fn extract_body_and_suffix(content: &str, end_idx: usize) -> (&str, &str) {
 /// Returns [`ParseTaskError`] if frontmatter delimiters are missing or invalid, the YAML fails
 /// strict YAML 1.2 parsing (including duplicate keys, anchors, aliases, merge keys, explicit
 /// tags, or multi-document streams), or required/known field validation fails.
-pub(crate) fn parse_task_file_detailed(
-    path: &Path,
-    content: &str,
-) -> StdResult<TaskNode, ParseTaskError> {
+pub fn parse_task_file_detailed(path: &Path, content: &str) -> StdResult<TaskNode, ParseTaskError> {
     if content.starts_with('\u{FEFF}') {
         return Err(ParseTaskError {
             line: Some(1),
