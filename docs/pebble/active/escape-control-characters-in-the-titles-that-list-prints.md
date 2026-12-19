@@ -46,7 +46,7 @@ All for the user. The research below feeds the first two.
 - Should Clippy's `print_stdout` and `print_stderr` lints enforce it? Changing the Clippy configuration needs the user's approval.
 - Which characters are escaped, and how are they shown? See "What to escape".
 - Should `show --path-only` escape? The contract says that it prints a raw path, and scripts pass that path to other commands, so an escaped one would not open. Suggestion: leave it raw.
-- Are plain, uncolored error reports acceptable? That makes `color-eyre` output safe to escape. See "Boundaries with code that colors".
+- Should error reports keep `color-eyre`'s colors? Both answers can be made safe. See "Boundaries with code that colors".
 - Should clap keep printing its own errors, trusting the command line?
 
 ## Research
@@ -103,16 +103,14 @@ Order matters: escape the data, then add color, then drop the color if the outpu
 | Output module | Escape, then color, then print | Accept text that is already colored |
 | Stream (`anstream`, if colors are added) | Drop color when piped | Be relied on for safety |
 
-**`color-eyre`** builds the report and colors it in one step, and colors it even when piped. By default, data inside the report comes out raw, and escaping the result breaks its colors. With `HookBuilder::default().theme(Theme::new())`, the report is plain text that can go through `block`. `display_location_section(false)` and `display_env_section(false)` also remove the `Location:` and `RUST_BACKTRACE` lines. Notes added with `.note()` are kept, so the notes about unknown config keys still show. The report then looks like this:
+**`color-eyre`** builds the report and colors it in one step, and colors it even when piped. By default, data inside the report comes out raw, and escaping the result breaks its colors. Two ways around that both worked in the probe:
 
-       0: outer
-       1: inner \u{1b}[31mdata
+- **Escape first, keep the colors.** When `main.rs` prints an error, it copies the error chain with every message escaped, and hands the copy to `color-eyre` with `report.handler().debug(&escaped, f)`. This takes about 20 lines. The report looks as it does today. Text passed to `.note()` isn't part of the chain, so it has to be escaped where it is attached. `scan_for_check` is the only such place.
+- **Drop the colors.** With `HookBuilder::default().theme(Theme::new())`, the report is plain text that can go through `block`, notes included. This is simpler, and gives up most of the reason to use `color-eyre`.
 
-    Note: note \u{1b}[32mdata
+Either way, a newline in a value can still add a line to the report. `display_location_section(false)` and `display_env_section(false)` remove the `Location:` and `RUST_BACKTRACE` lines, whichever is chosen.
 
-This needs less code than printing the error chain ourselves, which would lose the notes. It costs the red error text. A newline in a value can still add a line to the report.
-
-**Panics** go through `color-eyre`'s own hook, straight to stderr, so they bypass the output module. A panic message can contain data. The blank theme removes the color but escapes nothing.
+**Panics** go through `color-eyre`'s own hook, straight to stderr, so they bypass the output module. A panic message can contain data. Neither way of handling errors escapes it.
 
 **clap** builds, colors and prints its own errors and help. The only outside data in them is the command line. `to_string()` gives an error without escape sequences, including those in the data. `render().ansi()` keeps both, and `print()` writes that to a terminal. That last step is from reading the code, not from a test on a terminal. Either let clap print, trusting the command line, or print `to_string()` through `block` and lose clap's colors.
 
