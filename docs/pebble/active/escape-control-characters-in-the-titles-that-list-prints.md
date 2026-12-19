@@ -46,7 +46,8 @@ All for the user. The research below feeds the first two.
 - Should Clippy's `print_stdout` and `print_stderr` lints enforce it? Changing the Clippy configuration needs the user's approval.
 - Which characters are escaped, and how are they shown? See "What to escape".
 - Should `show --path-only` escape? The contract says that it prints a raw path, and scripts pass that path to other commands, so an escaped one would not open. Suggestion: leave it raw.
-- Should `main.rs` stop printing errors through `color-eyre`'s report? See "Errors".
+- Are plain, uncolored error reports acceptable? That makes `color-eyre` output safe to escape. See "Boundaries with code that colors".
+- Should clap keep printing its own errors, trusting the command line?
 
 ## Research
 
@@ -61,7 +62,7 @@ By Claude on 2026-12-19, at 42b755e. Open: these are findings and options, not d
       "message":"Dangling reference in 'needs': 'n\u001b[32m' not found"
       "message":"Unknown frontmatter key: 'k\\u{1b}[31m'"
 
-- Pebble's own text has no control characters except newlines. The colors come only from `color-eyre` and clap. So any other control character in a finished line came from data, and it can be escaped without knowing which part of the line was data.
+- Pebble's own text has no control characters except newlines. The colors come only from `color-eyre` and clap. So any other control character in a finished line came from data, and it can be escaped without knowing which part of the line was data. This holds only until something adds color.
 
 ### Options
 
@@ -90,12 +91,30 @@ Claude recommended option 1. The user asked for the options to be recorded as op
 - In a title, ID, tag or file name, newlines and tabs need escaping too. A body keeps them.
 - Unicode's bidirectional controls can reorder the text on a line, and `char::is_control` doesn't match them.
 
-### Errors
+### Boundaries with code that colors
 
-`main.rs` prints most errors with `{:?}`, which is `color-eyre`'s report. It adds a `Location:` with a Pebble source line, and color codes even when piped. Printing the error chain ourselves would remove both and give one place to escape. Two things to handle:
+Tested on 2026-12-19 with a probe program, using `color-eyre` 0.6.5 and `clap_builder` 4.6.10.
 
-- `scan_for_check` in `commands_diagnostics.rs` attaches notes about unknown config keys with `.note()`. Only the report shows them.
-- Some messages have several lines on purpose, such as TOML parse errors that quote the file, so each can't simply be one escaped line.
+Order matters: escape the data, then add color, then drop the color if the output isn't a terminal. Once color and data are in one string, nothing can tell our escape sequences from the data's. So option 1 can only take text that has no color in it yet.
+
+| Layer | Job | Must not |
+|---|---|---|
+| Commands, error messages | Build plain text with raw values | Escape or color, because JSON uses the same strings |
+| Output module | Escape, then color, then print | Accept text that is already colored |
+| Stream (`anstream`, if colors are added) | Drop color when piped | Be relied on for safety |
+
+**`color-eyre`** builds the report and colors it in one step, and colors it even when piped. By default, data inside the report comes out raw, and escaping the result breaks its colors. With `HookBuilder::default().theme(Theme::new())`, the report is plain text that can go through `block`. `display_location_section(false)` and `display_env_section(false)` also remove the `Location:` and `RUST_BACKTRACE` lines. Notes added with `.note()` are kept, so the notes about unknown config keys still show. The report then looks like this:
+
+       0: outer
+       1: inner \u{1b}[31mdata
+
+    Note: note \u{1b}[32mdata
+
+This needs less code than printing the error chain ourselves, which would lose the notes. It costs the red error text. A newline in a value can still add a line to the report.
+
+**Panics** go through `color-eyre`'s own hook, straight to stderr, so they bypass the output module. A panic message can contain data. The blank theme removes the color but escapes nothing.
+
+**clap** builds, colors and prints its own errors and help. The only outside data in them is the command line. `to_string()` gives an error without escape sequences, including those in the data. `render().ansi()` keeps both, and `print()` writes that to a terminal. That last step is from reading the code, not from a test on a terminal. Either let clap print, trusting the command line, or print `to_string()` through `block` and lose clap's colors.
 
 ### Related: `init` writes invalid TOML
 
