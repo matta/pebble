@@ -26,8 +26,8 @@ Task priorities hold the preferred order. It is a preference, not a dependency, 
 - `pebl-k56ntc3jex`: suggest the right command (finding 3)
 - `pebl-zidd2nlow3`: distinguishable versions (finding 4). Before the output change, which breaks the JSON contract and should come with a version bump.
 - `pebl-9ck2tj70ej`: cheaper browsing output (finding 2). Release it with `pebl-65zt2lqhr5`, so the JSON contract breaks only once.
-- `pebl-nv6xovqnvv`: teach the workflow in the `init` template (finding 6, and the template item from finding 5). Late, so it describes how the CLI ends up behaving.
-- `pebl-2ygpgifelm`: find stale tasks (finding 5)
+- `pebl-nv6xovqnvv`: teach the workflow with `pebble guide` and the `init` template (finding 6, and the template item from finding 5). Late, so it describes how the CLI ends up behaving.
+- `pebl-2ygpgifelm`: find stale tasks (finding 5). Canceled.
 
 ## Done when
 
