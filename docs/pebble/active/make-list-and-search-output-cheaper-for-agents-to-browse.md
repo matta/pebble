@@ -43,4 +43,3 @@ Settled by the agent:
 - [ ] Show priority and blocked state in the text output of `list`, `next` and `search`
 - [ ] Change the `init` template to recommend text output for browsing, and `--json` for `next`, `show` and scripts
 - [ ] Update `docs/cli-contract.md` and `help-json`
-- [ ] Release together with `pebl-65zt2lqhr5`, so the JSON contract breaks only once
