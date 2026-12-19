@@ -106,7 +106,6 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
 
     let path = active_dir(&ctx.tasks_dir).join(format!("{}.md", slugify(&title)));
     let node = TaskNode::new(path, frontmatter, body.unwrap_or_default());
-    // The new task goes first, so that no target ever needs a task that doesn't exist.
     let mut edits = vec![TaskEdit::Create { node }];
     edits.extend(edit_blocked_tasks(
         &mut graph.nodes,

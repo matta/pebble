@@ -3,6 +3,7 @@
 use crate::models::TaskNode;
 use crate::task_io::numbered_paths;
 use color_eyre::eyre::{Report, Result, WrapErr, eyre};
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{ErrorKind, Write};
 #[cfg(unix)]
@@ -22,7 +23,32 @@ pub(crate) enum TaskEdit {
     Move { node: TaskNode, to_dir: PathBuf },
 }
 
-/// Writes `edits` in order, and returns the tasks with their final paths.
+impl TaskEdit {
+    /// Edits are committed from the lowest rank to the highest, so that stopping partway does the
+    /// least harm.
+    fn commit_rank(&self) -> u8 {
+        match self {
+            // Other edits may add a need for the new task, so it has to exist first.
+            Self::Create { .. } => 0,
+            // Staging doesn't check that `to_dir` is writable, so find out before replacing files.
+            Self::Move { .. } => 1,
+            Self::Replace { .. } => 2,
+        }
+    }
+
+    /// The existing file that this edit changes, if any.
+    fn existing_path(&self) -> Option<&Path> {
+        match self {
+            Self::Create { .. } => None,
+            Self::Move { node, .. } | Self::Replace { node } => Some(&node.path),
+        }
+    }
+}
+
+/// Writes `edits`, and returns the tasks with their final paths.
+///
+/// `edits` may be in any order. This picks the order to write them in, which is also the order of
+/// the returned tasks.
 ///
 /// Nothing changes unless every edit can be prepared: each is first written to a temporary file,
 /// and only then are they renamed into place. A rename that fails leaves the earlier ones done.
@@ -30,7 +56,21 @@ pub(crate) enum TaskEdit {
 /// # Errors
 ///
 /// Returns an error if a file to replace is missing or read-only, or if a directory isn't writable.
-pub(crate) fn apply(edits: Vec<TaskEdit>) -> Result<Vec<TaskNode>> {
+///
+/// # Panics
+///
+/// Panics if two edits change the same file, since the second would undo the first.
+pub(crate) fn apply(mut edits: Vec<TaskEdit>) -> Result<Vec<TaskNode>> {
+    let mut seen = HashSet::new();
+    for path in edits.iter().filter_map(TaskEdit::existing_path) {
+        assert!(
+            seen.insert(path),
+            "BUG: more than one edit to {}",
+            path.display()
+        );
+    }
+
+    edits.sort_by_key(TaskEdit::commit_rank);
     let staged = edits
         .into_iter()
         .map(StagedEdit::new)

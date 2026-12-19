@@ -29,23 +29,68 @@ fn file_names(dir: &Path) -> Result<Vec<String>> {
 #[test]
 fn apply_changes_nothing_if_any_edit_cannot_be_staged() -> Result<()> {
     let dir = tempdir()?;
-    let node = edited_task(&dir.path().join("a.md"))?;
-    let mut missing = node.clone();
+    let a = edited_task(&dir.path().join("a.md"))?;
+    let b = edited_task(&dir.path().join("b.md"))?;
+    let mut missing = a.clone();
     missing.path = dir.path().join("missing.md");
 
     let edits = vec![
-        TaskEdit::Create { node: node.clone() },
-        TaskEdit::Replace { node: node.clone() },
+        TaskEdit::Create { node: a.clone() },
+        TaskEdit::Replace { node: a.clone() },
         TaskEdit::Move {
-            node: node.clone(),
+            node: b.clone(),
             to_dir: dir.path().to_path_buf(),
         },
         TaskEdit::Replace { node: missing },
     ];
     assert!(apply(edits).is_err());
-    assert_eq!(fs::read_to_string(&node.path)?, OLD);
-    assert_eq!(file_names(dir.path())?, ["a.md"]);
+    assert_eq!(fs::read_to_string(&a.path)?, OLD);
+    assert_eq!(fs::read_to_string(&b.path)?, OLD);
+    assert_eq!(file_names(dir.path())?, ["a.md", "b.md"]);
     Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn apply_creates_then_moves_then_replaces() -> Result<()> {
+    let dir = tempdir()?;
+    let read_only = dir.path().join("read-only");
+    fs::create_dir(&read_only)?;
+    fs::set_permissions(&read_only, Permissions::from_mode(0o555))?;
+    let a = edited_task(&dir.path().join("a.md"))?;
+    let b = edited_task(&dir.path().join("b.md"))?;
+    let mut c = a.clone();
+    c.path = dir.path().join("c.md");
+
+    // The move fails, so only the edits that come before it take effect.
+    let edits = vec![
+        TaskEdit::Replace { node: a.clone() },
+        TaskEdit::Move {
+            node: b.clone(),
+            to_dir: read_only,
+        },
+        TaskEdit::Create { node: c.clone() },
+    ];
+    assert!(apply(edits).is_err());
+    assert!(is_new(&c.path)?);
+    assert_eq!(fs::read_to_string(&b.path)?, OLD);
+    assert_eq!(fs::read_to_string(&a.path)?, OLD);
+    Ok(())
+}
+
+#[test]
+#[should_panic(expected = "BUG: more than one edit")]
+fn apply_rejects_two_edits_to_one_file() {
+    let Ok(node) = parse_task_file(Path::new("a.md"), OLD) else {
+        return;
+    };
+    let _ = apply(vec![
+        TaskEdit::Replace { node: node.clone() },
+        TaskEdit::Move {
+            node,
+            to_dir: PathBuf::from("sub"),
+        },
+    ]);
 }
 
 #[test]
@@ -69,8 +114,8 @@ fn apply_returns_tasks_at_their_final_paths() -> Result<()> {
     let paths: Vec<_> = written.into_iter().map(|node| node.path).collect();
     let expected = [
         dir.path().join("a-2.md"),
-        dir.path().join("a.md"),
         sub.join("b-2.md"),
+        dir.path().join("a.md"),
     ];
     assert_eq!(paths, expected);
     for path in &paths {
