@@ -119,5 +119,6 @@ Before marking a Pebble task complete for implementation work, agents must verif
 - .agents/checks/warning-suppression-review.md
 - .agents/checks/test-module-placement.md
 - docs/rust-api-docs.md
+- fuzz/README.md
 - implementation_plan.md
 - docs/pebble/ (Pebble task files under `active/` and `archive/`; exempt from individual index entries)

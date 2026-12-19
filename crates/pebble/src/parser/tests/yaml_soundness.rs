@@ -216,3 +216,17 @@ fn test_yaml_reads_last_field_block_scalar_like_any_other_field() -> Result<()> 
     }
     Ok(())
 }
+
+#[test]
+fn test_timestamp_whose_utc_year_cannot_be_written_back_is_rejected() {
+    for (raw, accepted) in [
+        ("9999-12-31T23:59:59Z", true),
+        ("9999-12-31T23:59:59-01:00", false),
+        ("0000-01-01T00:00:00Z", true),
+        ("0000-01-01T00:00:00+01:00", false),
+    ] {
+        let content = format!("---\nid: a\ntitle: t\nstatus: todo\ncreated_at: {raw}\n---\n");
+        let parsed = parse_task_file(Path::new("t.md"), &content);
+        assert_eq!(parsed.is_ok(), accepted, "{raw}: {parsed:?}");
+    }
+}
