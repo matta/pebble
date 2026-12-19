@@ -2,7 +2,7 @@
 use super::*;
 use crate::models::{Priority, TaskFrontmatter, TaskStatus};
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 mod blocking;
 mod load;
@@ -33,7 +33,7 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
 
 #[test]
 fn test_absolute_readiness() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "A".to_string(),
         make_test_node("A", TaskStatus::todo(), vec![]),
@@ -58,7 +58,7 @@ fn test_dynamic_scoring() {
     // A is priority 1, blocks nothing.
     // B is priority 5 and blocks C and D, but downstream priorities are unset.
     // Explicit priority should remain primary in this case.
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let mut a = make_test_node("A", TaskStatus::todo(), vec![]);
     a.frontmatter.priority =
@@ -90,7 +90,7 @@ fn test_dynamic_scoring_promotes_blocker_of_higher_priority_downstream_work() {
     // BLOCKER has no explicit priority, but it blocks P0-TASK.
     // OTHER has explicit priority 1.
     // BLOCKER should be treated as effective P0 and surface first.
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let blocker = make_test_node("BLOCKER", TaskStatus::todo(), vec![]);
 
@@ -119,7 +119,7 @@ fn test_dynamic_scoring_effective_priority_tie_breaks_by_base_priority() {
     // DIRECT has base priority 2 and no downstream dependents.
     // BLOCKER has base priority 5 but blocks DOWNSTREAM-P2, so effective priority is 2.
     // With equal effective priority, lower base priority should win.
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let mut direct = make_test_node("DIRECT", TaskStatus::todo(), vec![]);
     direct.frontmatter.priority =
@@ -147,7 +147,7 @@ fn test_dynamic_scoring_effective_priority_tie_breaks_by_base_priority() {
 
 #[test]
 fn test_count_blocking_excludes_terminal_and_self() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let a = make_test_node("A", TaskStatus::todo(), vec![]);
     let b = make_test_node("B", TaskStatus::todo(), vec!["A"]);
@@ -170,7 +170,7 @@ fn test_count_blocking_excludes_terminal_and_self() {
 
 #[test]
 fn test_count_blocking_cycle_excludes_self() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "A".to_string(),
         make_test_node("A", TaskStatus::todo(), vec!["B"]),
@@ -188,7 +188,7 @@ fn test_count_blocking_cycle_excludes_self() {
 
 #[test]
 fn test_default_order_respects_needs_and_priority() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let mut a = make_test_node("A", TaskStatus::todo(), vec![]);
     a.frontmatter.priority = Some(Priority::try_from(5).expect("Valid priority"));
@@ -217,7 +217,7 @@ fn test_default_order_respects_needs_and_priority() {
 
 #[test]
 fn test_default_order_cycle_grouping_created_at() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let mut a = make_test_node("A", TaskStatus::todo(), vec!["B"]);
     let mut b = make_test_node("B", TaskStatus::todo(), vec!["A"]);
@@ -253,7 +253,7 @@ fn test_default_order_cycle_grouping_created_at() {
 
 #[test]
 fn test_default_order_id_tiebreaker() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
 
     let a = make_test_node("A", TaskStatus::todo(), vec![]);
     let b = make_test_node("B", TaskStatus::todo(), vec![]);
@@ -276,7 +276,7 @@ fn test_default_order_id_tiebreaker() {
 
 #[test]
 fn test_cycle_readiness() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "X".to_string(),
         make_test_node("X", TaskStatus::todo(), vec!["Y"]),

@@ -3,7 +3,7 @@
 use super::*;
 use crate::models::{TaskFrontmatter, TaskStatus};
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::PathBuf;
 
@@ -32,7 +32,7 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
 
 #[test]
 fn test_blocking_list_excludes_terminal_dependents() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "A".to_string(),
         make_test_node("A", TaskStatus::todo(), vec![]),
@@ -105,7 +105,7 @@ fn edit_blocked_by_a(
     add: &[&str],
     remove: &[&str],
 ) -> (Vec<String>, BTreeMap<String, Vec<String>>) {
-    let mut nodes: HashMap<String, TaskNode> = [
+    let mut nodes: BTreeMap<String, TaskNode> = [
         make_test_node("A", TaskStatus::todo(), vec![]),
         make_test_node("LINKED", TaskStatus::todo(), vec!["A", "X"]),
         make_test_node("UNLINKED", TaskStatus::todo(), vec!["X"]),

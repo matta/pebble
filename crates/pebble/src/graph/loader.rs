@@ -1,7 +1,7 @@
 use crate::models::TaskNode;
 use crate::parser::parse_task_file_detailed;
 use color_eyre::eyre::{Report, Result, eyre};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -30,7 +30,7 @@ pub(crate) struct TaskDirScan {
     /// Number of `detected` task files that parsed cleanly (including duplicate-ID copies).
     pub parsed: usize,
     /// Unique-ID parsed task nodes keyed by task ID.
-    pub unique_nodes: HashMap<String, TaskNode>,
+    pub unique_nodes: BTreeMap<String, TaskNode>,
     /// Duplicate task IDs mapped to all parsed copies, sorted by file path.
     pub duplicates: BTreeMap<String, Vec<TaskNode>>,
     /// Per-file and per-directory errors collected during scanning and parsing.
@@ -203,7 +203,7 @@ pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
             .push(node);
     }
 
-    let mut unique_nodes = HashMap::new();
+    let mut unique_nodes = BTreeMap::new();
     let mut duplicates = BTreeMap::new();
 
     for (id, mut copies) in grouped {

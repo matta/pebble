@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn test_blocking_is_sorted_and_deduplicated() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "ROOT".to_string(),
         make_test_node("ROOT", TaskStatus::todo(), vec![]),
@@ -31,7 +31,7 @@ fn test_blocking_is_sorted_and_deduplicated() {
 
 #[test]
 fn test_blocked_by_deduplicates_preserving_needs_order() {
-    let mut nodes = HashMap::new();
+    let mut nodes = BTreeMap::new();
     nodes.insert(
         "Z".to_string(),
         make_test_node("Z", TaskStatus::todo(), vec![]),

@@ -5,7 +5,7 @@ use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -302,7 +302,7 @@ pub fn validate_task_references(
 /// A task in both lists is only removed from. Returns an edit for each task that changed, except
 /// `id` itself, which the caller writes along with its other changes. The targets must be in `nodes`.
 pub(crate) fn edit_blocked_tasks(
-    nodes: &mut HashMap<String, TaskNode>,
+    nodes: &mut BTreeMap<String, TaskNode>,
     id: &str,
     add: &[String],
     remove: &[String],

@@ -2,7 +2,7 @@ use crate::models::{TaskNode, default_datetime};
 use chrono::{DateTime, Utc};
 use color_eyre::eyre::Result;
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 pub(crate) mod loader;
@@ -77,9 +77,9 @@ impl PriorityRank {
 
 /// In-memory task graph with forward nodes and a reverse dependency index.
 pub struct TaskGraph {
-    pub nodes: HashMap<String, TaskNode>,
-    /// Maps a task ID to the list of task IDs that depend on it.
-    blocking: HashMap<String, Vec<String>>,
+    pub nodes: BTreeMap<String, TaskNode>,
+    /// Maps a task ID to the sorted set of task IDs that depend on it.
+    blocking: BTreeMap<String, BTreeSet<String>>,
     /// IDs that appeared in multiple task files during load.
     pub duplicate_ids: HashSet<String>,
 }
@@ -104,7 +104,7 @@ impl TaskGraph {
     }
 
     /// Creates a TaskGraph from an existing map of nodes, precomputing reverse indices.
-    pub fn new(nodes: HashMap<String, TaskNode>) -> Self {
+    pub fn new(nodes: BTreeMap<String, TaskNode>) -> Self {
         Self::new_with_duplicates(nodes, HashSet::new())
     }
 
@@ -121,19 +121,18 @@ impl TaskGraph {
     /// * `nodes` - A map where keys are task IDs and values are the parsed [`TaskNode`]s.
     /// * `duplicate_ids` - A set of task IDs that were found in multiple files during loading.
     pub fn new_with_duplicates(
-        nodes: HashMap<String, TaskNode>,
+        nodes: BTreeMap<String, TaskNode>,
         duplicate_ids: HashSet<String>,
     ) -> Self {
-        let mut blocking: HashMap<String, Vec<String>> = HashMap::new();
+        let mut blocking: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
         for (id, node) in &nodes {
             for dep_id in &node.frontmatter.needs {
-                blocking.entry(dep_id.clone()).or_default().push(id.clone());
+                blocking
+                    .entry(dep_id.clone())
+                    .or_default()
+                    .insert(id.clone());
             }
-        }
-        for ids in blocking.values_mut() {
-            ids.sort();
-            ids.dedup();
         }
 
         Self {
