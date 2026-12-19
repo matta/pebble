@@ -1,6 +1,6 @@
 ---
 name: next-pebble
-description: Build one pebble task from start to finish
+description: Work on the next pebble task, or on one that the user names
 ---
 
 Read `.claude/skills/next-pebble/SKILL.md` and follow it. It is the only maintained copy.
