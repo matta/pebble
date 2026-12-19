@@ -13,7 +13,7 @@ tags:
 
 docs/cli-contract.md defines TaskObject.path as relative to tasks-dir (matching list, next, show, and update), whereas run_add (crates/pebble/src/commands_add.rs) overrides obj.path to be relative to current_dir (per pebl-8jx5o6vhe2). Align either the contract doc or the implementation so TaskObject.path has one documented rule.
 
-A path such as `active/foo.md` doesn't open from the repository root. It also makes `git log -- <path>` find nothing without an error, which breaks the check for unmerged work in `.claude/skills/next-pebble/SKILL.md`.
+A path such as `active/foo.md` doesn't open from the repository root. It also makes `git log -- <path>` find nothing, without an error.
 
 ## Decisions
 
@@ -38,4 +38,3 @@ Settled by the agent:
 - [ ] Update the help for `show --path-only`, which says the path is relative to tasks-dir
 - [ ] Test from the project root, from a subdirectory, and with `-C` and `--dir`
 - [ ] Update `docs/cli-contract.md`
-- [ ] Check that the `git log` command in the `next-pebble` skill finds an unmerged branch when given the printed path

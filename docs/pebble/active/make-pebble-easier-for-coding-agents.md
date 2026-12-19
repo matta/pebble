@@ -31,4 +31,4 @@ Task priorities hold the preferred order. It is a preference, not a dependency, 
 
 ## Done when
 
-All children are done or canceled. The PR that finishes the last one also marks this task done, and closes issue #352 with `Closes #352` in its description.
+All children are done or canceled. The branch that finishes the last one also marks this task done, and its pull request closes issue #352.

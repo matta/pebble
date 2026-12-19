@@ -57,9 +57,9 @@ Pebble task tracking is the execution mechanism for Pebble's own development, wi
     - Promote checklist items to child Pebble tasks only when Adaptive Task Decomposition criteria are met.
     - Use `needs` to model sequencing between phases and any promoted child tasks.
 3. **Sync discipline**:
-    - Task state travels with the code: the PR that finishes a task also marks it `done`. See [.pebble/AGENTS.md](.pebble/AGENTS.md).
+    - Task state travels with the code: the commit that finishes a task also marks it `done`. See [.pebble/AGENTS.md](.pebble/AGENTS.md).
     - Do not track task status in `implementation_plan.md`.
-    - When building or reviewing turns up a bug that the PR won't fix, file it as a task on the same branch, with the evidence.
+    - When building or reviewing turns up a bug that the branch won't fix, file it as a task on that branch, with the evidence.
 4. **Policy vs graph**:
     - Process requirements (TDD, gauntlets, push gates) are policy gates and must be followed even when not represented as `needs`.
 
@@ -107,7 +107,7 @@ This workflow requires the following steps to be done in order:
 Before marking a Pebble task complete for implementation work, agents must verify:
 1. A failing test was written first (TDD) when behavior changed.
 2. `just check` and `just test` pass locally.
-3. The status change is in the same PR as the work.
+3. The status change is in the same branch as the work.
 
 ## Documentation Index
 - .agents/README.md

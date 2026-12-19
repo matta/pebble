@@ -1,47 +1,23 @@
 ---
 name: next-pebble
-description: Work on one pebble task in this repository, asking any key questions up front and then working without interruption. Use when the user wants to work on the next pebble, or on a given pebble task ID.
+description: Choose the next pebble task to work on, and keep its state right along the way. Use when the user wants to work on the next pebble, or on a given pebble task ID.
 argument-hint: "[task-id]"
 ---
 
-Work on one pebble task, ending with a commit that is ready to ship.
+This skill covers choosing a pebble task and tracking it. How to do the work is up to you and the repository's usual workflow.
 
 Task: $ARGUMENTS (if empty, the one `cargo pebble next` picks).
 
-## 1. Prepare
+## Choose
 
-- If the working tree has changes you didn't make, stop and ask.
-- Fetch, and start a new branch from the up-to-date `origin/main`. Then pick the task.
-- Check that nobody has already built it. Task state travels with the code, so work that hasn't merged still looks `todo` on `main`. Look for commits that touch the task's file on other branches:
+- `cargo pebble show <id>` prints the task. `cargo pebble list --is-ready` lists the others that are ready, in order.
+- Status is per branch, so a task that is under way or finished on another branch still looks `todo` here.
+- `## Decisions` in a task is settled. `## Open questions` is for the user to answer.
+- A task can be a question or research rather than something to build. Its result is then what you write in the task.
 
-  ```sh
-  git log --exclude='refs/remotes/*/trunk-merge/*' --all --not origin/main --oneline --decorate -- <task file>
-  ```
+## Track
 
-  If a branch or open PR has the work, take the next task in `cargo pebble list --is-ready` and say so in the report. If the user named the task, stop and tell them instead.
-- Read the task with `cargo pebble show <id>`, and the code and specs it touches. If it is blocked or already finished, say so and stop.
-- If it is too big for one PR, apply the Adaptive Task Decomposition Policy in `AGENTS.md`, and build the first piece.
-
-## 2. Ask once
-
-`## Decisions` in the task is settled. Don't reopen it unless the code proves it wrong.
-
-If key decisions are still open, ask them all now with AskUserQuestion, recommendation first, and record the answers under `## Decisions`. A key decision is costly to reverse (the CLI or JSON contract, the on-disk format, a new dependency) or changes the scope. If there are none, don't ask anything.
-
-## 3. Build without interrupting
-
-- Set the task to `in_progress`.
-- Work test-first, as `AGENTS.md` requires. Keep specs, `--help` and `help-json` in step with the code.
-- Make smaller choices yourself, and keep a list of them for the report.
-- Stop to ask only if a new key decision comes up, or the task turns out to be wrong.
-- File unrelated problems as new tasks, with the evidence, instead of fixing them here.
-
-## 4. Finish
-
-- Run the just gauntlet until it passes.
-- Check off the task's checklist and set its status to `done`, in the same commit as the work. Don't leave it for after the merge. If this was the last open child of a parent task, finish the parent too. If part of the work remains, leave it `in_progress` and write the current state and next steps in the body.
-- Commit on the branch. Don't push.
-
-## 5. Report
-
-Say what changed, the choices you made, and any tasks you filed. Then tell the user to type `/ship` to open the PR and watch it. Stop there: don't start another task.
+- Set the task to `in_progress` when you start.
+- Record decisions, findings and progress in the task body, so that another session can continue from the task ID alone.
+- File unrelated problems as new tasks, with the evidence.
+- Mark the task `done` on the branch that finishes it, along with any parent task that this completes. If work remains, leave it `in_progress` with the current state and next steps.

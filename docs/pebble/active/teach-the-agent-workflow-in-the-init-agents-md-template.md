@@ -29,7 +29,7 @@ Agents tend to treat a task like a ticket in a separate system, to be closed aft
 - [ ] Say in the template that `pebble guide` wins if the two disagree
 - [ ] Settle the open question below, and build the sync suggestion if it is wanted
 - [ ] Cover filing, handing off and closing tasks in the guide
-- [ ] Explain that task state travels with the code, in both the template and the guide: the PR that finishes a task also marks it done, and a task in an open PR still looks `todo` on the main branch. Start from the wording in this repository's `.pebble/AGENTS.md`.
+- [ ] Explain that task state travels with the code, in both the template and the guide: the branch that finishes a task also marks it done, and until it merges the task still looks `todo` on the main branch. Say "commit" and "branch", not "PR", because not every project uses GitHub. Start from the wording in this repository's `.pebble/AGENTS.md`.
 - [ ] Add a body outline: problem and evidence, decisions made, current state, checklist, how to verify
 - [ ] Add the decomposition rule from `AGENTS.md`: use a checklist by default, and split out a task only when it has its own dependencies or spans sessions
 - [ ] Show `pebble list --status in_progress --sort modified_at` as the way to find stale tasks
