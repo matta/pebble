@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod blocking;
 mod load;
+mod properties;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
     TaskNode::new(
