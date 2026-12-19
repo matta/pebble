@@ -1,10 +1,10 @@
 ---
 name: next-pebble
-description: Build one pebble task from start to finish in this repository, asking any key questions up front and then working without interruption. Use when the user wants to work on the next pebble, or on a given pebble task ID.
+description: Work on one pebble task in this repository, asking any key questions up front and then working without interruption. Use when the user wants to work on the next pebble, or on a given pebble task ID.
 argument-hint: "[task-id]"
 ---
 
-Build one pebble task, ending with a commit that is ready to ship.
+Work on one pebble task, ending with a commit that is ready to ship.
 
 Task: $ARGUMENTS (if empty, the one `cargo pebble next` picks).
 
