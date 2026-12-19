@@ -24,18 +24,6 @@ fn test_init_generates_useful_agents_md() {
         agents_content.contains(KEY_RULES),
         "AGENTS.md should hold the key rules. Got: {agents_content}"
     );
-    for command in [
-        "`pebble next --json`",
-        "`pebble show <id> --json`",
-        "`pebble list --is-ready`",
-        "`pebble search <text>`",
-        "`pebble guide`",
-    ] {
-        assert!(
-            agents_content.contains(command),
-            "AGENTS.md should mention {command}. Got: {agents_content}"
-        );
-    }
     assert!(
         agents_content.contains("docs/pebble/"),
         "AGENTS.md should mention configured task storage path. Got: {agents_content}"

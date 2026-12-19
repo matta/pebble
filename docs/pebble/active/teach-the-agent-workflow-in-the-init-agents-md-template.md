@@ -48,6 +48,7 @@ Made by the user on 2026-12-19:
 - The key rules have one source, so `init` and `pebble guide` can't disagree. A test keeps this repository's own copy in step. Its `cargo pebble` line stays outside the shared rules.
 - The file holds only rules that should rarely change, because existing projects keep the old text when one is reworded. Everything else goes in the guide.
 - `.pebble/AGENTS.md` ends with a revision marker, `<!-- pebble-guidance: 1 -->`. When the number is missing or lower than the binary's, `pebble guide` suggests an update. Raise the number only when the meaning of the key rules changes. Rejected: comparing the text, which would nag projects that reword it, a standing reminder, which is easy to ignore, and a finding in `pebble check`, which would break CI after an upgrade.
+- When the number is higher than the binary's, the guide says to follow the project's file and suggests updating pebble. Otherwise an old pebble would tell agents to prefer its outdated rules.
 
 Settled by the agent:
 

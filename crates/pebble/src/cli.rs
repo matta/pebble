@@ -289,7 +289,7 @@ pub enum Commands {
     },
     #[command(
         about = "Explain how to work with tasks.",
-        long_about = "Print the workflow guide as Markdown: how to find, file, split, hand off and close tasks, and what to write in them. It starts with the key rules that `pebble init` writes to .pebble/AGENTS.md. If the project's copy of those rules is outdated, the guide ends with a suggestion to update it. Works outside a project too, and never changes a file.",
+        long_about = "Print the workflow guide as Markdown: how to find, file, split, hand off and close tasks, and what to write in them. It starts with the key rules that `pebble init` writes to .pebble/AGENTS.md. If the project's copy of those rules is older or newer than this version of pebble, the guide ends with a suggestion to update the older one. Works outside a project too, and never changes a file.",
         after_help = "Examples:\n  pebble guide\n  pebble guide --json"
     )]
     /// Print the workflow guide.

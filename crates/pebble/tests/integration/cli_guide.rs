@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 
 const SUGGESTION: &str = "## Update this project's key rules";
+const OLD_PEBBLE: &str = "## Update pebble";
 
 /// Runs `pebble guide` in `dir` and returns its stdout.
 fn guide(dir: &Path, args: &[&str]) -> String {
@@ -69,6 +70,25 @@ fn test_guide_has_no_suggestion_after_init() {
         .assert()
         .success();
     let stdout = guide(temp.path(), &[]);
+    assert!(!stdout.contains(SUGGESTION), "{stdout}");
+    assert!(!stdout.contains(OLD_PEBBLE), "{stdout}");
+}
+
+#[test]
+fn test_guide_defers_to_key_rules_from_a_newer_pebble() {
+    let env = setup_test_env();
+    fs::write(
+        env.root.join(".pebble/AGENTS.md"),
+        "New rules\n\n<!-- pebble-guidance: 4000000000 -->\n",
+    )
+    .expect("AGENTS.md should be written");
+
+    let stdout = guide(&env.root, &[]);
+    assert!(stdout.contains(OLD_PEBBLE), "{stdout}");
+    assert!(
+        stdout.contains("follow `.pebble/AGENTS.md`, not this guide"),
+        "{stdout}"
+    );
     assert!(!stdout.contains(SUGGESTION), "{stdout}");
 }
 

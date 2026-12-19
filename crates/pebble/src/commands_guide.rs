@@ -4,6 +4,7 @@ use crate::commands::emit_json;
 use crate::config::find_project_root;
 use crate::task_io::display_path_from;
 use color_eyre::eyre::Result;
+use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
 
@@ -35,36 +36,43 @@ pub fn run_guide(current_dir: &Path, json: bool) -> Result<()> {
     }
 }
 
-/// Returns a section that suggests updating `.pebble/AGENTS.md`, if its key rules are outdated.
+/// Returns a section that suggests an update, if the project's key rules are older or newer than
+/// this binary's.
 ///
 /// A missing or unreadable file gets no suggestion: the guide is still worth printing, and a
 /// project may keep its rules elsewhere.
 fn update_suggestion(current_dir: &Path) -> Option<String> {
     let path = find_project_root(current_dir)?.join(".pebble/AGENTS.md");
     let agents_md = fs::read(&path).ok()?;
-    if !is_outdated(&String::from_utf8_lossy(&agents_md)) {
-        return None;
-    }
+    let project_revision = rules_revision(&String::from_utf8_lossy(&agents_md));
     let path = display_path_from(current_dir, &path);
-    Some(format!(
-        "## Update this project's key rules
+    match project_revision.cmp(&rules_revision(KEY_RULES)) {
+        Ordering::Less => Some(format!(
+            "## Update this project's key rules
 
 `{path}` has no key rules, or an older version of them. Suggest this update to the user: replace the old pebble instructions there with the \"Key rules\" section above, including the `pebble-guidance` line that ends it, and keep anything that is specific to the project.
 "
-    ))
-}
+        )),
+        Ordering::Equal => None,
+        Ordering::Greater => Some(format!(
+            "## Update pebble
 
-fn is_outdated(agents_md: &str) -> bool {
-    rules_revision(agents_md) < rules_revision(KEY_RULES)
+The key rules in `{path}` are newer than this version of pebble. Where the two disagree, follow `{path}`, not this guide. Suggest to the user that they update pebble.
+"
+        )),
+    }
 }
 
 /// Reads the number from the first `<!-- pebble-guidance: N -->` marker.
 fn rules_revision(text: &str) -> Option<u32> {
-    let (_, rest) = text.split_once("<!--")?;
-    let (comment, rest) = rest.split_once("-->")?;
-    match comment.trim().strip_prefix("pebble-guidance:") {
-        Some(revision) => revision.trim().parse().ok(),
-        None => rules_revision(rest),
+    let mut rest = text;
+    loop {
+        let (_, tail) = rest.split_once("<!--")?;
+        let (comment, tail) = tail.split_once("-->")?;
+        if let Some(revision) = comment.trim().strip_prefix("pebble-guidance:") {
+            return revision.trim().parse().ok();
+        }
+        rest = tail;
     }
 }
 
@@ -96,8 +104,9 @@ mod tests {
     }
 
     #[test]
-    fn rules_from_a_newer_pebble_are_not_outdated() {
-        assert!(!is_outdated("<!-- pebble-guidance: 4000000000 -->"));
+    fn rules_revision_skips_any_number_of_comments() {
+        let text = "<!---->".repeat(100_000) + "<!-- pebble-guidance: 7 -->";
+        assert_eq!(rules_revision(&text), Some(7));
     }
 
     #[test]
