@@ -17,10 +17,15 @@ Made by the user on 2026-12-18:
 
 - Any symlink under `tasks-dir` is an error that names the path, so loops are impossible and nothing is skipped silently. Rejected: following symlinks to files only, and following everything with loop detection.
 
+Made by the user on 2026-12-19, in review:
+
+- A symlink makes `pebble check` skip its second stage (dangling `needs` and cycles), like anything else that fails to load, because it could be hiding tasks. Rejected: skipping only for symlinks that could hide tasks, which needs a second rule.
+
 Settled by the agent:
 
 - This covers symlinks to files, to directories and to nothing, whatever their extension. Broken symlinks that aren't `.md` files used to be ignored.
 - `tasks-dir` itself, and the directories above it, may be symlinks.
+- Symlinks don't count in `detected`, which is the number of task files that `check` looked at.
 - The error code in `pebble check --json` is `symlink`. Symlinks used to be loaded or reported as `unreadable_file`.
 - The version goes to 0.4.0, because projects with symlinked tasks stop loading.
 

@@ -150,7 +150,7 @@ fn test_scan_rejects_every_symlink() -> Result<()> {
     ]
     .map(|name| (active.join(name), "symlink"));
     assert_eq!(found, expected);
-    assert_eq!(scan.parsed, 1);
+    assert_eq!((scan.detected, scan.parsed), (1, 1));
     assert!(TaskGraph::load_from_dir(&tasks).is_err());
     Ok(())
 }

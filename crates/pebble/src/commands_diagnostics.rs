@@ -32,7 +32,7 @@ pub struct DiagnosticsOutput {
 
 /// Internal result of running two-stage diagnostics over `tasks-dir`.
 pub(crate) struct DiagnosticsReport {
-    /// Total `*.md` task files detected under `tasks-dir`.
+    /// Number of task files found, whether or not they parsed. See [`TaskDirScan::detected`].
     pub detected: usize,
     /// Total detected task files that parsed cleanly.
     pub parsed: usize,

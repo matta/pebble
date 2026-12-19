@@ -21,9 +21,13 @@ pub(crate) struct TaskLoadError {
 /// Complete scan result of `tasks-dir`, preserving both parsed tasks and load errors.
 #[derive(Debug)]
 pub(crate) struct TaskDirScan {
-    /// Number of `*.md` task files detected under `tasks-dir` (case-insensitive extension).
+    /// Number of task files found, whether or not they parsed. `check` reports this as the number
+    /// of files it checked.
+    ///
+    /// A task file has a `.md` extension in any letter case. Symlinks and directories don't count,
+    /// whatever their name. Each task file that didn't parse has an entry in `errors`.
     pub detected: usize,
-    /// Number of detected task files that parsed cleanly (including duplicate-ID copies).
+    /// Number of `detected` task files that parsed cleanly (including duplicate-ID copies).
     pub parsed: usize,
     /// Unique-ID parsed task nodes keyed by task ID.
     pub unique_nodes: HashMap<String, TaskNode>,
@@ -74,8 +78,9 @@ fn load_markdown_file(
     }
 }
 
-/// Processes a single directory entry under `tasks-dir`, recursing into subdirectories
-/// and detecting all `*.md` files.
+/// Loads the entry at `path` if it is a task file, or scans it if it is a directory.
+///
+/// Adds one to `detected` for each task file, as [`TaskDirScan::detected`] defines it.
 ///
 /// Any symlink is an error. Following them could load a task twice, or never finish.
 fn visit_dir_entry(
@@ -107,9 +112,6 @@ fn visit_dir_entry(
     }
 
     if file_type.is_symlink() {
-        if is_markdown_task_path(&path) {
-            *detected += 1;
-        }
         errors.push(TaskLoadError {
             path,
             line: None,

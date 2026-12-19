@@ -374,7 +374,7 @@ Automated lifecycle manager that sweeps non-archived completed (`done`, `cancele
 Read-only strict verification tool by default. With `--fix`, applies safe deterministic repairs before reporting remaining findings.
 * **Inputs**:
     * `--fix`: apply safe deterministic repairs (for example, backfilling `created_at`) before reporting remaining findings.
-* **Fail-closed two-stage behavior**: exits with status code `1` if any `*.md` file under `tasks-dir` fails to load or parse (`detected != parsed`) or if any contract finding exists. Stage 1 validates every `*.md` file and duplicate IDs; if any file fails to parse in Stage 1, Stage 2 (dangling `needs` and cycles) is skipped to avoid cascading false reports.
+* **Fail-closed two-stage behavior**: exits with status code `1` if any `*.md` file under `tasks-dir` fails to load or parse (`detected != parsed`) or if any contract finding exists. Stage 1 validates every `*.md` file and duplicate IDs; if anything under `tasks-dir` fails to load in Stage 1, including a symlink, Stage 2 (dangling `needs` and cycles) is skipped to avoid cascading false reports.
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Symlinks** (`symlink`): reports every symlink under `tasks-dir` (report-only).

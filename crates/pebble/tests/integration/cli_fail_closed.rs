@@ -71,6 +71,7 @@ fn test_fail_closed_across_commands_when_every_file_breaks() {
         &["next", "--json"][..],
         &["show", "PEBL-1", "--json"][..],
         &["update", "PEBL-1", "--status", "done", "--json"][..],
+        &["archive", "--json"][..],
     ] {
         let out = run_cmd(&env, args);
         assert_eq!(
@@ -127,12 +128,10 @@ fn test_fail_closed_on_bad_known_fields_and_unreadable_files() {
 
 #[cfg(unix)]
 #[test]
-fn test_check_reports_broken_symlink_and_unreadable_file_with_filename_in_json() {
+fn test_check_reports_unreadable_file_with_filename_in_json() {
     let env = setup_test_env();
     let active = env.tasks_dir.join("active");
     assert!(fs::create_dir_all(&active).is_ok());
-
-    assert!(symlink(env.root.join("missing.md"), active.join("dangling.md")).is_ok());
 
     let unreadable = active.join("no-read.md");
     assert!(fs::write(&unreadable, valid_json_task("NR-1", "Secret")).is_ok());
@@ -145,16 +144,11 @@ fn test_check_reports_broken_symlink_and_unreadable_file_with_filename_in_json()
 
     assert_eq!(out.status.code(), Some(1));
     let val = parse_json(&out);
-    assert_eq!(val["detected"], serde_json::json!(2));
+    assert_eq!(val["detected"], serde_json::json!(1));
     assert_eq!(val["parsed"], serde_json::json!(0));
     let Some(errors) = val["errors"].as_array() else {
         panic!("errors should be array");
     };
-    assert!(errors.iter().any(|e| {
-        e["file"]
-            .as_str()
-            .is_some_and(|f| f.ends_with("dangling.md"))
-    }));
     assert!(errors.iter().any(|e| {
         e["file"]
             .as_str()
@@ -166,7 +160,12 @@ fn test_check_reports_broken_symlink_and_unreadable_file_with_filename_in_json()
 #[test]
 fn test_symlink_loop_is_reported_by_path() {
     let env = setup_test_env();
-    write_active(&env, "ok.md", &valid_json_task("OK-1", "Regular"));
+    // The dangling need isn't reported, because a symlink could be hiding the task.
+    write_active(
+        &env,
+        "needs.md",
+        "---\nid: N-1\ntitle: Needs\nstatus: todo\ncreated_at: 2026-02-21T17:00:00Z\nneeds: [GONE]\n---\n",
+    );
     assert!(symlink("..", env.tasks_dir.join("active/loop")).is_ok());
 
     let out = run_cmd(&env, &["check", "--json"]);
