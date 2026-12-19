@@ -118,6 +118,7 @@ fn help_json_output_schema(command_name: &str, subcommand_name: Option<&str>) ->
         ("check", None) => {
             json!({ "ok": "bool", "detected": "number", "parsed": "number", "errors": [{ "file": "string", "line": "number|null", "message": "string", "code": "string|null" }], "fixed_tasks": ["string"] })
         }
+        ("guide", None) => json!({ "guide": "string" }),
         ("help-json", None) => json!("HelpSchema"),
         // Intentional panic: Tests validate exhaustiveness before release.
         _ => panic!(

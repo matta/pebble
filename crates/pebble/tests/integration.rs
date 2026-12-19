@@ -11,6 +11,7 @@ mod integration {
     mod cli_errors;
     mod cli_fail_closed;
     mod cli_fix;
+    mod cli_guide;
     mod cli_help;
     mod cli_help_completeness;
     mod cli_help_json;

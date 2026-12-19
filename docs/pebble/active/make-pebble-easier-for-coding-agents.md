@@ -1,8 +1,10 @@
 ---
 id: pebl-n35mrecxkt
 title: Make pebble easier for coding agents
-status: todo
+status: done
 created_at: 2026-12-19T02:15:28.857789+00:00
+modified_at: 2026-12-19T21:48:10.919205+00:00
+resolved_at: 2026-12-19T21:48:10.919167+00:00
 needs:
   - pebl-ptxyyft94h
   - pebl-k56ntc3jex

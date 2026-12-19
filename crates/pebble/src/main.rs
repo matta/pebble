@@ -9,6 +9,7 @@ use pebble::commands_add::{RunAddInput, run_add};
 use pebble::commands_archive::run_archive;
 use pebble::commands_diagnostics;
 use pebble::commands_fix::run_fix;
+use pebble::commands_guide::run_guide;
 use pebble::commands_write::{RunUpdateInput, run_init, run_update};
 use pebble::help_json::help_json_schema;
 use pebble::models::{NotFoundError, UsageError};
@@ -46,6 +47,10 @@ fn prepare_dispatch_command(
     match command {
         Commands::HelpJson => {
             run_help_json()?;
+            Ok(None)
+        }
+        Commands::Guide => {
+            run_guide(current_dir, json)?;
             Ok(None)
         }
         Commands::Init { issue_prefix, dir } => {
@@ -138,7 +143,7 @@ fn to_dispatch_command(command: Commands) -> DispatchCommand {
         Commands::Archive => DispatchCommand::Archive,
         Commands::Check { fix } => DispatchCommand::Check { fix },
         Commands::Show { id, path_only } => DispatchCommand::Show { id, path_only },
-        Commands::HelpJson | Commands::Init { .. } => {
+        Commands::HelpJson | Commands::Guide | Commands::Init { .. } => {
             unreachable!("handled before dispatch conversion")
         }
     }

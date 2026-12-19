@@ -2,6 +2,7 @@ use crate::commands::{
     RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
     validate_task_references,
 };
+use crate::commands_guide::KEY_RULES;
 use crate::config::{Config, validate_tasks_dir};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
@@ -156,19 +157,7 @@ Tasks are stored as Markdown files under `{tasks_dir_display}`:
 - Active tasks (safe to grep directly): `{active_display}`
 - Archived tasks: `{archive_display}`
 
-## Quick Reference
-
-Browse with the default text output. It is one short line per task. Use `--json` to work on a task, and in scripts.
-
-- What should I work on next? `pebble next --json`
-- View a task: `pebble show <id> --json`
-- List ready tasks: `pebble list --is-ready`
-- Search titles and bodies: `pebble search <text>`
-- Create a task: `pebble add \"title\" --json`
-- Update a task status: `pebble update <id> --status in_progress --json`
-- Full CLI schema: `pebble help-json`
-- Command help: `pebble <command> --help`
-"
+{KEY_RULES}"
     );
     fs::write(pebble_dir.join("AGENTS.md"), agents_md)?;
 
