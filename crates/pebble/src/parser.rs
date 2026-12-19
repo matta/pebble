@@ -1,5 +1,5 @@
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use color_eyre::eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
@@ -55,13 +55,19 @@ fn parse_optional_datetime(
 ) -> StdResult<Option<DateTime<Utc>>, ParseTaskError> {
     value
         .map(|raw| {
-            DateTime::parse_from_rfc3339(&raw)
-                .map(|dt| dt.with_timezone(&Utc))
-                .map_err(|err| ParseTaskError {
-                    line: None,
-                    code: "invalid_frontmatter".to_string(),
-                    message: format!("Invalid '{}' datetime '{}': {}", field, raw, err),
-                })
+            let invalid = |reason: String| ParseTaskError {
+                line: None,
+                code: "invalid_frontmatter".to_string(),
+                message: format!("Invalid '{field}' datetime '{raw}': {reason}"),
+            };
+            let utc = DateTime::parse_from_rfc3339(&raw)
+                .map_err(|err| invalid(err.to_string()))?
+                .with_timezone(&Utc);
+            // The UTC offset can move the year out of the range RFC 3339 can write back.
+            if !(0..=9999).contains(&utc.year()) {
+                return Err(invalid("year is outside 0000-9999 in UTC".to_string()));
+            }
+            Ok(utc)
         })
         .transpose()
 }
