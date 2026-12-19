@@ -6,8 +6,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
 use std::error;
 use std::fmt;
-use std::fs;
-use std::io::Write;
 use std::path::PathBuf;
 use std::result::Result as StdResult;
 use std::str::FromStr;
@@ -379,28 +377,6 @@ impl TaskNode {
         } else {
             Ok(format!("---\n{yaml_payload}---\n\n{body}\n"))
         }
-    }
-
-    /// Writes the task content to its file path on disk.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if generating the serialized content fails or if the file write operation fails.
-    pub fn write_to_disk(&self) -> Result<()> {
-        let content = self.get_content_for_disk()?;
-        fs::write(&self.path, content)?;
-        Ok(())
-    }
-
-    pub fn create_new_to_disk(&self) -> Result<()> {
-        let content = self.get_content_for_disk()?;
-
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&self.path)?;
-        file.write_all(content.as_bytes())?;
-        Ok(())
     }
 }
 

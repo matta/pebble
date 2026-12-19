@@ -19,3 +19,4 @@ pub mod help_json;
 pub mod models;
 pub mod parser;
 pub mod task_io;
+pub(crate) mod task_write;

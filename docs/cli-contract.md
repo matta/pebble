@@ -302,6 +302,7 @@ Safely modifies existing frontmatter properties or appends body content. Archive
     * `--blocks <id>` semantics: add this task's ID to `needs` of each referenced task ID.
     * `--remove-blocks <id>` semantics: remove this task's ID from `needs` of each referenced task ID.
     * Reverse-link flag behavior: referenced IDs are deduplicated; missing or duplicate target IDs cause failure.
+    * If a value is passed both to add and to remove (`--add-tag` and `--remove-tag`, `--add-need` and `--remove-need`, `--blocks` and `--remove-blocks`), the removal wins.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>` representing the modified task.
 
 ### `pebble archive`
@@ -349,4 +350,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 ## Idempotency and Safety
 
 * Commands should be safe to re-run; `archive` is expected to be idempotent.
+* `add`, `update` and `check --fix` write each task file to a temporary file in the same directory, then rename it into place, so a reader never sees a half-written task. (On a filesystem that cannot rename without the risk of overwriting, such as exFAT, a new task's file is briefly empty.)
+* These commands prepare every file they will change before renaming the first one. If a file cannot be written, for example because it is read-only, the command fails and changes no task.
+* There is no rollback. If a command is interrupted between two renames, some files have the new content and the others have the old.
 * When failing due to invalid usage, return exit code `2` with a clear error message on `stderr`.

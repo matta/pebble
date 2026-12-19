@@ -3,6 +3,7 @@ use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr}
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
 use crate::task_io::current_task_time;
+use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::{Result, eyre};
 
 /// Executes repair behavior for `pebble check --fix`.
@@ -15,15 +16,17 @@ use color_eyre::eyre::{Result, eyre};
 /// Returns an error if `tasks-dir` is missing or not a directory, writing a repaired file fails,
 /// or any unresolved diagnostic findings remain after repairs.
 pub fn run_fix(ctx: &RunContext) -> Result<()> {
-    let mut scan = scan_tasks_dir(&ctx.tasks_dir)?;
-    let mut modified_ids = Vec::new();
-
-    for (id, node) in scan.unique_nodes.iter_mut() {
-        if repair_node(node)? {
-            modified_ids.push(id.clone());
-        }
-    }
-
+    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
+    let edits = scan
+        .unique_nodes
+        .into_values()
+        .filter_map(repair_node)
+        .map(|node| TaskEdit::Replace { node })
+        .collect();
+    let mut modified_ids: Vec<String> = apply(edits)?
+        .into_iter()
+        .map(|node| node.frontmatter.id)
+        .collect();
     modified_ids.sort();
 
     let report = collect_diagnostics(ctx)?;
@@ -57,13 +60,11 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     }
 }
 
-/// Applies deterministic repairs (backfilling missing `created_at`) to `node`.
-fn repair_node(node: &mut TaskNode) -> Result<bool> {
-    if node.frontmatter.created_at.is_none() {
-        node.frontmatter.created_at = Some(current_task_time());
-        node.write_to_disk()?;
-        return Ok(true);
+/// Returns `node` with deterministic repairs (a missing `created_at` backfilled), or `None` if it needs none.
+fn repair_node(mut node: TaskNode) -> Option<TaskNode> {
+    if node.frontmatter.created_at.is_some() {
+        return None;
     }
-
-    Ok(false)
+    node.frontmatter.created_at = Some(current_task_time());
+    Some(node)
 }

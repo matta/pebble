@@ -1,14 +1,13 @@
 use crate::commands::{
-    RunContext, TaskObject, emit_json, read_stdin_if_dash, validate_task_references,
+    RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
+    validate_task_references,
 };
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::task_io::{active_dir, current_task_time};
-use color_eyre::eyre::{Result, eyre};
+use crate::task_write::{TaskEdit, apply};
+use color_eyre::eyre::Result;
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::{Error, ErrorKind};
-use std::path::Path;
 
 const ID_ALPHABET: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -25,35 +24,6 @@ fn required_random_id_length(n: usize) -> usize {
     let alphabet_size: f64 = 36.0;
     let l: f64 = ((n_f * n_f) / (2.0 * target_prob)).ln() / alphabet_size.ln();
     l.ceil().max(8.0) as usize
-}
-
-fn apply_reverse_blocks(
-    graph: &mut TaskGraph,
-    block_targets: Vec<String>,
-    new_id: &str,
-) -> Result<()> {
-    for target_id in block_targets {
-        let mut target_node = graph
-            .nodes
-            .get(&target_id)
-            .cloned()
-            .unwrap_or_else(|| panic!("BUG: validated task ID should exist in graph"));
-
-        if target_node
-            .frontmatter
-            .needs
-            .iter()
-            .any(|need| need == new_id)
-        {
-            continue;
-        }
-
-        target_node.frontmatter.needs.push(new_id.to_string());
-        target_node.frontmatter.modified_at = Some(current_task_time());
-        target_node.write_to_disk()?;
-        graph.nodes.insert(target_id, target_node);
-    }
-    Ok(())
 }
 
 pub fn slugify(s: &str) -> String {
@@ -96,46 +66,6 @@ pub struct RunAddInput {
     pub blocks: Vec<String>,
 }
 
-fn create_node_with_unique_filename(
-    tasks_dir: &Path,
-    title: &str,
-    frontmatter: TaskFrontmatter,
-    body: Option<String>,
-) -> Result<TaskNode> {
-    let base_slug = slugify(title);
-    let mut filename = format!("{}.md", base_slug);
-    let mut filepath = tasks_dir.join(&filename);
-    let mut counter = 2;
-
-    let mut node = TaskNode::new(filepath.clone(), frontmatter, body.unwrap_or_default());
-
-    loop {
-        if counter > 1000 {
-            return Err(eyre!(
-                "Failed to find a unique filename for task after 1000 attempts: {}",
-                title
-            ));
-        }
-
-        match node.create_new_to_disk() {
-            Ok(_) => break,
-            Err(e)
-                if e.downcast_ref::<Error>()
-                    .map(|io| io.kind() == ErrorKind::AlreadyExists)
-                    .unwrap_or(false) =>
-            {
-                filename = format!("{}-{}.md", base_slug, counter);
-                filepath = tasks_dir.join(&filename);
-                node.path = filepath.clone();
-                counter += 1;
-            }
-            Err(e) => return Err(e),
-        }
-    }
-
-    Ok(node)
-}
-
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     let RunAddInput {
         title,
@@ -148,7 +78,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     } = input;
     let body = read_stdin_if_dash(body, "--body")?;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
-    let deduped_blocks = validate_task_references(&graph, blocks, None, "--blocks")?;
+    let deduped_blocks = validate_task_references(&graph, blocks, "--blocks")?;
 
     let random_length = required_random_id_length(graph.nodes.len());
     let id_str = nanoid::nanoid!(random_length, ID_ALPHABET);
@@ -174,23 +104,24 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         extra: BTreeMap::new(),
     };
 
-    let active_dir = active_dir(&ctx.tasks_dir);
-    fs::create_dir_all(&active_dir)?;
-
-    let node = create_node_with_unique_filename(&active_dir, &title, frontmatter, body)?;
-
-    apply_reverse_blocks(&mut graph, deduped_blocks, &new_id)?;
-    graph
-        .nodes
-        .insert(node.frontmatter.id.clone(), node.clone());
+    let path = active_dir(&ctx.tasks_dir).join(format!("{}.md", slugify(&title)));
+    let node = TaskNode::new(path, frontmatter, body.unwrap_or_default());
+    let mut edits = vec![TaskEdit::Create { node }];
+    edits.extend(edit_blocked_tasks(
+        &mut graph.nodes,
+        &new_id,
+        &deduped_blocks,
+        &[],
+    ));
+    let updated_graph = graph.with_written(apply(edits)?);
+    let node = &updated_graph.nodes[&new_id];
 
     let current_dir = &ctx.current_dir;
     let path_for_output = node.path.strip_prefix(current_dir).unwrap_or(&node.path);
     let display_path = path_for_output.display().to_string();
 
     if ctx.json {
-        let updated_graph = TaskGraph::new(graph.nodes);
-        let mut obj = TaskObject::from_node(&node, &updated_graph, &ctx.tasks_dir);
+        let mut obj = TaskObject::from_node(node, &updated_graph, &ctx.tasks_dir);
         obj.path = display_path;
         emit_json(&obj)?;
     } else {
