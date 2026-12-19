@@ -22,4 +22,4 @@ Made by the user on 2026-12-18:
 - [ ] Note what users of those systems complain about or work around
 - [ ] Recommend a rule, and list which existing tags it would reject
 - [ ] Get the user's decision
-- [ ] Specify it in `docs/schema.md`, and file the implementation in `parser.rs`, `pebble check`, `add --tag` and `update --add-tag` (related: `pebl-57h9y54m4q`)
+- [ ] Specify it in `docs/schema.md`, and file the implementation in `parser.rs`, `pebble check`, `add --tag` and `update --add-tag`
