@@ -48,8 +48,7 @@ fn test_blocking_list_excludes_terminal_dependents() {
 
     let graph = TaskGraph::new(nodes);
     let node = graph.nodes.get("A").expect("test node 'A' should exist");
-    let tasks_dir = PathBuf::from(".");
-    let obj = TaskObject::from_node(node, &graph, tasks_dir.as_path());
+    let obj = TaskObject::from_node(node, &graph, Path::new("."));
 
     let mut blocking = obj.blocking.clone();
     blocking.sort();
