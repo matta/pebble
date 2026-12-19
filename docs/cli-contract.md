@@ -124,12 +124,14 @@ In addition to the general requirements above, each command's `--help` **MUST** 
     * Repeatable flags (`--need`, `--tag`, `--blocks`) and semantics.
     * Priority validation range (`0..99`).
     * That `--body -` reads stdin, with a quoted heredoc example.
+    * Blank values are usage errors.
 * `pebble update <id>`
     * Mutability surface (what can be changed and what cannot, especially immutable `id`).
     * Incremental list operations semantics (`--add-*`, `--remove-*`, and any clear/set behavior).
     * Reverse-link operations semantics (`--blocks`, `--remove-blocks`) and target-ID behavior.
     * Timestamp transition semantics (`modified_at`, `resolved_at` transitions).
     * That `--body -` and `--append-body -` read stdin, with a quoted heredoc example.
+    * Blank values are usage errors, and how to clear the body instead.
     * In-place editing for archived tasks and automatic move to `active/` on reopen (`todo`/`in_progress`).
 * `pebble archive`
     * Selection criteria (non-archived, terminal status + age threshold).
@@ -273,6 +275,8 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 * **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`
 
 ## Mutation Commands
+
+`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. Other values are stored as given, without trimming. To clear a body, edit the task file.
 
 ### `pebble add <title>`
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).

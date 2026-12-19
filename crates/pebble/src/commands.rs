@@ -11,23 +11,25 @@ use std::path::{Path, PathBuf};
 mod listing;
 pub use listing::{ListOptions, run_list, run_search};
 
-/// Reads standard input if the provided argument requests it.
+/// Replaces a `-` value with the contents of standard input. Other values pass through.
 ///
-/// If `value` is `Some("-")`, this function reads the entire contents of `stdin`
-/// into a string and returns it. Otherwise, it returns `value` unchanged.
-///
-/// # Arguments
-///
-/// * `value` - An optional string argument. If it equals `"-"`, the function reads from `stdin`.
+/// `flag_name` is the flag that supplied the value, for error messages.
 ///
 /// # Errors
 ///
-/// Returns an error if reading from standard input fails.
-pub fn read_stdin_if_dash(value: Option<String>) -> Result<Option<String>> {
+/// Returns a [`UsageError`] if standard input is blank, so that a failed command piped into
+/// pebble does not erase a body. Also fails if standard input cannot be read.
+pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> Result<Option<String>> {
     match value {
         Some(s) if s == "-" => {
             let mut buffer = String::new();
             io::stdin().read_to_string(&mut buffer)?;
+            if buffer.trim().is_empty() {
+                return Err(UsageError(format!(
+                    "Text read from stdin for {flag_name} must not be blank"
+                ))
+                .into());
+            }
             Ok(Some(buffer))
         }
         _ => Ok(value),
