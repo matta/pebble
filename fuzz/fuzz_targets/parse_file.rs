@@ -30,11 +30,13 @@ fuzz_target!(|content: &str| -> Corpus {
 
     // Find the closing fence without trusting the parser's own offsets.
     let is_fence = |line: &str| {
-        line.strip_prefix("---").is_some_and(|rest| {
-            rest.trim_end_matches(['\r', '\n'])
-                .trim_matches([' ', '\t'])
-                .is_empty()
-        })
+        // Only one line ending comes off: in `---\r\r\n` the first `\r` is part of the line.
+        let line = line
+            .strip_suffix("\r\n")
+            .or(line.strip_suffix('\n'))
+            .unwrap_or(line);
+        line.strip_prefix("---")
+            .is_some_and(|rest| rest.trim_matches([' ', '\t']).is_empty())
     };
     let after_fence = |text: &str| {
         let mut lines = text.split_inclusive('\n');
