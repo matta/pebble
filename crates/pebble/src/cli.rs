@@ -62,7 +62,7 @@ fn next_positional(args: &[String]) -> Option<(usize, &str)> {
 #[derive(Parser)]
 #[command(
     name = "pebble",
-    version,
+    version = env!("PEBBLE_VERSION"),
     about = "A markdown-native task tracker with graph semantics."
 )]
 pub struct Cli {

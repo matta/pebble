@@ -69,6 +69,14 @@ A task file path in command output is relative to the current directory, with `.
 
 * `--json`: Outputs a single JSON value to `stdout` per invocation for commands with structured output. For diagnostic commands (`pebble check`, including `pebble check --fix`), JSON is still emitted when findings are present even if the command exits non-zero.
 * `--dir <PATH>`: Override the configured `tasks-dir`.
+* `--version`: Print the version and the git revision it was built from. See [Versions](#versions).
+
+## Versions
+
+`pebble --version` prints `pebble 0.2.0 (62b12ac0369e)`. The part in parentheses is the first 12 digits of the commit that was checked out at build time. It doesn't show whether there were uncommitted changes, and it is left out when the source has no git metadata.
+
+* **When to raise the version**: while the version is 0.x, a change to the on-disk format, the JSON contract or the task ranking raises the minor version, in the same branch as the change.
+* **Use one revision per project**: CI and local installs should use the same revision. Otherwise `pebble check` in CI can reject a task file that a newer local build wrote. Pin both with `cargo install --locked --git https://github.com/matta/pebble --rev <REVISION> pebble`, and compare `pebble --version` when results differ.
 
 ## JSON Mode
 
