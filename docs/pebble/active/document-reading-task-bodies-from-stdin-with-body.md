@@ -1,10 +1,11 @@
 ---
 id: pebl-ptxyyft94h
 title: Document reading task bodies from stdin with --body -
-status: todo
+status: done
 priority: 10
 created_at: 2026-12-19T02:15:28.699155+00:00
-modified_at: 2026-12-19T02:27:54.601061+00:00
+modified_at: 2026-12-19T02:48:02.625514+00:00
+resolved_at: 2026-12-19T02:48:02.625499+00:00
 tags:
   - docs
   - agent-ux
@@ -20,10 +21,10 @@ Agents therefore write a temp file and pass `--body "$(cat file)"`. In one sessi
 
 ## Checklist
 
-- [ ] Document `-` in the `--help` text of all three flags
-- [ ] Document `-` in `help-json`
-- [ ] Document `-` in `docs/cli-contract.md`
-- [ ] Add a quoted heredoc example (`--body - <<'EOF'`) to the help for `add` and `update`
+- [x] Document `-` in the `--help` text of all three flags
+- [x] Document `-` in `help-json`
+- [x] Document `-` in `docs/cli-contract.md`
+- [x] Add a quoted heredoc example (`--body - <<'EOF'`) to the help for `add` and `update`
 
 ## Verify
 

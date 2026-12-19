@@ -123,11 +123,13 @@ In addition to the general requirements above, each command's `--help` **MUST** 
     * Generated fields and defaults (`id`, timestamps, status defaults).
     * Repeatable flags (`--need`, `--tag`, `--blocks`) and semantics.
     * Priority validation range (`0..99`).
+    * That `--body -` reads stdin, with a quoted heredoc example.
 * `pebble update <id>`
     * Mutability surface (what can be changed and what cannot, especially immutable `id`).
     * Incremental list operations semantics (`--add-*`, `--remove-*`, and any clear/set behavior).
     * Reverse-link operations semantics (`--blocks`, `--remove-blocks`) and target-ID behavior.
     * Timestamp transition semantics (`modified_at`, `resolved_at` transitions).
+    * That `--body -` and `--append-body -` read stdin, with a quoted heredoc example.
     * In-place editing for archived tasks and automatic move to `active/` on reopen (`todo`/`in_progress`).
 * `pebble archive`
     * Selection criteria (non-archived, terminal status + age threshold).
@@ -275,7 +277,8 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 ### `pebble add <title>`
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
 * **Inputs**: `<title>` (string).
-    * Flags: `--status <status>`, `--priority <N>` (valid range: `0..99`), `--body <text>`, `--need <id>` (repeatable), `--tag <tag>` (repeatable), `--blocks <id>` (repeatable).
+    * Flags: `--status <status>`, `--priority <N>` (valid range: `0..99`), `--body <text>` (`-` reads stdin), `--need <id>` (repeatable), `--tag <tag>` (repeatable), `--blocks <id>` (repeatable).
+    * `--body -` reads the body from stdin until end of file. With a quoted heredoc (`--body - <<'EOF'`), the shell leaves backticks and `$` in the body alone.
     * `--blocks <id>` semantics: after creating the new task, append the new task ID to `needs` of each referenced task ID (deduplicated). Missing or duplicate target IDs cause the command to fail.
 * **ID Generation**: The generated ID follows the pattern `<issue-prefix>-<suffix>`, where `issue-prefix` comes from the `issue-prefix` config key (default: `issue`). The suffix uses the alphabet `a-z0-9` (36 characters). The suffix length is computed from the current issue count to keep collision probability under 1e-12 (birthday paradox sizing).
 * **Filename Generation**: The filename is derived from the `<title>` using a deterministic slug. To ensure maximum reach and cross-platform safety, slugs are strictly restricted to lowercase alphanumeric characters, dashes, and underscores:
@@ -292,7 +295,8 @@ Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (
 ### `pebble update <id>`
 Safely modifies existing frontmatter properties or appends body content. Archived tasks under `<tasks-dir>/archive/` are edited in place unless the command explicitly changes `status` to an actionable state (`todo` or `in_progress`), in which case the file is automatically moved into `<tasks-dir>/active/` (creating `active/` lazily if needed and appending `-2`, `-3`, etc. on filename collision).
 * **Inputs**: `<id>` (string).
-    * Flags: `--title <text>`, `--status <status>`, `--priority <N>` (valid range: `0..99`), `--clear-priority`, `--body <text>` (replaces entire body), `--append-body <text>` (appends to body), `--add-tag <tag>`, `--remove-tag <tag>`, `--add-need <id>`, `--remove-need <id>`, `--blocks <id>`, `--remove-blocks <id>`.
+    * Flags: `--title <text>`, `--status <status>`, `--priority <N>` (valid range: `0..99`), `--clear-priority`, `--body <text>` (replaces entire body; `-` reads stdin), `--append-body <text>` (appends to body; `-` reads stdin), `--add-tag <tag>`, `--remove-tag <tag>`, `--add-need <id>`, `--remove-need <id>`, `--blocks <id>`, `--remove-blocks <id>`.
+    * `--body -` and `--append-body -` read stdin until end of file, as in `pebble add`. If both are `-`, `--body` gets all of stdin and nothing is appended.
     * `--blocks <id>` semantics: add this task's ID to `needs` of each referenced task ID.
     * `--remove-blocks <id>` semantics: remove this task's ID from `needs` of each referenced task ID.
     * Reverse-link flag behavior: referenced IDs are deduplicated; missing or duplicate target IDs cause failure.

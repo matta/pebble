@@ -1,7 +1,121 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
 use super::support::setup_test_env;
+use assert_cmd::cargo_bin;
 use serde_json::Value;
+use std::process::Command;
+
+/// The flags that read stdin when given `-`, with the command each belongs to.
+const STDIN_FLAGS: [(&str, &str); 3] = [
+    ("add", "--body"),
+    ("update", "--body"),
+    ("update", "--append-body"),
+];
+
+fn pebble_stdout(args: &[&str]) -> String {
+    let output = Command::new(cargo_bin!())
+        .args(args)
+        .output()
+        .expect("pebble command should execute successfully");
+    assert!(output.status.success(), "pebble {args:?} failed");
+    String::from_utf8(output.stdout).expect("stdout should be valid UTF-8")
+}
+
+#[test]
+fn test_help_documents_stdin_for_each_body_flag() {
+    for (command, flag) in STDIN_FLAGS {
+        let help = pebble_stdout(&[command, "--help"]);
+        // Each entry is the flag line, then its description, up to a blank line.
+        let entry = help
+            .split("\n\n")
+            .find(|entry| entry.trim_start().starts_with(&format!("{flag} <TEXT>")))
+            .expect("flag should be listed in help");
+        assert!(
+            entry.contains("`-`") && entry.contains("stdin"),
+            "`{command} {flag}` help should explain `-`:\n{entry}"
+        );
+    }
+}
+
+#[test]
+fn test_help_json_documents_stdin_for_each_body_flag() {
+    let schema: Value =
+        serde_json::from_str(&pebble_stdout(&["help-json"])).expect("stdout should be valid JSON");
+    for (command, flag) in STDIN_FLAGS {
+        let description = schema["commands"]
+            .as_array()
+            .expect("commands should be an array")
+            .iter()
+            .find(|entry| entry["name"] == command)
+            .and_then(|entry| entry["options"].as_array())
+            .expect("command should list its options")
+            .iter()
+            .find(|option| option["name"] == flag)
+            .and_then(|option| option["description"].as_str())
+            .expect("flag should have a description");
+        assert!(
+            description.contains("`-`") && description.contains("stdin"),
+            "`{command} {flag}` description should explain `-`: {description}"
+        );
+    }
+}
+
+/// Runs the heredoc examples from `--help` in a shell, so that they stay safe to copy.
+#[cfg(unix)]
+#[test]
+fn test_help_heredoc_examples_preserve_shell_metacharacters() {
+    let env = setup_test_env();
+    let output = env
+        .pebble()
+        .args(["add", "Target", "--json"])
+        .output()
+        .expect("pebble add should succeed");
+    let target: Value =
+        serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
+    let target_id = target["id"].as_str().expect("id exists");
+
+    let bin_dir = cargo_bin!().parent().expect("binary has a parent dir");
+
+    for command in ["add", "update"] {
+        let help = pebble_stdout(&[command, "--help"]);
+        let start = help
+            .lines()
+            .position(|line| line.contains("- <<'EOF'"))
+            .expect("help should have a quoted heredoc example");
+        let example: Vec<&str> = help.lines().skip(start).collect();
+        let end = example
+            .iter()
+            .position(|line| *line == "EOF")
+            .expect("heredoc terminator should be at column 0");
+        let body = example[1..end].join("\n");
+        assert!(
+            body.contains('`') && body.contains('$'),
+            "example body should show shell metacharacters: {body}"
+        );
+
+        let script = format!("PATH=\"$BIN_DIR:$PATH\"\n{}\n", example[..=end].join("\n"))
+            .replace("PEBL-1", target_id)
+            .replace("<<'EOF'", "--json <<'EOF'");
+        let output = Command::new("sh")
+            .args(["-c", &script])
+            .env("BIN_DIR", bin_dir)
+            .current_dir(&env.root)
+            .output()
+            .expect("sh should run the example");
+        assert!(
+            output.status.success(),
+            "example failed: {script}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let task: Value =
+            serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
+        assert_eq!(
+            task["body"].as_str().map(str::trim_end),
+            Some(body.as_str()),
+            "`{command}` heredoc body should be stored unchanged"
+        );
+    }
+}
 
 #[test]
 fn test_add_body_from_stdin() {
