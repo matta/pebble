@@ -202,3 +202,17 @@ fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn test_yaml_reads_last_field_block_scalar_like_any_other_field() -> Result<()> {
+    for value in ["|\n  hi\n", "|+\n  hi\n\n", "|+\n  hi\n\n\n", "|+\n\n"] {
+        let last = format!("---\nid: a\ntitle: t\nstatus: todo\nnote: {value}---\n");
+        let middle = format!("---\nid: a\ntitle: t\nnote: {value}status: todo\n---\n");
+        assert_eq!(
+            parse_task_file(Path::new("t.md"), &last)?.frontmatter,
+            parse_task_file(Path::new("t.md"), &middle)?.frontmatter,
+            "field position changed the value of {value:?}"
+        );
+    }
+    Ok(())
+}
