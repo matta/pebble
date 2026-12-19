@@ -37,7 +37,7 @@ fn test_update_archived_metadata_keeps_file_in_archive() -> Result<()> {
     );
 
     let json: Value = serde_json::from_slice(&output.stdout)?;
-    assert_eq!(json["path"], "archive/PROJ-OLD.md");
+    assert_eq!(json["path"], "tasks/archive/PROJ-OLD.md");
     assert_eq!(json["status"], "done");
     assert!(archive_dir.join("PROJ-OLD.md").is_file());
     assert!(!env.tasks_dir.join("active").exists());
@@ -68,7 +68,7 @@ fn test_update_reopening_archived_task_to_todo_moves_to_active() -> Result<()> {
 
     let json: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(json["status"], "todo");
-    assert_eq!(json["path"], "active/PROJ-OLD.md");
+    assert_eq!(json["path"], "tasks/active/PROJ-OLD.md");
     assert!(json["resolved_at"].is_null());
     assert!(json["modified_at"].is_string());
 
@@ -97,7 +97,7 @@ fn test_update_reopening_archived_task_to_in_progress_moves_to_active() -> Resul
 
     let json: Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(json["status"], "in_progress");
-    assert_eq!(json["path"], "active/PROJ-OLD.md");
+    assert_eq!(json["path"], "tasks/active/PROJ-OLD.md");
     assert!(json["resolved_at"].is_null());
     assert!(json["modified_at"].is_string());
 
@@ -135,7 +135,7 @@ fn test_update_reopening_archived_task_handles_active_filename_collision() -> Re
     );
 
     let json: Value = serde_json::from_slice(&output.stdout)?;
-    assert_eq!(json["path"], "active/PROJ-OLD-2.md");
+    assert_eq!(json["path"], "tasks/active/PROJ-OLD-2.md");
 
     assert!(!archive_dir.join("PROJ-OLD.md").exists());
     assert!(active_dir.join("PROJ-OLD-2.md").is_file());

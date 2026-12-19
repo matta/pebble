@@ -55,6 +55,25 @@ pub fn is_archived_path(tasks_dir: &Path, task_path: &Path) -> bool {
     classify_task_location(tasks_dir, task_path) == TaskLocation::Archive
 }
 
+/// Formats `path` relative to `dir`, with `..` where needed, so that it opens from `dir`.
+///
+/// Both must be absolute, and `dir` free of symlinks, as [`std::env::current_dir`] returns it.
+/// A `..` in `path` is kept, because the directory before it may be a symlink. A path on another
+/// Windows drive stays absolute.
+pub fn display_path_from(dir: &Path, path: &Path) -> String {
+    let common = dir
+        .components()
+        .zip(path.components())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if common == 0 {
+        return path.display().to_string();
+    }
+    let up = dir.components().skip(common).map(|_| Component::ParentDir);
+    let relative: PathBuf = up.chain(path.components().skip(common)).collect();
+    relative.display().to_string()
+}
+
 /// Yields `path`, then the same path with `-2`, `-3` and so on before the extension.
 pub(crate) fn numbered_paths(path: &Path) -> impl Iterator<Item = PathBuf> {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -134,6 +153,32 @@ mod tests {
             Path::new("tasks/active/archive/foo.md")
         ));
         assert!(!is_archived_path(tasks_dir, Path::new("tasks/foo.md")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_display_path_from() {
+        let from = |dir: &str, path: &str| display_path_from(Path::new(dir), Path::new(path));
+
+        assert_eq!(from("/p", "/p/tasks/a.md"), "tasks/a.md");
+        assert_eq!(from("/p/src/deep", "/p/tasks/a.md"), "../../tasks/a.md");
+        assert_eq!(from("/p/tasks/active", "/p/tasks/a.md"), "../a.md");
+        assert_eq!(from("/p", "/q/a.md"), "../q/a.md");
+        assert_eq!(from("/", "/p/a.md"), "p/a.md");
+        // Only whole components count as common.
+        assert_eq!(from("/p/task", "/p/tasks/a.md"), "../tasks/a.md");
+        assert_eq!(from("/p", "/p/./tasks//a.md"), "tasks/a.md");
+        assert_eq!(from("/p/src", "/p/src/../tasks/a.md"), "../tasks/a.md");
+        assert_eq!(from("/p", "/p/link/../a.md"), "link/../a.md");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_display_path_from_another_drive_is_absolute() {
+        assert_eq!(
+            display_path_from(Path::new(r"C:\p"), Path::new(r"D:\tasks\a.md")),
+            r"D:\tasks\a.md"
+        );
     }
 
     #[test]

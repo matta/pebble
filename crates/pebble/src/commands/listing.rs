@@ -187,7 +187,7 @@ fn emit_task_list(ctx: &RunContext, graph: &TaskGraph, tasks: Vec<&TaskNode>) ->
     if ctx.json {
         let objects: Vec<TaskObject> = tasks
             .into_iter()
-            .map(|n| TaskObject::from_node(n, graph, &ctx.tasks_dir))
+            .map(|n| TaskObject::from_node(n, graph, &ctx.invocation_dir))
             .collect();
         emit_json(&serde_json::json!({ "tasks": objects }))?;
     } else {

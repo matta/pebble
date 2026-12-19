@@ -201,7 +201,7 @@ pub enum Commands {
     },
     #[command(
         about = "Show one task by ID.",
-        long_about = "Show full task details or only the relative file path. Exit code 1 if task is not found.",
+        long_about = "Show full task details or only its file path. Exit code 1 if task is not found.",
         after_help = "Examples:\n  pebble show PEBL-1\n  pebble show PEBL-1 --path-only --json"
     )]
     /// Display full details of a single task.
@@ -209,7 +209,7 @@ pub enum Commands {
         /// Task ID to show.
         #[arg(value_name = "ID")]
         id: String,
-        /// Output only the file path relative to tasks-dir.
+        /// Output only the file path, relative to the directory where pebble was run.
         #[arg(long)]
         path_only: bool,
     },

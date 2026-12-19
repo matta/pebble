@@ -1,10 +1,11 @@
 ---
 id: pebl-65zt2lqhr5
 title: Reconcile TaskObject.path relativity between add --json and cli-contract
-status: todo
+status: done
 priority: 10
 created_at: 2026-12-18T21:20:38.948322+00:00
-modified_at: 2026-12-19T18:30:16.750467+00:00
+modified_at: 2026-12-19T18:50:41.968082+00:00
+resolved_at: 2026-12-19T18:50:41.968046+00:00
 tags:
   - docs
   - cli
@@ -32,9 +33,15 @@ Settled by the agent:
 
 ## Checklist
 
-- [ ] Return the path relative to the current directory from `list`, `next`, `search`, `show`, `add` and `update`
-- [ ] Do the same for `show --path-only`, with and without `--json`, and for `moved_to` in `archive --json`
-- [ ] Use `..` in `add` too, which prints an absolute path from a subdirectory today
-- [ ] Update the help for `show --path-only`, which says the path is relative to tasks-dir
-- [ ] Test from the project root, from a subdirectory, and with `-C` and `--dir`
-- [ ] Update `docs/cli-contract.md`
+- [x] Return the path relative to the current directory from `list`, `next`, `search`, `show`, `add` and `update`
+- [x] Do the same for `show --path-only`, with and without `--json`, and for `moved_to` in `archive --json`
+- [x] Use `..` in `add` too, which prints an absolute path from a subdirectory today
+- [x] Update the help for `show --path-only`, which says the path is relative to tasks-dir
+- [x] Test from the project root, from a subdirectory, and with `-C` and `--dir`
+- [x] Update `docs/cli-contract.md`
+
+## Outcome
+
+- `display_path_from` in `crates/pebble/src/task_io.rs` formats every path, relative to the new `RunContext::invocation_dir`, which is recorded before `-C` takes effect.
+- It keeps a `..` that the user typed in `--dir`, because the directory before it may be a symlink. So `-C src --dir ../tasks` gives `src/../tasks/...`, which opens.
+- `pebble check` still has its own rule for `file`. Filed as `pebl-kvv7kshhbi`.

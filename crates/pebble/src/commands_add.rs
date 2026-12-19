@@ -4,7 +4,7 @@ use crate::commands::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
-use crate::task_io::{active_dir, current_task_time};
+use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::Result;
 use std::collections::BTreeMap;
@@ -116,16 +116,15 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     let updated_graph = graph.with_written(apply(edits)?);
     let node = &updated_graph.nodes[&new_id];
 
-    let current_dir = &ctx.current_dir;
-    let path_for_output = node.path.strip_prefix(current_dir).unwrap_or(&node.path);
-    let display_path = path_for_output.display().to_string();
-
     if ctx.json {
-        let mut obj = TaskObject::from_node(node, &updated_graph, &ctx.tasks_dir);
-        obj.path = display_path;
-        emit_json(&obj)?;
+        emit_json(&TaskObject::from_node(
+            node,
+            &updated_graph,
+            &ctx.invocation_dir,
+        ))?;
     } else {
-        eprintln!("Created task {} at {}", new_id, display_path);
+        let path = display_path_from(&ctx.invocation_dir, &node.path);
+        eprintln!("Created task {new_id} at {path}");
     }
 
     Ok(())

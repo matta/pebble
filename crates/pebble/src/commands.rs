@@ -1,7 +1,7 @@
 use crate::config::{Config, find_project_root, parse_config};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::task_io::current_task_time;
+use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
@@ -76,8 +76,8 @@ pub struct TaskObject<'a> {
 }
 
 impl<'a> TaskObject<'a> {
-    /// Build a serializable task view from a graph node and tasks directory.
-    pub fn from_node(node: &'a TaskNode, graph: &TaskGraph, tasks_dir: &Path) -> Self {
+    /// Build a serializable task view from a graph node, with its path relative to `invocation_dir`.
+    pub fn from_node(node: &'a TaskNode, graph: &TaskGraph, invocation_dir: &Path) -> Self {
         let is_ready = graph.is_ready(&node.frontmatter.id);
 
         let blocked_by: Vec<String> = node
@@ -110,8 +110,6 @@ impl<'a> TaskObject<'a> {
             .cloned()
             .collect();
 
-        let rel_path = node.path.strip_prefix(tasks_dir).unwrap_or(&node.path);
-
         TaskObject {
             id: &node.frontmatter.id,
             title: &node.frontmatter.title,
@@ -138,13 +136,16 @@ impl<'a> TaskObject<'a> {
             blocked_by,
             blocking,
             body: &node.body,
-            path: rel_path.display().to_string(),
+            path: display_path_from(invocation_dir, &node.path),
         }
     }
 }
 
 /// Resolved runtime configuration and paths for command execution.
 pub struct RunContext {
+    /// Where the user ran pebble. Output paths are relative to this.
+    pub invocation_dir: PathBuf,
+    /// Where pebble works: `invocation_dir`, unless `-C` changed it.
     pub current_dir: PathBuf,
     pub project_root: Option<PathBuf>,
     pub config: Config,
@@ -155,6 +156,7 @@ pub struct RunContext {
 impl RunContext {
     /// Load configuration and resolve paths based on CLI overrides and the current directory.
     pub fn load(
+        invocation_dir: PathBuf,
         current_dir: PathBuf,
         cli_dir_override: Option<PathBuf>,
         cli_config_override: Option<PathBuf>,
@@ -190,6 +192,7 @@ impl RunContext {
         };
 
         Ok(Self {
+            invocation_dir,
             current_dir,
             project_root,
             config,
@@ -219,7 +222,7 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> Result<()> {
     if ctx.json {
         let objects: Vec<TaskObject> = tasks
             .into_iter()
-            .map(|n| TaskObject::from_node(n, &graph, &ctx.tasks_dir))
+            .map(|n| TaskObject::from_node(n, &graph, &ctx.invocation_dir))
             .collect();
         emit_json(&serde_json::json!({ "tasks": objects }))?;
         return Ok(());
@@ -244,17 +247,17 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         .ok_or_else(|| NotFoundError(format!("Task '{}' not found", id)))?;
 
     if path_only {
-        let rel_path = node.path.strip_prefix(&ctx.tasks_dir).unwrap_or(&node.path);
+        let path = display_path_from(&ctx.invocation_dir, &node.path);
         if ctx.json {
-            emit_json(&serde_json::json!({ "path": rel_path.display().to_string() }))?;
+            emit_json(&serde_json::json!({ "path": path }))?;
         } else {
-            println!("{}", rel_path.display());
+            println!("{path}");
         }
     } else if ctx.json {
-        let obj = TaskObject::from_node(node, &graph, &ctx.tasks_dir);
+        let obj = TaskObject::from_node(node, &graph, &ctx.invocation_dir);
         emit_json(&obj)?;
     } else {
-        let obj = TaskObject::from_node(node, &graph, &ctx.tasks_dir);
+        let obj = TaskObject::from_node(node, &graph, &ctx.invocation_dir);
         println!("Task: {} ({})", obj.title, obj.id);
         println!("Status: {}", obj.status);
         println!("Path: {}", obj.path);

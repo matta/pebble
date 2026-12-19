@@ -47,6 +47,14 @@ Pebble locates its configuration and task files using strict path resolution rul
 > * `--dir ../notes` resolves to `/home/user/myproject/notes` (relative to cwd `/home/user/myproject/src`).
 > * Because `--dir` takes precedence, the CLI scans `/home/user/myproject/notes`.
 
+### Output Paths
+
+A task file path in command output is relative to the directory where the user ran pebble, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, and the human output of `add` and `show`.
+
+* `-C` does not change this: paths are relative to the directory before `-C`, not the one it names.
+* In the example above, the paths start with `../notes/`.
+* On Windows, the path of a file on another drive is absolute.
+
 ## File Scanning & Error Handling
 
 * The CLI **recursively** treats every `*.md` file under `tasks-dir` (case-insensitive `.md` extension, with no exempt filenames; other extensions are ignored) as a task file, loading both active and archived tasks into the task graph.
@@ -148,7 +156,7 @@ Most commands emitting JSON will return either a single `TaskObject` or a list o
 A `TaskObject` includes:
 * **Basic Fields**: `id`, `title`, `status`, `priority` (optional), `created_at`, `modified_at` (optional), `resolved_at` (optional), `needs` (array), `tags` (array).
 * **Computed Fields**: `is_ready` (boolean), `blocked_by` (array of ID strings), `blocking` (array of ID strings — direct non-terminal dependents whose `needs` include this task).
-* **Content & Location**: `body` (raw Markdown content string), `path` (file path relative to `tasks-dir`).
+* **Content & Location**: `body` (raw Markdown content string), `path` (file path; see [Output Paths](#output-paths)).
 
 ## `help-json` Output (Guidance, Not Contract)
 
@@ -263,7 +271,7 @@ Returns the highest-scoring ready tasks. Since `--is-ready` places all results a
 Outputs full details of a specific task.
 * **Inputs**:
     * `<id>`: The ID of the task to view.
-    * `--path-only`: Strips all object data, returning only the file path. (Without `--json`, prints a raw string filepath. With `--json`, prints `{"path": "..."}`).
+    * `--path-only`: Strips all object data, returning only the file path. (Without `--json`, prints a raw string filepath. With `--json`, prints `{"path": "..."}`). See [Output Paths](#output-paths).
 * **Output (`--json`)**: A single unwrapped `<TaskObject>`.
 
 ### `pebble search <query>`
@@ -308,7 +316,7 @@ Safely modifies existing frontmatter properties or appends body content. Archive
 ### `pebble archive`
 Automated lifecycle manager that sweeps non-archived completed (`done`, `canceled`) tasks whose `resolved_at` timestamp is older than a configurable threshold (e.g., 30 days) into the peer `<tasks-dir>/archive/` directory (created lazily when at least one task is archived). Tasks already under `archive/` are skipped, making the command idempotent. If a filename collision occurs, a numeric suffix (`-2`, `-3`, etc.) is appended.
 * **Inputs**: None (thresholds are configurable).
-* **Output (`--json`)**: `{"archived": [{"id": "...", "moved_to": "..."}]}`
+* **Output (`--json`)**: `{"archived": [{"id": "...", "moved_to": "..."}]}`. `moved_to` is the new file path; see [Output Paths](#output-paths).
 
 ## Validation & Diagnostics
 

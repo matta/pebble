@@ -190,7 +190,7 @@ fn test_archive_moves_from_active_and_is_idempotent() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("archived should be an array"))?;
     assert_eq!(archived.len(), 1);
     assert_eq!(archived[0]["id"], "PROJ-OLD");
-    assert_eq!(archived[0]["moved_to"], "archive/PROJ-OLD.md");
+    assert_eq!(archived[0]["moved_to"], "tasks/archive/PROJ-OLD.md");
 
     assert!(!active_dir.join("PROJ-OLD.md").exists());
     assert!(env.tasks_dir.join("archive/PROJ-OLD.md").is_file());
@@ -235,11 +235,11 @@ Body
     let archive_output = env.pebble().args(["archive", "--json"]).output()?;
     assert!(archive_output.status.success());
 
-    // show finds archived task with path relative to tasks-dir
+    // show finds archived task with path relative to the current directory
     let show_old = env.pebble().args(["show", "PROJ-OLD", "--json"]).output()?;
     assert!(show_old.status.success());
     let show_old_json: Value = serde_json::from_slice(&show_old.stdout)?;
-    assert_eq!(show_old_json["path"], "archive/PROJ-OLD.md");
+    assert_eq!(show_old_json["path"], "tasks/archive/PROJ-OLD.md");
 
     // Dependent active task remains ready because archived dependency is in graph
     let show_dep = env.pebble().args(["show", "PROJ-DEP", "--json"]).output()?;

@@ -63,6 +63,7 @@ fn test_init_and_add() {
     fs::create_dir_all(current_dir.join("docs/pebble")).expect("tasks dir should be created");
 
     let ctx = RunContext {
+        invocation_dir: current_dir.to_path_buf(),
         current_dir: current_dir.to_path_buf(),
         project_root: Some(current_dir.to_path_buf()),
         config: Config {
@@ -145,6 +146,7 @@ fn test_add_slug_filename() {
     fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
+        invocation_dir: current_dir.to_path_buf(),
         current_dir: current_dir.to_path_buf(),
         project_root: Some(current_dir.to_path_buf()),
         config: Config {
@@ -215,6 +217,7 @@ fn test_add_writes_yaml_frontmatter() {
     fs::create_dir_all(&tasks_dir).expect("tasks dir should be created");
 
     let ctx = RunContext {
+        invocation_dir: current_dir.to_path_buf(),
         current_dir: current_dir.to_path_buf(),
         project_root: Some(current_dir.to_path_buf()),
         config: Config {
@@ -247,6 +250,7 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
     fs::create_dir_all(&tasks_dir).expect("tasks directory should be created");
 
     let ctx = RunContext {
+        invocation_dir: current_dir.to_path_buf(),
         current_dir: current_dir.to_path_buf(),
         project_root: Some(current_dir.to_path_buf()),
         config: Config {

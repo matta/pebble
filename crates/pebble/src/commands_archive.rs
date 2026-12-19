@@ -1,7 +1,7 @@
 use crate::commands::{RunContext, emit_json};
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
-use crate::task_io::{archive_dir, is_archived_path};
+use crate::task_io::{archive_dir, display_path_from, is_archived_path};
 use color_eyre::eyre::{Result, eyre};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind};
@@ -50,7 +50,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
         if ctx.json {
             archived.push(serde_json::json!({
                 "id": node.frontmatter.id,
-                "moved_to": new_path.strip_prefix(&ctx.tasks_dir).unwrap_or(&new_path).display().to_string()
+                "moved_to": display_path_from(&ctx.invocation_dir, &new_path)
             }));
         } else {
             eprintln!("Archived {}", node.frontmatter.id);
