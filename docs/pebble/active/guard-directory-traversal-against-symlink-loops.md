@@ -10,7 +10,7 @@
 }
 ---
 
-TaskGraph::collect_markdown_files in crates/pebble/src/graph.rs checks path.is_dir(), which follows symlinks. A directory symlink loop (e.g. active/loop -> ..) causes infinite recursion / stack overflow. Define an explicit symlink policy (file symlinks, directory symlinks, broken symlinks) and prevent traversal cycles.
+`visit_dir_entry` in `crates/pebble/src/graph/loader.rs` follows directory symlinks via `fs::metadata(&path)` and recurses with `scan_dir_recursive` without tracking visited directories. A directory symlink loop (e.g. active/loop -> ..) causes infinite recursion / stack overflow. Define an explicit symlink policy (file symlinks, directory symlinks, broken symlinks) and prevent traversal cycles.
 
 ## Decisions
 

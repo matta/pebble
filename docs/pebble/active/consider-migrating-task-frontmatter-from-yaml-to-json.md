@@ -94,6 +94,8 @@ There is no remaining technical advantage for YAML over JSON; the tradeoff is pu
 
 ## Resolved Decisions & Implementation Summary
 
+> **Superseded:** The JSON frontmatter decision below (shipped in `ae5932c`) was superseded by [RFC 006](../../rfcs/006-fail-closed-yaml-frontmatter.md) (`pebl-vd77ua8h6h`, PR #350), which returned to YAML 1.2 frontmatter parsed and written with `serde-saphyr` v2 while keeping read compatibility for legacy JSON frontmatter.
+
 - [x] **Delimiter convention:** `---`-wrapped JSON (`---\n{ ... }\n---\n\nbody`), retaining `---` task discovery and YAML 1.2 compatibility while keeping `serde_json` boundary detection sound.
 - [x] **Read-path compatibility:** Indefinite read-only legacy YAML support retained via `serde-saphyr` pinned at `=0.0.29` (Renovate regular updates disabled, vulnerability alerts kept); parser dispatches strictly to `serde_json` when trimmed payload starts with `{`, otherwise `serde_saphyr`, and tolerates `null` for `needs`/`tags`.
 - [x] **Canonical JSON serialization:** `serde_json::to_string_pretty` (2-space indent, multi-line arrays), struct field order, `dt.to_rfc3339()` strings, omitting `None` fields and empty `needs`/`tags`, preserving `extra` in `BTreeMap` order.
