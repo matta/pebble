@@ -4,6 +4,7 @@ use color_eyre::eyre::Result;
 use std::path::PathBuf;
 
 mod prettier_fixtures;
+mod round_trip_properties;
 mod yaml_soundness;
 
 #[test]

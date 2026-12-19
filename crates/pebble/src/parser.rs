@@ -248,7 +248,11 @@ pub(crate) fn parse_task_file_detailed(
         message: "Missing closing '---' for frontmatter".to_string(),
     })?;
 
-    let raw_str = lines[1..end_idx].join("\n");
+    // Every line keeps its newline: a block scalar in the last field can depend on the final one.
+    let raw_str: String = lines[1..end_idx]
+        .iter()
+        .flat_map(|line| [*line, "\n"])
+        .collect();
     reject_explicit_yaml_tags(&raw_str)?;
 
     let raw_frontmatter: RawTaskFrontmatter =
