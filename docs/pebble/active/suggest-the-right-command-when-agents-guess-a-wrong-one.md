@@ -1,10 +1,11 @@
 ---
 id: pebl-k56ntc3jex
 title: Suggest the right command when agents guess a wrong one
-status: todo
+status: done
 priority: 40
 created_at: 2026-12-19T02:15:28.728979+00:00
-modified_at: 2026-12-19T02:27:54.646380+00:00
+modified_at: 2026-12-19T19:04:23.196354+00:00
+resolved_at: 2026-12-19T19:04:23.196340+00:00
 tags:
   - cli
   - agent-ux
@@ -18,12 +19,17 @@ Agents tried `new`, `create`, `ready`, `done`, `issue` and `fix`. `ready` came u
 
 ## Checklist
 
-- [ ] Suggest the right command in the error:
+- [x] Suggest the right command in the error:
   - `ready` -> `list --is-ready`
   - `done <id>` -> `update <id> --status done`
   - `fix` -> `check --fix`
-- [ ] Make `new` and `create` aliases of `add`
-- [ ] Update `docs/cli-contract.md` to match
+- [x] Make `new` and `create` aliases of `add`
+- [x] Update `docs/cli-contract.md` to match
+
+## Notes
+
+- Adding the `create` alias caused clap to suggest `'create'` for `ready`, so `main.rs` replaces clap's output for matched guesses with a single targeted tip.
+- `done <id>` skips global flags and their values (including `--dir done ready`) and falls back to `<id>` when no ID argument is provided.
 
 ## Verify
 

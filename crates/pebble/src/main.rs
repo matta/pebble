@@ -1,7 +1,7 @@
 use clap::Parser;
-use clap::error::ErrorKind;
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use color_eyre::eyre::Result;
-use pebble::cli::{Cli, Commands, ConfigCommands};
+use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
 use pebble::commands::{
     ListOptions, RunContext, emit_json, run_config_get, run_list, run_next, run_search, run_show,
 };
@@ -150,6 +150,21 @@ fn main() -> ExitCode {
             {
                 let _ = clap_err.print();
                 return ExitCode::SUCCESS;
+            }
+            if clap_err.kind() == ErrorKind::InvalidSubcommand
+                && let Some(ContextValue::String(invalid)) =
+                    clap_err.get(ContextKind::InvalidSubcommand)
+            {
+                let args: Vec<String> = env::args_os()
+                    .skip(1)
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect();
+                if let Some(suggestion) = suggested_command(&args, invalid) {
+                    eprintln!(
+                        "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
+                    );
+                    return ExitCode::from(2);
+                }
             }
             let _ = clap_err.print();
             return ExitCode::from(2);
