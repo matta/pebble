@@ -9,6 +9,7 @@ pub mod commands_add;
 pub mod commands_archive;
 pub mod commands_diagnostics;
 pub mod commands_fix;
+pub mod commands_guide;
 pub mod commands_write;
 
 #[cfg(test)]

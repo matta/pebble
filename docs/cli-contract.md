@@ -75,7 +75,7 @@ A task file path in command output is relative to the current directory, with `.
 
 `pebble --version` prints `pebble 0.2.0 (62b12ac0369e)`. The part in parentheses is the first 12 digits of the commit that was checked out at build time. It doesn't show whether there were uncommitted changes, and it is left out when the source has no git metadata.
 
-* **When to raise the version**: while the version is 0.x, a change to the on-disk format, the JSON contract or the task ranking raises the minor version, in the same branch as the change.
+* **When to raise the version**: while the version is 0.x, a change to the on-disk format, the JSON contract or the task ranking raises the minor version, in the same branch as the change. Adding a command or a JSON field doesn't count, because existing scripts keep working.
 * **Use one revision per project**: CI and local installs should use the same revision. Otherwise `pebble check` in CI can reject a task file that a newer local build wrote. Pin both with `cargo install --locked --git https://github.com/matta/pebble --rev <REVISION> pebble`, and compare `pebble --version` when results differ.
 
 ## JSON Mode
@@ -117,6 +117,9 @@ In addition to the general requirements above, each command's `--help` **MUST** 
     * What project initialization creates (`.pebble/`, config, `tasks-dir` root, `AGENTS.md`; `active/` and `archive/` are created lazily).
     * `--dir` relative-path requirement and failure behavior for absolute paths.
     * `--issue-prefix` meaning and default behavior.
+* `pebble guide`
+    * What the guide covers, and that it starts with the key rules that `init` writes.
+    * That it works outside a project, changes no file, and may suggest updating `.pebble/AGENTS.md` or pebble itself.
 * `pebble config get <key>`
     * Supported keys and behavior for unknown keys.
     * Output semantics in human mode vs `--json`.
@@ -240,6 +243,16 @@ Bootstraps the project environment.
 * **Outputs**:
     * **Human**: Success message to `stderr`.
     * **JSON (`--json`)**: `{"status": "success", "project_root": "...", "tasks_dir": "...", "issue_prefix": "..."}` to `stdout`.
+* **`.pebble/AGENTS.md`**: names the task directories and holds the key rules, which end with a revision marker such as `<!-- pebble-guidance: 1 -->`. Pebble never edits the file after `init`.
+
+### `pebble guide`
+Prints the workflow guide for agents as Markdown: the key rules from `.pebble/AGENTS.md`, then how to file, split, hand off and close tasks. The guide is part of the binary, so it always matches the installed version.
+* **Inputs**: None. It works outside a project and doesn't read `config.toml`.
+* **Suggestion**: if the project's `.pebble/AGENTS.md` has no revision marker, or a lower number than the binary's, the guide ends with a section that suggests updating it. If the number is higher, the section suggests updating pebble instead, and says to follow the project's file where the two disagree. The exit code is still `0`. There is no suggestion if the file doesn't exist.
+* **Raising the revision**: only when the meaning of the key rules changes. Projects keep their old copy until someone updates it, so rules that may change often belong in the rest of the guide.
+* **Output (`--json`)**: `{"guide": "<markdown>"}`, with the same text.
+
+See [Agent setup](agent-setup.md) for how a project points its agents to these.
 
 ### `pebble config get <key>`
 Reads an active configuration value.
@@ -389,7 +402,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * Commands that return structured data:
     * `list`, `next`, `search` => `{"tasks": [<TaskObject>, ...]}`
     * `show`, `add`, `update` => single unwrapped `<TaskObject>`
-    * `config get`, `init`, `archive` => structured JSON response
+    * `config get`, `init`, `guide`, `archive` => structured JSON response
 
 ## Idempotency and Safety
 

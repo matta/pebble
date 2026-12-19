@@ -1,6 +1,7 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 use assert_cmd::Command;
 use assert_cmd::cargo_bin;
+use pebble::commands_guide::KEY_RULES;
 use std::fs;
 
 // These tests cannot use the shared `TestEnv` fixture from `support.rs`
@@ -19,22 +20,10 @@ fn test_init_generates_useful_agents_md() {
     let agents_content =
         fs::read_to_string(root.join(".pebble/AGENTS.md")).expect("AGENTS.md should exist");
 
-    // Must tell agents about pebble and how to use it.
     assert!(
-        agents_content.contains("pebble"),
-        "AGENTS.md should mention pebble. Got: {agents_content}"
+        agents_content.contains(KEY_RULES),
+        "AGENTS.md should hold the key rules. Got: {agents_content}"
     );
-    for command in [
-        "`pebble next --json`",
-        "`pebble show <id> --json`",
-        "`pebble list --is-ready`",
-        "`pebble search <text>`",
-    ] {
-        assert!(
-            agents_content.contains(command),
-            "AGENTS.md should use text to browse and JSON to work on a task, with {command}. Got: {agents_content}"
-        );
-    }
     assert!(
         agents_content.contains("docs/pebble/"),
         "AGENTS.md should mention configured task storage path. Got: {agents_content}"

@@ -138,6 +138,7 @@ Before marking a Pebble task complete for implementation work, agents must verif
 - .agents/checks/rust-module-structure.md
 - .agents/checks/warning-suppression-review.md
 - .agents/checks/test-module-placement.md
+- docs/agent-setup.md
 - docs/rust-api-docs.md
 - fuzz/README.md
 - implementation_plan.md

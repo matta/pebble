@@ -261,7 +261,7 @@ pub enum Commands {
     },
     #[command(
         about = "Initialize a Pebble project.",
-        long_about = "Bootstrap .pebble config and tasks root directory in the current directory (`active/` and `archive/` are created lazily on demand). All paths in config must be relative to project root.",
+        long_about = "Bootstrap .pebble config and tasks root directory in the current directory (`active/` and `archive/` are created lazily on demand). Also writes the key workflow rules to .pebble/AGENTS.md; `pebble guide` has the rest. All paths in config must be relative to project root.",
         after_help = "Examples:\n  pebble init\n  pebble init --issue-prefix PROJ --dir tasks"
     )]
     /// Initialize a new Pebble project.
@@ -287,6 +287,13 @@ pub enum Commands {
         #[command(subcommand)]
         cmd: ConfigCommands,
     },
+    #[command(
+        about = "Explain how to work with tasks.",
+        long_about = "Print the workflow guide as Markdown: how to find, file, split, hand off and close tasks, and what to write in them. It starts with the key rules that `pebble init` writes to .pebble/AGENTS.md. If the project's copy of those rules is older or newer than this version of pebble, the guide ends with a suggestion to update the older one. Works outside a project too, and never changes a file.",
+        after_help = "Examples:\n  pebble guide\n  pebble guide --json"
+    )]
+    /// Print the workflow guide.
+    Guide,
     #[command(
         about = "Emit machine-readable help schema.",
         long_about = "Print a machine-readable JSON schema of all commands, flags, and output shapes for tool integration.",
