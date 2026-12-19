@@ -1,59 +1,127 @@
-# libFuzzer dictionary: text that has meaning to YAML, Markdown fences or line splitting.
+# libFuzzer dictionary for `parse_file`: strings the fuzzer splices into task files.
+#
+# Entries may only use the escapes \\, \" and \xNN, so a newline is \x0a.
+# The sections are for people: the fuzzer ignores them and may put any entry anywhere.
+
+# --- Fences and document markers ---
+# A `---` line ends the frontmatter, wherever YAML thinks it is.
 "---"
 "---\x0a"
 "\x0a---\x0a"
 "\x0a---\x0d\x0a"
 "..."
+"\x0a...\x0a"
+
+# --- Line endings, indentation and byte-order mark ---
 "\x0a"
 "\x0a\x0a"
 "\x0a\x0a\x0a"
 "\x0d"
 "\x0d\x0a"
 "\x09"
+"\x0a  "
+"\x0a    "
+"\xef\xbb\xbf"
+
+# --- Block structure ---
 ": "
-" #"
+":\x0a"
 "- "
+"-\x0a"
+"? "
+"\x0a- "
+"\x0a  - "
+
+# --- Flow (JSON-style) structure ---
+"["
+"]"
+"{"
+"}"
+", "
+"[]"
+"{}"
+
+# --- Quotes ---
 "'"
+"''"
 "\""
+
+# --- Escapes inside double quotes ---
 "\\"
+"\\\\"
+"\\\""
+"\\/"
+"\\n"
+"\\n\\n"
+"\\t"
+"\\x85"
+"\\u0000"
+"\\U0001f680"
+# A surrogate pair, then half of one.
+"\\ud83d\\ude80"
+"\\ud83d"
+# A backslash at the end of a line joins it to the next.
+"\\\x0a"
+
+# --- Block scalar headers: literal or folded, with chomping and indentation ---
 "|\x0a"
 "|-\x0a"
 "|+\x0a"
 "|2\x0a"
+"|2-\x0a"
 ">\x0a"
 ">-\x0a"
 ">+\x0a"
-"%YAML 1.2\x0a"
+
+# --- Comments ---
+"# "
+" #"
+"\x0a# c\x0a"
+
+# --- YAML features Pebble refuses: anchors, aliases, merge keys, tags, directives ---
+# Every tag is refused the same way, so one of each spelling is enough.
 "&a "
 "*a"
-"!!str "
 "<<: "
-"? "
-"{}"
-"[]"
+"! "
+"!a "
+"!!str "
+"!<a> "
+"%YAML 1.2\x0a"
+"%TAG ! a\x0a"
+
+# --- Plain values that may not be strings ---
+# Includes YAML 1.1 spellings, which Pebble must read as strings and may have to quote.
 "~"
 "null"
 "true"
+"false"
+"True"
 "no"
+"yes"
+"on"
 "0123"
 "0x1F"
 "0o17"
+"0b11"
 "1e3"
 "1_000"
-".inf"
-".nan"
+"1:30"
 "-0.0"
-"\\n"
-"\\n\\n"
-"\\u0000"
-"\\ud83d\\ude80"
+".inf"
+"-.inf"
+".nan"
+
+# --- Characters that YAML or Unicode treats as breaks or spaces, and multi-byte text ---
+# NEL, no-break space, line separator, paragraph separator.
 "\xc2\x85"
 "\xc2\xa0"
 "\xe2\x80\xa8"
 "\xe2\x80\xa9"
-"\xef\xbb\xbf"
 "\xc3\xa9"
 "\xf0\x9f\x9a\x80"
+
+# --- Pebble fields, block style ---
 "id: p-1\x0a"
 "title: t\x0a"
 "status: todo\x0a"
@@ -64,22 +132,39 @@
 "resolved_at: "
 "needs:\x0a  - a\x0a"
 "tags: [a, b]\x0a"
-"2026-01-01T23:59:60+23:59"
+
+# --- Pebble fields, JSON style ---
+"\"id\": \"p-1\",\x0a"
+"\"title\": \"t\",\x0a"
+"\"status\": \"todo\",\x0a"
+"\"priority\": 5,\x0a"
+"\"created_at\": \"2026-01-01T00:00:00Z\",\x0a"
+"\"needs\": [\"a\"],\x0a"
+"\"tags\": [],\x0a"
+
+# --- Status values ---
+"in_progress"
+"canceled"
+
+# --- Unknown fields, which Pebble keeps, block style ---
 "x: "
+"x: 'a'\x0a"
+"x: \"a\"\x0a"
+"x: a\x0a  b\x0a"
+"x: |\x0a  a\x0a"
+"x: >-\x0a  a\x0a  b\x0a"
+"x:\x0a  y: 1\x0a"
+"x:\x0a  - a\x0a  - b\x0a"
+"x:\x0a  - y: 1\x0a    z: 2\x0a"
+
+# --- Unknown fields, JSON style ---
+"\"x\": "
+"\"x\": {\"y\": 1},\x0a"
+"\"x\": [1, \"a\"],\x0a"
+
+# --- Timestamp pieces: leap second, offsets, and first and last dates ---
+"2026-01-01T23:59:60+23:59"
 "-12:00"
 "+12:00"
 "0000-01-01"
 "9999-12-31"
-"\x0a  "
-"\x0a    "
-"\x0a- "
-"\x0a  - "
-"\x0a# c\x0a"
-"x:\x0a  y: 1\x0a"
-"x:\x0a  - a\x0a  - b\x0a"
-"x:\x0a  - y: 1\x0a    z: 2\x0a"
-"x: |\x0a  a\x0a"
-"x: >-\x0a  a\x0a  b\x0a"
-"x: a\x0a  b\x0a"
-"x: 'a'\x0a"
-"x: \"a\"\x0a"
