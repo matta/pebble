@@ -1,4 +1,5 @@
 use crate::commands::RunContext;
+use crate::config::UnknownConfigKey;
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
@@ -6,6 +7,7 @@ use crate::task_io::{TaskLocation, classify_task_location};
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
+use std::fmt;
 use std::path::Path;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
@@ -18,6 +20,15 @@ pub struct DiagnosticError {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+}
+
+impl fmt::Display for DiagnosticError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.line {
+            Some(line) => write!(f, "{}:{}: {}", self.file, line, self.message),
+            None => write!(f, "{}: {}", self.file, self.message),
+        }
+    }
 }
 
 /// Represents the JSON payload containing diagnostics results.
@@ -52,10 +63,7 @@ fn display_rel_path(current_dir: &Path, path: &Path) -> String {
 pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
     eprintln!("Graph is unhealthy.");
     for err in errors {
-        match err.line {
-            Some(line) => eprintln!("{}:{}: {}", err.file, line, err.message),
-            None => eprintln!("{}: {}", err.file, err.message),
-        }
+        eprintln!("{err}");
     }
     eprintln!("\nFound {} issue(s).", errors.len());
 }
@@ -100,7 +108,32 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
     Ok(ok)
 }
 
-/// Collects two-stage diagnostic findings across `tasks-dir`.
+/// Scans `tasks-dir` for `pebble check`.
+///
+/// # Errors
+///
+/// Returns an error if `tasks-dir` does not exist or is not a directory. It also names any
+/// unknown config keys, because a misspelled `tasks-dir` is a likely cause.
+pub(crate) fn scan_for_check(ctx: &RunContext) -> Result<TaskDirScan> {
+    scan_tasks_dir(&ctx.tasks_dir).map_err(|err| {
+        ctx.unknown_config_keys
+            .iter()
+            .rev()
+            .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
+            .fold(err, |err, finding| err.wrap_err(finding.to_string()))
+    })
+}
+
+fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -> DiagnosticError {
+    DiagnosticError {
+        file: display_rel_path(&ctx.current_dir, &unknown.file),
+        line: Some(unknown.line),
+        message: format!("Unknown config key: '{}'", unknown.key),
+        code: Some("unknown_config_key".to_string()),
+    }
+}
+
+/// Collects diagnostic findings for the config file and, in two stages, across `tasks-dir`.
 ///
 /// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
 /// duplicate-ID invariants. If any file fails to load or parse in Stage 1, Stage 2 (dangling
@@ -110,10 +143,14 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
 ///
 /// Returns an error if `tasks-dir` does not exist or is not a directory.
 pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
-    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
+    let scan = scan_for_check(ctx)?;
     let detected = scan.detected;
     let parsed = scan.parsed;
-    let mut errors = Vec::new();
+    let mut errors: Vec<DiagnosticError> = ctx
+        .unknown_config_keys
+        .iter()
+        .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
+        .collect();
 
     collect_stage1_diagnostics(&scan, ctx, &mut errors);
 

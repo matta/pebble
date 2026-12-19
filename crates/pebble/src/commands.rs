@@ -1,4 +1,6 @@
-use crate::config::{Config, find_project_root, parse_config};
+use crate::config::{
+    Config, UnknownConfigKey, find_project_root, find_unknown_config_keys, parse_config,
+};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::task_io::{current_task_time, display_path_from};
@@ -149,6 +151,8 @@ pub struct RunContext {
     pub current_dir: PathBuf,
     pub project_root: Option<PathBuf>,
     pub config: Config,
+    /// Keys in the config file that were ignored. Only `pebble check` reports them.
+    pub unknown_config_keys: Vec<UnknownConfigKey>,
     pub tasks_dir: PathBuf,
     pub json: bool,
 }
@@ -163,18 +167,33 @@ impl RunContext {
     ) -> Result<Self> {
         let project_root = find_project_root(&current_dir);
 
-        let config_path = cli_config_override.unwrap_or_else(|| {
-            project_root
+        let config_file = if let Some(path) = cli_config_override {
+            let toml_str = fs::read_to_string(&path).map_err(|e| {
+                UsageError(format!(
+                    "Can't read config file '{}' (from --config or PEBBLE_CONFIG): {e}",
+                    path.display()
+                ))
+            })?;
+            Some((path, toml_str))
+        } else {
+            let path = project_root
                 .as_ref()
                 .map(|r| r.join(".pebble").join("config.toml"))
-                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"))
-        });
+                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"));
+            if path.exists() {
+                let toml_str = fs::read_to_string(&path)?;
+                Some((path, toml_str))
+            } else {
+                None
+            }
+        };
 
-        let config = if config_path.exists() {
-            let toml_str = fs::read_to_string(&config_path)?;
-            parse_config(&toml_str)?
-        } else {
-            Config::default()
+        let (config, unknown_config_keys) = match config_file {
+            Some((path, toml_str)) => (
+                parse_config(&toml_str)?,
+                find_unknown_config_keys(&path, &toml_str)?,
+            ),
+            None => (Config::default(), Vec::new()),
         };
 
         // Resolve tasks_dir
@@ -194,6 +213,7 @@ impl RunContext {
             current_dir,
             project_root,
             config,
+            unknown_config_keys,
             tasks_dir,
             json,
         })

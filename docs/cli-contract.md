@@ -32,6 +32,10 @@ Pebble locates its configuration and task files using strict path resolution rul
     * Supported keys:
         * `issue-prefix` (string): prefix for new IDs (default: `issue`).
         * `tasks-dir` (string): path to task files (default: `docs/pebble/`).
+        * `archive-threshold-days` (integer): how many days ago a closed task must have been resolved before `pebble archive` moves it (default: `30`).
+    * Commands ignore unknown keys, so that an older pebble can use a config file with newer keys. `pebble check` reports them and fails, which catches misspelled keys.
+    * If the file doesn't exist, the defaults apply.
+    * `--config <PATH>`, or the `PEBBLE_CONFIG` environment variable, names another file. If that file can't be read, for example because it is missing or a directory, commands that read the config fail with a usage error.
 * **`tasks-dir` Resolution**: The `tasks-dir` defined in `.pebble/config.toml` **MUST** be a relative path and is always resolved relative to the **project root**. If an absolute path is found in the config file, the CLI fails with a clear error.
 * **`--dir` Flag Resolution**: The `--dir <PATH>` flag can be used on any command to override `tasks-dir`.
     * If an absolute path is provided, it is used as-is.
@@ -69,6 +73,7 @@ A task file path in command output is relative to the current directory, with `.
 ## Global Options
 
 * `--json`: Outputs a single JSON value to `stdout` per invocation for commands with structured output. For diagnostic commands (`pebble check`, including `pebble check --fix`), JSON is still emitted when findings are present even if the command exits non-zero.
+* `--config <PATH>`: Use this config file instead of `.pebble/config.toml`.
 * `--dir <PATH>`: Override the configured `tasks-dir`.
 * `--version`: Print the version and the git revision it was built from. See [Versions](#versions).
 
@@ -257,7 +262,7 @@ See [Agent setup](agent-setup.md) for how a project points its agents to these.
 
 ### `pebble config get <key>`
 Reads an active configuration value.
-* **Inputs**: `<key>` (e.g., `issue-prefix`, `tasks-dir`).
+* **Inputs**: `<key>` (`issue-prefix`, `tasks-dir` or `archive-threshold-days`).
 * **Output (`--json`)**: `{"key": "<key>", "value": "<value>"}`
 
 ### `pebble help-json`
@@ -378,6 +383,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Symlinks** (`symlink`): reports every symlink under `tasks-dir` (report-only).
+    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know, with their line. If `tasks-dir` doesn't exist, the error on `stderr` names them too, because a misspelled `tasks-dir` is a likely cause.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.

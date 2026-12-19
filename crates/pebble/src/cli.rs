@@ -70,7 +70,7 @@ pub struct Cli {
     #[arg(short = 'C', long, value_name = "PATH")]
     pub directory: Option<PathBuf>,
 
-    /// Path to configuration file
+    /// Path to configuration file, which must exist [default: .pebble/config.toml if there is one]
     #[arg(short, long, env = "PEBBLE_CONFIG", value_name = "PATH")]
     pub config: Option<PathBuf>,
 
@@ -236,7 +236,7 @@ pub enum Commands {
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a read-only strict health check across every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinks, blank/invalid required fields, missing created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
+        long_about = "Performs a read-only strict health check of the config file and every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinks, blank/invalid required fields, missing created_at, unknown frontmatter or config keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
         after_help = "Examples:\n  pebble check\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.

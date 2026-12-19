@@ -1,6 +1,7 @@
 use color_eyre::eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
+use toml::de::DeTable;
 
 /// Key for the issue prefix configuration.
 pub const ISSUE_PREFIX_KEY: &str = "issue-prefix";
@@ -105,10 +106,49 @@ pub fn validate_tasks_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A key in a config file that this version of pebble doesn't know.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownConfigKey {
+    /// The config file that holds the key.
+    pub file: PathBuf,
+    /// The 1-based line of the key.
+    pub line: usize,
+    /// The key, such as a misspelled `task-dir`.
+    pub key: String,
+}
+
+/// Returns the keys in `toml_str`, the content of `file`, that aren't in [`CONFIG_KEYS`].
+///
+/// [`parse_config`] ignores these keys, so that an older pebble can use a newer config file.
+///
+/// # Errors
+///
+/// Returns an error if the TOML string cannot be parsed.
+pub fn find_unknown_config_keys(file: &Path, toml_str: &str) -> Result<Vec<UnknownConfigKey>> {
+    let table = DeTable::parse(toml_str)?;
+    let mut unknown: Vec<UnknownConfigKey> = table
+        .get_ref()
+        .keys()
+        .filter(|key| !CONFIG_KEYS.contains(&key.get_ref().as_ref()))
+        .map(|key| UnknownConfigKey {
+            file: file.to_path_buf(),
+            line: 1 + toml_str
+                .bytes()
+                .take(key.span().start)
+                .filter(|byte| *byte == b'\n')
+                .count(),
+            key: key.get_ref().to_string(),
+        })
+        .collect();
+    unknown.sort_by_key(|unknown| unknown.line);
+    Ok(unknown)
+}
+
 /// Parses configuration from a TOML string, validating path constraints.
 ///
 /// Ensures that `tasks-dir` is a relative path and does not contain parent directory
-/// components (`..`) to prevent path traversal issues.
+/// components (`..`) to prevent path traversal issues. Unknown keys are ignored; see
+/// [`find_unknown_config_keys`].
 ///
 /// # Errors
 ///
@@ -169,6 +209,33 @@ mod tests {
         let config = parse_config(toml).expect("Valid config");
         assert_eq!(config.issue_prefix, "TKT");
         assert_eq!(config.tasks_dir, PathBuf::from("my-tasks/"));
+    }
+
+    #[test]
+    fn test_find_unknown_config_keys() {
+        let cases: [(&str, &[(usize, &str)]); 4] = [
+            ("", &[]),
+            (
+                "issue-prefix = \"a\"\ntasks-dir = \"b\"\narchive-threshold-days = 1\n",
+                &[],
+            ),
+            (
+                "# c\nzed = 1\ntasks-dir = \"b\"\nbad = 2\n",
+                &[(2, "zed"), (4, "bad")],
+            ),
+            ("\n[table]\ntasks-dir = \"b\"\n", &[(2, "table")]),
+        ];
+
+        for (toml, expected) in cases {
+            let file = Path::new("config.toml");
+            let found = find_unknown_config_keys(file, toml).expect("Valid TOML");
+            let found: Vec<(usize, &str)> = found
+                .iter()
+                .map(|unknown| (unknown.line, unknown.key.as_str()))
+                .collect();
+            assert_eq!(found, expected, "{toml}");
+            parse_config(toml).expect("Unknown keys are ignored");
+        }
     }
 
     #[test]

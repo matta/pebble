@@ -70,6 +70,7 @@ fn test_init_and_add() {
             tasks_dir: PathBuf::from("docs/pebble"),
             ..Config::default()
         },
+        unknown_config_keys: Vec::new(),
         tasks_dir: current_dir.join("docs/pebble"),
         json: false,
     };
@@ -152,6 +153,7 @@ fn test_add_slug_filename() {
             tasks_dir: PathBuf::from("docs/pebble"),
             ..Config::default()
         },
+        unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
         json: false,
     };
@@ -222,6 +224,7 @@ fn test_add_writes_yaml_frontmatter() {
             tasks_dir: PathBuf::from("docs/pebble"),
             ..Config::default()
         },
+        unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
         json: false,
     };
@@ -254,6 +257,7 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
             tasks_dir: PathBuf::from("docs/pebble"),
             ..Config::default()
         },
+        unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
         json: false,
     };
