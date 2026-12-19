@@ -1,13 +1,12 @@
 ---
-{
-  "id": "pebl-65f9axpt5a",
-  "title": "Make multi-file writes atomic and compose same-target edits",
-  "status": "todo",
-  "created_at": "2026-12-18T21:20:37.478881+00:00",
-  "tags": [
-    "bug"
-  ]
-}
+id: pebl-65f9axpt5a
+title: Make multi-file writes atomic and compose same-target edits
+status: todo
+priority: 30
+created_at: 2026-12-18T21:20:37.478881+00:00
+modified_at: 2026-12-19T02:27:54.631505+00:00
+tags:
+  - bug
 ---
 
 Multi-file mutation paths currently write files incrementally before validating/preparing all edits:
