@@ -5,11 +5,11 @@ use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use color_eyre::eyre::{Result, eyre};
+use color_eyre::eyre::{Result, WrapErr, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 mod listing;
@@ -167,34 +167,30 @@ impl RunContext {
     ) -> Result<Self> {
         let project_root = find_project_root(&current_dir);
 
-        let config_file = if let Some(path) = cli_config_override {
-            let toml_str = fs::read_to_string(&path).map_err(|e| {
-                UsageError(format!(
-                    "Can't read config file '{}' (from --config or PEBBLE_CONFIG): {e}",
-                    path.display()
-                ))
-            })?;
-            Some((path, toml_str))
-        } else {
-            let path = project_root
+        let is_explicit = cli_config_override.is_some();
+        let config_path = cli_config_override.unwrap_or_else(|| {
+            project_root
                 .as_ref()
                 .map(|r| r.join(".pebble").join("config.toml"))
-                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"));
-            if path.exists() {
-                let toml_str = fs::read_to_string(&path)?;
-                Some((path, toml_str))
-            } else {
-                None
-            }
-        };
+                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"))
+        });
+        let load_error = || format!("Can't load config file '{}'", config_path.display());
 
-        let (config, unknown_config_keys) = match config_file {
-            Some((path, toml_str)) => (
-                parse_config(&toml_str)?,
-                find_unknown_config_keys(&path, &toml_str)?,
-            ),
-            None => (Config::default(), Vec::new()),
+        let toml_str = match fs::read_to_string(&config_path) {
+            Ok(toml_str) => toml_str,
+            Err(e) if is_explicit => {
+                return Err(UsageError(format!(
+                    "{} (from --config or PEBBLE_CONFIG): {e}",
+                    load_error()
+                ))
+                .into());
+            }
+            // An empty config has the defaults.
+            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e).wrap_err_with(load_error),
         };
+        let config = parse_config(&toml_str).wrap_err_with(load_error)?;
+        let unknown_config_keys = find_unknown_config_keys(&config_path, &toml_str)?;
 
         // Resolve tasks_dir
         let tasks_dir = if let Some(dir_override) = cli_dir_override {

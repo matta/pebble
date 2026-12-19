@@ -4,6 +4,7 @@ use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
 use crate::task_io::{TaskLocation, classify_task_location};
+use color_eyre::Section;
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -116,11 +117,9 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
 /// unknown config keys, because a misspelled `tasks-dir` is a likely cause.
 pub(crate) fn scan_for_check(ctx: &RunContext) -> Result<TaskDirScan> {
     scan_tasks_dir(&ctx.tasks_dir).map_err(|err| {
-        ctx.unknown_config_keys
-            .iter()
-            .rev()
-            .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
-            .fold(err, |err, finding| err.wrap_err(finding.to_string()))
+        ctx.unknown_config_keys.iter().fold(err, |err, unknown| {
+            err.note(unknown_config_key_diagnostic(ctx, unknown))
+        })
     })
 }
 
@@ -128,7 +127,7 @@ fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -
     DiagnosticError {
         file: display_rel_path(&ctx.current_dir, &unknown.file),
         line: Some(unknown.line),
-        message: format!("Unknown config key: '{}'", unknown.key),
+        message: format!("Unknown config key: '{}'", unknown.key.escape_debug()),
         code: Some("unknown_config_key".to_string()),
     }
 }
@@ -277,7 +276,7 @@ fn check_node_stage1_diagnostics(
         errors.push(DiagnosticError {
             file: rel_path.clone(),
             line: None,
-            message: format!("Unknown frontmatter key: '{key}'"),
+            message: format!("Unknown frontmatter key: '{}'", key.escape_debug()),
             code: Some("unknown_key".to_string()),
         });
     }

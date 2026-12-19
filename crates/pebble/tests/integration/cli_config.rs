@@ -3,6 +3,8 @@
 use super::support::{TestEnv, setup_test_env};
 use serde_json::Value;
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::process::Output;
 
 const CONFIG_WITH_UNKNOWN_KEY: &str = "tasks-dir = \"tasks\"\ntask-dir = \"elsewhere\"\n";
@@ -191,12 +193,15 @@ fn test_check_names_unknown_config_key_when_tasks_dir_is_missing() {
     for args in [&["check"][..], &["check", "--fix"]] {
         let output = run(&env, args);
         assert_eq!(output.status.code(), Some(1), "{args:?}");
+        let stderr = stderr(&output);
+        let (error, notes) = stderr
+            .split_once("does not exist")
+            .expect("stderr should say that the tasks directory is missing");
+        assert!(!error.contains("task-dir"), "{args:?}: {stderr}");
         assert!(
-            stderr(&output).contains("Unknown config key: 'task-dir'"),
-            "{args:?}: {}",
-            stderr(&output)
+            notes.contains(".pebble/config.toml:1: Unknown config key: 'task-dir'"),
+            "{args:?}: {stderr}"
         );
-        assert!(stderr(&output).contains("does not exist"), "{args:?}");
     }
 }
 
@@ -214,4 +219,63 @@ fn test_check_reports_unknown_keys_in_explicit_config() {
         "{}",
         stderr(&output)
     );
+}
+
+#[test]
+fn test_check_escapes_control_characters_in_unknown_keys() {
+    let env = setup_test_env();
+    write_config(
+        &env,
+        "tasks-dir = \"tasks\"\n\"a\\u001b[2K\\nfake line\" = 1\n",
+    );
+    fs::write(
+        env.tasks_dir.join("X.md"),
+        "---\nid: X\ntitle: X\nstatus: todo\n\"b\\e[2K\\nfake line\": 1\n---\n",
+    )
+    .expect("task should be written");
+
+    let output = run(&env, &["check"]);
+
+    let stderr = stderr(&output);
+    assert!(
+        stderr.contains(r"Unknown config key: 'a\u{1b}[2K\nfake line'"),
+        "{stderr:?}"
+    );
+    assert!(
+        stderr.contains(r"Unknown frontmatter key: 'b\u{1b}[2K\nfake line'"),
+        "{stderr:?}"
+    );
+}
+
+#[test]
+fn test_invalid_config_error_names_the_file() {
+    let env = setup_test_env();
+
+    for content in ["tasks-dir = ", "tasks-dir = \"/absolute\""] {
+        fs::write(env.root.join("bad.toml"), content).expect("config should be written");
+        let output = run(&env, &["--config", "bad.toml", "list"]);
+        assert_eq!(output.status.code(), Some(1), "{content}");
+        assert!(
+            stderr(&output).contains("Can't load config file 'bad.toml'"),
+            "{content}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+// A symlink to itself exists but can't be read, even by root.
+#[cfg(unix)]
+#[test]
+fn test_unreadable_default_config_is_an_error() {
+    let env = setup_test_env();
+    let config = env.root.join(".pebble/config.toml");
+    fs::remove_file(&config).expect("config should be removed");
+    symlink("config.toml", &config).expect("symlink should be created");
+
+    let output = run(&env, &["config", "get", "tasks-dir"]);
+
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(output.stdout.is_empty());
+    assert!(stderr(&output).contains("Can't load config file"));
+    assert!(stderr(&output).contains(".pebble/config.toml"));
 }
