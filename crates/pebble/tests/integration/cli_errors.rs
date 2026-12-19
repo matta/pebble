@@ -208,3 +208,83 @@ fn test_init_absolute_dir_is_usage_error() {
     assert!(output.stdout.is_empty());
     assert!(!output.stderr.is_empty());
 }
+
+#[test]
+fn test_guessed_subcommands_suggest_right_command() {
+    let cases: &[(&[&str], &str)] = &[
+        (&["ready"], "list --is-ready"),
+        (&["done"], "update <id> --status done"),
+        (&["done", "PROJ-123"], "update PROJ-123 --status done"),
+        (
+            &["--json", "done", "PROJ-123"],
+            "update PROJ-123 --status done",
+        ),
+        (&["fix"], "check --fix"),
+    ];
+
+    for (args, expected_suggestion) in cases {
+        let output = Command::new(cargo_bin!())
+            .args(*args)
+            .output()
+            .expect("pebble command should execute successfully");
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "expected usage error exit code for {args:?}"
+        );
+        assert!(
+            output.stdout.is_empty(),
+            "expected empty stdout for {args:?}"
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected_suggestion),
+            "expected stderr for {args:?} to contain '{expected_suggestion}', got:\n{stderr}"
+        );
+        assert!(
+            !stderr.contains("similar subcommand"),
+            "expected no misleading similar-subcommand tip for {args:?}, got:\n{stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_issue_subcommand_has_no_suggestion() {
+    let output = Command::new(cargo_bin!())
+        .args(["issue"])
+        .output()
+        .expect("pebble command should execute successfully");
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("unrecognized subcommand 'issue'"),
+        "expected unrecognized subcommand error, got:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("tip:"),
+        "expected no suggestion for 'issue', got:\n{stderr}"
+    );
+}
+
+#[test]
+fn test_global_flag_value_named_done_does_not_steal_suggestion() {
+    let output = Command::new(cargo_bin!())
+        .args(["--dir", "done", "ready"])
+        .output()
+        .expect("pebble command should execute successfully");
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("list --is-ready"),
+        "expected suggestion for 'ready', got:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("--status done"),
+        "expected '--dir done' not to be treated as subcommand, got:\n{stderr}"
+    );
+}

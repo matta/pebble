@@ -83,6 +83,7 @@ A task file path in command output is relative to the current directory, with `.
 * `--help` must include concrete usage examples for the common path.
 * `pebble help-json` gives a machine-readable overview of commands and options.
 * Command-level help text is a normative interface contract and must be kept in sync with behavior.
+* Unrecognized subcommands `ready`, `done [<id>]`, and `fix` exit with status code `2` and suggest `pebble list --is-ready`, `pebble update <id> --status done`, and `pebble check --fix` on `stderr`.
 
 ### Required `--help` Content (Must-Have)
 
@@ -126,7 +127,7 @@ In addition to the general requirements above, each command's `--help` **MUST** 
 * `pebble search <query>`
     * Search surface (title + body), case-insensitive substring semantics, and non-regex behavior.
     * Result ordering (default list ordering).
-* `pebble add <title>`
+* `pebble add <title>` / `pebble new` / `pebble create`
     * Generated fields and defaults (`id`, timestamps, status defaults).
     * Repeatable flags (`--need`, `--tag`, `--blocks`) and semantics.
     * Priority validation range (`0..99`).
@@ -283,7 +284,7 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 
 `pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. Other titles, tags and task IDs are stored as given, without trimming; whitespace around a body is trimmed. To clear a body, edit the task file.
 
-### `pebble add <title>`
+### `pebble add <title>` (aliases: `new`, `create`)
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
 * **Inputs**: `<title>` (string).
     * Flags: `--status <status>`, `--priority <N>` (valid range: `0..99`), `--body <text>` (`-` reads stdin), `--need <id>` (repeatable), `--tag <tag>` (repeatable), `--blocks <id>` (repeatable).
