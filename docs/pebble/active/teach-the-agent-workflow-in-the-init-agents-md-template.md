@@ -18,14 +18,16 @@ The most valuable ways agents use pebble are filing something mid-task without l
 
 It also never says when to close a task. In a project with 66 open tasks, a task whose fix had already merged was still `todo` and ranked second by `pebble next`.
 
+Agents tend to treat a task like a ticket in a separate system, to be closed after the merge. The template doesn't correct that.
+
 ## Checklist
 
 - [ ] Add a `pebble guide` command that prints the workflow guide
 - [ ] Cut the `init` template down to the key rules and a pointer to `pebble guide`
 - [ ] Cover filing, handing off and closing tasks in the guide
-- [ ] Say that the change that finishes a task also marks it done
+- [ ] Explain that task state travels with the code, in both the template and the guide: the PR that finishes a task also marks it done, and a task in an open PR still looks `todo` on the main branch. Start from the wording in this repository's `.pebble/AGENTS.md`.
 - [ ] Add a body outline: problem and evidence, decisions made, current state, checklist, how to verify
-- [ ] Add the decomposition rule from `.agents/workflows/next-pebble.md`: use a checklist by default, and split out a task only when it has its own dependencies or spans sessions
+- [ ] Add the decomposition rule from `AGENTS.md`: use a checklist by default, and split out a task only when it has its own dependencies or spans sessions
 - [ ] Show `pebble list --status in_progress --sort modified_at` as the way to find stale tasks
 - [ ] Document how existing projects switch to the pointer. One project still has an old copy that only says "See documentation for implementation details."
 - [ ] Mention in the docs that agents find skills in different folders. One project kept its pebble skill in `.agent/skills`, and Claude Code never loaded it.

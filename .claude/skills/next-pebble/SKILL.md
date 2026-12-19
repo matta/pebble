@@ -11,7 +11,14 @@ Task: $ARGUMENTS (if empty, the one `cargo pebble next` picks).
 ## 1. Prepare
 
 - If the working tree has changes you didn't make, stop and ask.
-- Fetch, and start a new branch from the up-to-date `origin/main`. Then pick the task, so its status is current.
+- Fetch, and start a new branch from the up-to-date `origin/main`. Then pick the task.
+- Check that nobody has already built it. Task state travels with the code, so work that hasn't merged still looks `todo` on `main`. Look for commits that touch the task's file on other branches:
+
+  ```sh
+  git log --exclude='refs/remotes/*/trunk-merge/*' --all --not origin/main --oneline --decorate -- <task file>
+  ```
+
+  If a branch or open PR has the work, take the next task in `cargo pebble list --is-ready` and say so in the report. If the user named the task, stop and tell them instead.
 - Read the task with `cargo pebble show <id>`, and the code and specs it touches. If it is blocked or already finished, say so and stop.
 - If it is too big for one PR, apply the Adaptive Task Decomposition Policy in `AGENTS.md`, and build the first piece.
 
@@ -32,7 +39,7 @@ If key decisions are still open, ask them all now with AskUserQuestion, recommen
 ## 4. Finish
 
 - Run the just gauntlet until it passes.
-- Check off the task's checklist and set its status to `done`, in the same change. If part of the work remains, leave it `in_progress` and write the current state and next steps in the body.
+- Check off the task's checklist and set its status to `done`, in the same commit as the work. Don't leave it for after the merge. If this was the last open child of a parent task, finish the parent too. If part of the work remains, leave it `in_progress` and write the current state and next steps in the body.
 - Commit on the branch. Don't push.
 
 ## 5. Report
