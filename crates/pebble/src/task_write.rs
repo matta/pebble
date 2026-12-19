@@ -1,11 +1,8 @@
-//! Writes task files in two steps, so that a command which fails partway leaves them alone.
-//!
-//! Staging puts the new content in a temporary file and reports anything that would stop the write.
-//! Committing renames that file into place. A command that edits several files stages them all
-//! before it commits the first. Staged files that are never committed delete themselves.
+//! Writes task files. Commands describe their changes as [`TaskEdit`]s, and [`apply`] carries them out.
 
 use crate::models::TaskNode;
-use color_eyre::eyre::{Result, WrapErr, eyre};
+use crate::task_io::numbered_paths;
+use color_eyre::eyre::{Report, Result, WrapErr, eyre};
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{ErrorKind, Write};
 #[cfg(unix)]
@@ -13,98 +10,149 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use tempfile::{Builder, PathPersistError, TempPath};
 
-/// New content for a task file that already exists.
-pub(crate) struct StagedEdit {
+/// One task file to write, with the content it should end up with.
+#[derive(Debug, PartialEq)]
+pub(crate) enum TaskEdit {
+    /// Creates a file at `node.path`, or at the next numbered name if that one is taken.
+    Create { node: TaskNode },
+    /// Replaces the file at `node.path`.
+    Replace { node: TaskNode },
+    /// Moves the file at `node.path` into `to_dir`, under a numbered name if its own is taken, and
+    /// replaces its content.
+    Move { node: TaskNode, to_dir: PathBuf },
+}
+
+/// Writes `edits` in order, and returns the tasks with their final paths.
+///
+/// Nothing changes unless every edit can be prepared: each is first written to a temporary file,
+/// and only then are they renamed into place. A rename that fails leaves the earlier ones done.
+///
+/// # Errors
+///
+/// Returns an error if a file to replace is missing or read-only, or if a directory isn't writable.
+pub(crate) fn apply(edits: Vec<TaskEdit>) -> Result<Vec<TaskNode>> {
+    let staged = edits
+        .into_iter()
+        .map(StagedEdit::new)
+        .collect::<Result<Vec<_>>>()?;
+    staged.into_iter().map(StagedEdit::commit).collect()
+}
+
+/// An edit whose content is in a temporary file, which deletes itself if it is never committed.
+struct StagedEdit {
+    edit: TaskEdit,
     temp: TempPath,
-    dest: PathBuf,
+    /// The file to replace, if the task file is a symlink. The symlink itself stays.
+    link_target: Option<PathBuf>,
 }
 
 impl StagedEdit {
-    /// Stages the content of `node` to replace the file at `node.path`.
-    ///
-    /// A symlink stays a symlink: the file it points to is the one replaced.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the file is missing or read-only, or its directory isn't writable.
-    pub(crate) fn new(node: &TaskNode) -> Result<Self> {
-        let path = &node.path;
-        let stage = || -> Result<Self> {
-            let dest = if fs::symlink_metadata(path)?.is_symlink() {
-                fs::canonicalize(path)?
-            } else {
-                path.clone()
-            };
-            // A rename would replace even a read-only file, so ask for write access here.
-            let permissions = OpenOptions::new()
-                .write(true)
-                .open(&dest)?
-                .metadata()?
-                .permissions();
-            let temp = write_temp_file(parent_dir(&dest), node, Some(permissions))?;
-            Ok(Self { temp, dest })
+    /// Writes the temporary file, and checks for anything that would stop the commit.
+    fn new(edit: TaskEdit) -> Result<Self> {
+        let (temp, link_target) = match &edit {
+            TaskEdit::Create { node } => (stage_new(node)?, None),
+            TaskEdit::Replace { node } => stage_existing(node)?,
+            TaskEdit::Move { node, to_dir } => {
+                fs::create_dir_all(to_dir)?;
+                stage_existing(node)?
+            }
         };
-        stage().wrap_err_with(|| format!("Cannot write task file {}", path.display()))
+        Ok(Self {
+            edit,
+            temp,
+            link_target,
+        })
     }
 
-    /// Moves the existing file from `from` to `to`, then replaces its content.
-    ///
-    /// In that order, a crash in between leaves one valid file with the old content.
-    pub(crate) fn commit_with_move(mut self, from: &Path, to: &Path) -> Result<()> {
-        fs::rename(from, to).wrap_err_with(|| {
-            format!(
-                "Cannot move task file {} to {}",
-                from.display(),
-                to.display()
-            )
-        })?;
-        if self.dest == from {
-            self.dest = to.to_path_buf();
-        }
-        self.commit()
-    }
-
-    /// Replaces the existing file.
-    pub(crate) fn commit(self) -> Result<()> {
-        let Self { temp, dest } = self;
-        temp.persist(&dest)
-            .wrap_err_with(|| format!("Cannot replace task file {}", dest.display()))
+    /// Renames the temporary file into place, and returns the task with its final path.
+    fn commit(self) -> Result<TaskNode> {
+        let Self {
+            edit,
+            temp,
+            link_target,
+        } = self;
+        let node = match edit {
+            TaskEdit::Create { mut node } => {
+                node.path = commit_new(temp, &node.path)?;
+                return Ok(node);
+            }
+            TaskEdit::Replace { node } => node,
+            // Moving first means that a crash in between leaves one valid file, with the old content.
+            TaskEdit::Move { mut node, to_dir } => {
+                node.path = move_file(&node.path, &to_dir)?;
+                node
+            }
+        };
+        let dest = link_target.as_ref().unwrap_or(&node.path);
+        temp.persist(dest)
+            .wrap_err_with(|| format!("Cannot replace task file {}", dest.display()))?;
+        Ok(node)
     }
 }
 
-/// Commits `edits` in order, stopping at the first failure.
-pub(crate) fn commit_all(edits: Vec<StagedEdit>) -> Result<()> {
-    edits.into_iter().try_for_each(StagedEdit::commit)
+/// Stages a file that doesn't exist yet, creating its directory if needed.
+fn stage_new(node: &TaskNode) -> Result<TempPath> {
+    let dir = parent_dir(&node.path);
+    fs::create_dir_all(dir)?;
+    write_temp_file(dir, node, None)
+        .wrap_err_with(|| format!("Cannot write a task file in {}", dir.display()))
 }
 
-/// Content for a task file that doesn't exist yet.
-pub(crate) struct StagedNewTask {
-    temp: TempPath,
+/// Stages new content for an existing file. Also returns the file it points to if it is a symlink.
+fn stage_existing(node: &TaskNode) -> Result<(TempPath, Option<PathBuf>)> {
+    let path = &node.path;
+    let stage = || -> Result<_> {
+        let link_target = if fs::symlink_metadata(path)?.is_symlink() {
+            Some(fs::canonicalize(path)?)
+        } else {
+            None
+        };
+        let dest = link_target.as_ref().unwrap_or(path);
+        // A rename would replace even a read-only file, so ask for write access here.
+        let permissions = OpenOptions::new()
+            .write(true)
+            .open(dest)?
+            .metadata()?
+            .permissions();
+        let temp = write_temp_file(parent_dir(dest), node, Some(permissions))?;
+        Ok((temp, link_target))
+    };
+    stage().wrap_err_with(|| format!("Cannot write task file {}", path.display()))
 }
 
-impl StagedNewTask {
-    /// Stages the content of `node` in `dir`. The file gets its name when it is committed.
-    pub(crate) fn new(dir: &Path, node: &TaskNode) -> Result<Self> {
-        let temp = write_temp_file(dir, node, None)
-            .wrap_err_with(|| format!("Cannot write a task file in {}", dir.display()))?;
-        Ok(Self { temp })
-    }
-
-    /// Creates the file at the first of `candidates` that isn't taken, and returns that path.
-    pub(crate) fn commit(self, candidates: impl Iterator<Item = PathBuf>) -> Result<PathBuf> {
-        let mut temp = self.temp;
-        for path in candidates {
-            match rename_to_new(temp, &path) {
-                Ok(()) => return Ok(path),
-                Err(err) if err.error.kind() == ErrorKind::AlreadyExists => temp = err.path,
-                Err(err) => {
-                    return Err(err)
-                        .wrap_err_with(|| format!("Cannot create task file {}", path.display()));
-                }
+/// Renames `temp` to `path`, or to the next numbered name that isn't taken. Returns the path used.
+fn commit_new(mut temp: TempPath, path: &Path) -> Result<PathBuf> {
+    for candidate in numbered_paths(path) {
+        match rename_to_new(temp, &candidate) {
+            Ok(()) => return Ok(candidate),
+            Err(err) if err.error.kind() == ErrorKind::AlreadyExists => temp = err.path,
+            Err(err) => {
+                return Err(err)
+                    .wrap_err_with(|| format!("Cannot create task file {}", candidate.display()));
             }
         }
-        Err(eyre!("No free filename found for the new task"))
     }
+    Err(no_free_name(path))
+}
+
+/// Moves the file at `from` into `to_dir`, and returns its new path.
+fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
+    let wanted = to_dir.join(from.file_name().unwrap_or_default());
+    let to = numbered_paths(&wanted)
+        .find(|path| !path.exists())
+        .ok_or_else(|| no_free_name(&wanted))?;
+    fs::rename(from, &to).wrap_err_with(|| {
+        format!(
+            "Cannot move task file {} to {}",
+            from.display(),
+            to.display()
+        )
+    })?;
+    Ok(to)
+}
+
+fn no_free_name(path: &Path) -> Report {
+    eyre!("No free filename found for {}", path.display())
 }
 
 /// Renames `temp` to `path`, failing with `AlreadyExists` if `path` is taken.
@@ -168,123 +216,4 @@ fn write_temp_file(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::parser::parse_task_file;
-    #[cfg(unix)]
-    use std::os::unix::fs::symlink;
-
-    const OLD: &str = "---\nid: T-1\ntitle: Old\nstatus: todo\n---\n";
-
-    /// Writes a task file at `path` and returns the task with a new title.
-    fn edited_task(path: &Path) -> Result<TaskNode> {
-        fs::write(path, OLD)?;
-        let mut node = parse_task_file(path, OLD)?;
-        node.frontmatter.title = "New".to_string();
-        Ok(node)
-    }
-
-    fn file_names(dir: &Path) -> Result<Vec<String>> {
-        let mut names = fs::read_dir(dir)?
-            .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
-            .collect::<Result<Vec<_>>>()?;
-        names.sort();
-        Ok(names)
-    }
-
-    #[test]
-    fn edit_is_invisible_until_committed() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("a.md");
-        let staged = StagedEdit::new(&edited_task(&path)?)?;
-        assert_eq!(fs::read_to_string(&path)?, OLD);
-
-        staged.commit()?;
-        assert!(fs::read_to_string(&path)?.contains("title: New"));
-        assert_eq!(file_names(dir.path())?, ["a.md"]);
-        Ok(())
-    }
-
-    #[test]
-    fn dropped_edit_leaves_nothing_behind() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("a.md");
-        drop(StagedEdit::new(&edited_task(&path)?)?);
-        assert_eq!(fs::read_to_string(&path)?, OLD);
-        assert_eq!(file_names(dir.path())?, ["a.md"]);
-        Ok(())
-    }
-
-    #[test]
-    fn new_task_skips_names_that_are_taken() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let taken = dir.path().join("a.md");
-        let free = dir.path().join("b.md");
-        let node = edited_task(&taken)?;
-
-        let staged = StagedNewTask::new(dir.path(), &node)?;
-        let path = staged.commit([taken.clone(), free.clone()].into_iter())?;
-        assert_eq!(path, free);
-        assert_eq!(fs::read_to_string(&taken)?, OLD);
-
-        let staged = StagedNewTask::new(dir.path(), &node)?;
-        assert!(staged.commit([taken, free].into_iter()).is_err());
-        assert_eq!(file_names(dir.path())?, ["a.md", "b.md"]);
-        Ok(())
-    }
-
-    #[test]
-    fn reserving_a_name_does_not_overwrite() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let taken = dir.path().join("a.md");
-        let free = dir.path().join("b.md");
-        let node = edited_task(&taken)?;
-
-        let staged = StagedNewTask::new(dir.path(), &node)?;
-        let Err(err) = reserve_and_rename(staged.temp, &taken) else {
-            panic!("should not overwrite an existing file");
-        };
-        assert_eq!(err.error.kind(), ErrorKind::AlreadyExists);
-        assert_eq!(fs::read_to_string(&taken)?, OLD);
-
-        reserve_and_rename(err.path, &free)?;
-        assert!(fs::read_to_string(&free)?.contains("title: New"));
-        assert_eq!(file_names(dir.path())?, ["a.md", "b.md"]);
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn edit_keeps_permissions_and_new_task_gets_the_usual_ones() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("a.md");
-        let node = edited_task(&path)?;
-        let usual = fs::metadata(&path)?.permissions();
-
-        let new_path = dir.path().join("b.md");
-        StagedNewTask::new(dir.path(), &node)?.commit([new_path.clone()].into_iter())?;
-        assert_eq!(fs::metadata(&new_path)?.permissions(), usual);
-
-        fs::set_permissions(&path, Permissions::from_mode(0o640))?;
-        StagedEdit::new(&node)?.commit()?;
-        assert_eq!(fs::metadata(&path)?.permissions().mode() & 0o777, 0o640);
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn edit_through_a_symlink_replaces_the_file_it_points_to() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let target = dir.path().join("target.md");
-        let link = dir.path().join("link.md");
-        let moved = dir.path().join("moved.md");
-        let mut node = edited_task(&target)?;
-        symlink(&target, &link)?;
-        node.path = link.clone();
-
-        StagedEdit::new(&node)?.commit_with_move(&link, &moved)?;
-        assert!(fs::symlink_metadata(&moved)?.is_symlink());
-        assert!(fs::read_to_string(&target)?.contains("title: New"));
-        Ok(())
-    }
-}
+mod tests;

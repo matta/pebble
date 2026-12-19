@@ -101,6 +101,15 @@ impl TaskGraph {
         }
     }
 
+    /// Adds or replaces `written` tasks and rebuilds the reverse dependency index.
+    pub(crate) fn with_written(mut self, written: Vec<TaskNode>) -> Self {
+        let written = written
+            .into_iter()
+            .map(|node| (node.frontmatter.id.clone(), node));
+        self.nodes.extend(written);
+        Self::new_with_duplicates(self.nodes, self.duplicate_ids)
+    }
+
     /// Returns true if the given ID was found in multiple files.
     pub fn is_duplicate_id(&self, task_id: &str) -> bool {
         self.duplicate_ids.contains(task_id)

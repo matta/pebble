@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-use color_eyre::eyre::{Result, eyre};
 use std::path::{Component, Path, PathBuf};
 
 /// Directory name under `tasks-dir` that holds active task files.
@@ -56,55 +55,22 @@ pub fn is_archived_path(tasks_dir: &Path, task_path: &Path) -> bool {
     classify_task_location(tasks_dir, task_path) == TaskLocation::Archive
 }
 
-/// Computes a non-colliding destination path inside `dest_dir` for `original_path`.
-///
-/// Preserves the original filename and extension when available, appending `-2`, `-3`, etc.
-/// before the extension until `exists` returns `false`.
-///
-/// # Errors
-///
-/// Returns an error if `original_path` does not have a valid file stem.
-pub fn next_available_destination_path(
-    dest_dir: &Path,
-    original_path: &Path,
-    mut exists: impl FnMut(&Path) -> bool,
-) -> Result<PathBuf> {
-    let stem = original_path
-        .file_stem()
-        .ok_or_else(|| eyre!("Invalid task path: {}", original_path.display()))?
-        .to_string_lossy();
-    let extension = original_path
+/// Yields `path`, then the same path with `-2`, `-3` and so on before the extension.
+pub(crate) fn numbered_paths(path: &Path) -> impl Iterator<Item = PathBuf> {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path
         .extension()
-        .map(|e| e.to_string_lossy())
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
         .unwrap_or_default();
-
-    let mut filename = if extension.is_empty() {
-        stem.to_string()
-    } else {
-        format!("{stem}.{extension}")
-    };
-    let mut new_path = dest_dir.join(&filename);
-    let mut counter = 2;
-
-    while exists(&new_path) {
-        filename = if extension.is_empty() {
-            format!("{stem}-{counter}")
-        } else {
-            format!("{stem}-{counter}.{extension}")
-        };
-        new_path = dest_dir.join(&filename);
-        counter += 1;
-    }
-
-    Ok(new_path)
+    (1..=u32::MAX).map(move |n| match n {
+        1 => path.to_path_buf(),
+        _ => path.with_file_name(format!("{stem}-{n}{extension}")),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use color_eyre::eyre::Result;
-    use std::collections::HashSet;
-    use std::path::PathBuf;
 
     #[test]
     fn test_classify_task_location() {
@@ -171,45 +137,21 @@ mod tests {
     }
 
     #[test]
-    fn test_next_available_destination_path() -> Result<()> {
-        let dest_dir = PathBuf::from("archive");
-        let mut mock_fs = HashSet::new();
-
-        // 1. With extension, no collision
-        let p1 = PathBuf::from("PROJ-1.md");
+    fn test_numbered_paths() {
+        let first_three =
+            |path: &str| -> Vec<PathBuf> { numbered_paths(Path::new(path)).take(3).collect() };
         assert_eq!(
-            next_available_destination_path(&dest_dir, &p1, |p| mock_fs.contains(p))?,
-            dest_dir.join("PROJ-1.md")
+            first_three("archive/PROJ-1.md"),
+            [
+                "archive/PROJ-1.md",
+                "archive/PROJ-1-2.md",
+                "archive/PROJ-1-3.md"
+            ]
+            .map(PathBuf::from)
         );
-
-        // 2. Without extension, no collision
-        let p2 = PathBuf::from("PROJ-2");
         assert_eq!(
-            next_available_destination_path(&dest_dir, &p2, |p| mock_fs.contains(p))?,
-            dest_dir.join("PROJ-2")
+            first_three("archive/PROJ-2"),
+            ["archive/PROJ-2", "archive/PROJ-2-2", "archive/PROJ-2-3"].map(PathBuf::from)
         );
-
-        // 3. With extension, with collision
-        mock_fs.insert(dest_dir.join("PROJ-1.md"));
-        assert_eq!(
-            next_available_destination_path(&dest_dir, &p1, |p| mock_fs.contains(p))?,
-            dest_dir.join("PROJ-1-2.md")
-        );
-
-        // 3b. Multiple collisions increment counter (-3)
-        mock_fs.insert(dest_dir.join("PROJ-1-2.md"));
-        assert_eq!(
-            next_available_destination_path(&dest_dir, &p1, |p| mock_fs.contains(p))?,
-            dest_dir.join("PROJ-1-3.md")
-        );
-
-        // 4. Without extension, with collision
-        mock_fs.insert(dest_dir.join("PROJ-2"));
-        assert_eq!(
-            next_available_destination_path(&dest_dir, &p2, |p| mock_fs.contains(p))?,
-            dest_dir.join("PROJ-2-2")
-        );
-
-        Ok(())
     }
 }

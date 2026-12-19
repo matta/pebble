@@ -30,5 +30,5 @@ Settled by Matt on 2026-12-18:
 
 ## Result
 
-- `task_write.rs` stages and commits task files. `add`, `update` and `check --fix` use it.
+- `add`, `update` and `check --fix` describe their changes as a list of `TaskEdit`s. `apply` in `task_write.rs` stages them all, then commits them.
 - Reopening an archived task moves the file first, then replaces its content. A crash in between leaves a closed task in `active/`, which is valid.

@@ -102,3 +102,68 @@ fn test_emit_json_to_propagates_write_errors() {
     let mut writer = FailingWriter;
     assert!(emit_json_to(&mut writer, &value).is_err());
 }
+
+/// Runs [`edit_blocked_tasks`] for task A, and returns the IDs of the edits and the final `needs` of each task.
+fn edit_blocked_by_a(
+    add: &[&str],
+    remove: &[&str],
+) -> (Vec<String>, BTreeMap<String, Vec<String>>) {
+    let mut nodes: HashMap<String, TaskNode> = [
+        make_test_node("A", TaskStatus::todo(), vec![]),
+        make_test_node("LINKED", TaskStatus::todo(), vec!["A", "X"]),
+        make_test_node("UNLINKED", TaskStatus::todo(), vec!["X"]),
+    ]
+    .into_iter()
+    .map(|node| (node.frontmatter.id.clone(), node))
+    .collect();
+    let owned = |ids: &[&str]| -> Vec<String> { ids.iter().map(|id| id.to_string()).collect() };
+
+    let edits = edit_blocked_tasks(&mut nodes, "A", &owned(add), &owned(remove));
+
+    let edited_ids = edits
+        .into_iter()
+        .map(|edit| match edit {
+            TaskEdit::Replace { node } => {
+                assert!(node.frontmatter.modified_at.is_some());
+                assert_eq!(nodes.get(&node.frontmatter.id), Some(&node));
+                node.frontmatter.id
+            }
+            other => panic!("unexpected edit: {other:?}"),
+        })
+        .collect();
+    let needs = nodes
+        .into_iter()
+        .map(|(id, node)| (id, node.frontmatter.needs))
+        .collect();
+    (edited_ids, needs)
+}
+
+#[test]
+fn test_edit_blocked_tasks_adds_and_removes() {
+    let (edited, needs) = edit_blocked_by_a(&["UNLINKED"], &["LINKED"]);
+    assert_eq!(edited, ["UNLINKED", "LINKED"]);
+    assert_eq!(needs["UNLINKED"], ["X", "A"]);
+    assert_eq!(needs["LINKED"], ["X"]);
+}
+
+#[test]
+fn test_edit_blocked_tasks_skips_tasks_that_do_not_change() {
+    let (edited, _) = edit_blocked_by_a(&["LINKED"], &["UNLINKED"]);
+    assert!(edited.is_empty());
+}
+
+#[test]
+fn test_edit_blocked_tasks_removal_wins() {
+    let both = ["LINKED", "UNLINKED"];
+    let (edited, needs) = edit_blocked_by_a(&both, &both);
+    assert_eq!(edited, ["LINKED"]);
+    assert_eq!(needs["LINKED"], ["X"]);
+    assert_eq!(needs["UNLINKED"], ["X"]);
+}
+
+#[test]
+fn test_edit_blocked_tasks_leaves_writing_the_task_itself_to_the_caller() {
+    let (edited, needs) = edit_blocked_by_a(&["A"], &[]);
+    assert!(edited.is_empty());
+    assert_eq!(needs["A"], ["A"]);
+}
