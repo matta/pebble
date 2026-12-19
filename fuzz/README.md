@@ -72,6 +72,8 @@ the bug. That test is what guards against a regression, since fuzzing does not r
 - `seeds/`: small hand-written task files that give `parse_file` a starting point. Add one when the
   parser learns new syntax. Keep them under 512 bytes, the input limit set in the `justfile`.
 - `yaml.dict`: strings the fuzzer splices into inputs.
+- `Cargo.lock`: copied from the main workspace by the `just` recipes whenever that one is newer, so
+  that fuzzing tests the dependency versions Pebble uses. Commit it when it changes.
 - `corpus/`, `artifacts/`: what past runs found. Ignored by Git, and safe to delete, though the next
   run then starts from the seeds again.
 

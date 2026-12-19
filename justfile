@@ -22,15 +22,19 @@ install:
 fuzz seconds="300": (fuzz-target "parse_file" seconds) (fuzz-target "round_trip" seconds)
 
 # Fuzz one target; extra args go to libFuzzer
-fuzz-target target seconds="300" *args:
+fuzz-target target seconds="300" *args: _fuzz-lock
     mkdir -p fuzz/corpus/{{target}}
     cargo +nightly fuzz run --sanitizer none {{target}} fuzz/corpus/{{target}} $(ls -d fuzz/seeds/{{target}} 2>/dev/null) -- \
         -max_total_time={{seconds}} -max_len=512 -timeout=10 -dict=fuzz/yaml.dict {{args}}
 
 # Run one saved input, such as a crash file
-fuzz-replay target file:
+fuzz-replay target file: _fuzz-lock
     cargo +nightly fuzz run --sanitizer none {{target}} {{file}}
 
 # Shrink a crash file
-fuzz-min target file:
+fuzz-min target file: _fuzz-lock
     cargo +nightly fuzz tmin --sanitizer none --runs 100000 {{target}} {{file}}
+
+# Fuzz the dependency versions that Pebble ships with; Cargo adds the fuzz-only ones
+_fuzz-lock:
+    test fuzz/Cargo.lock -nt Cargo.lock || cp Cargo.lock fuzz/Cargo.lock
