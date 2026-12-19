@@ -98,11 +98,25 @@ This workflow requires the following steps to be done in order:
 2. `git commit`.
 3. `git push`.
 
+### Landing Changes on Main
+Pull requests are optional. Land a change in one of two ways:
+- **Direct push**: the default for small or obvious changes. Commit on `main` or a short-lived local branch, and review on this machine.
+- **Pull request**: for changes the operator wants to read line by line. Merge with GitHub's own merge button.
+
+Before a direct push to `main`:
+1. `git fetch`, then rebase onto `origin/main`.
+2. Run the just gauntlet on the rebased commits, even if it passed before the rebase.
+3. `git push origin HEAD:main`.
+4. Check that CI passes on `main`. It runs on Linux, so it can fail where a Mac passed. Fix or revert a failure before landing anything else.
+
+Agents push to `main` only when the operator asks them to.
+
 ## Gates
 
 ### Push Gate
 - **Requirement**: `just check` must pass cleanly.
 - **Enforcement**: Agents must run `just check` and ensure it exits with code 0 before pushing any code to the repository.
+- **Pushes to `main`**: `just test` must pass too. GitHub does not block a direct push by the operator, or by an agent using the operator's login, so nothing else checks the code first.
 
 ### Process Gate Enforcement
 Before marking a Pebble task complete for implementation work, agents must verify:
