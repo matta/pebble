@@ -89,6 +89,16 @@ Timestamps are RFC 3339 and are written back in UTC. One whose year falls outsid
 
 Valid values for `priority` are `0..99` (lower number = higher priority). Values outside this range are rejected as schema errors by the CLI. Tasks with no `priority` sort after all prioritized tasks in sort operations.
 
+## Tags
+
+A tag is one or more words joined by single hyphens, where a word is lowercase ASCII letters and digits (`a-z`, `0-9`). `agent-ux`, `rfc006` and `2026` are tags. `Agent UX`, `agent_ux` and `-agent` are not. Each tag has one spelling, so tags are compared exactly.
+
+* **`pebble check`** reports any other tag as a finding and exits non-zero.
+* **Commands that add a tag** reject any other tag with a usage error, and write nothing. The error suggests a valid spelling if there is one.
+* **Other commands** still read a task with an invalid tag, so that it can be found and fixed. A blank tag is the exception: it makes the file invalid.
+
+Not enforced yet, except for blank tags: see `pebl-n4rgzy0laoc`.
+
 ## Unknown Frontmatter Fields
 
 Unknown frontmatter keys are **not** fatal for normal reads and are never removed by `pebble check --fix`:
