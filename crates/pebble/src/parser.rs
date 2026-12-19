@@ -1,5 +1,5 @@
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 use color_eyre::eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
@@ -12,7 +12,7 @@ use std::result::Result as StdResult;
 
 /// Structured parse failure returned when a task file cannot be parsed or validated.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ParseTaskError {
+pub struct ParseTaskError {
     /// 1-based line number in the task file, when known.
     pub line: Option<usize>,
     /// Machine-readable diagnostic error code.
@@ -55,13 +55,19 @@ fn parse_optional_datetime(
 ) -> StdResult<Option<DateTime<Utc>>, ParseTaskError> {
     value
         .map(|raw| {
-            DateTime::parse_from_rfc3339(&raw)
-                .map(|dt| dt.with_timezone(&Utc))
-                .map_err(|err| ParseTaskError {
-                    line: None,
-                    code: "invalid_frontmatter".to_string(),
-                    message: format!("Invalid '{}' datetime '{}': {}", field, raw, err),
-                })
+            let invalid = |reason: String| ParseTaskError {
+                line: None,
+                code: "invalid_frontmatter".to_string(),
+                message: format!("Invalid '{field}' datetime '{raw}': {reason}"),
+            };
+            let utc = DateTime::parse_from_rfc3339(&raw)
+                .map_err(|err| invalid(err.to_string()))?
+                .with_timezone(&Utc);
+            // The UTC offset can move the year out of the range RFC 3339 can write back.
+            if !(0..=9999).contains(&utc.year()) {
+                return Err(invalid("year is outside 0000-9999 in UTC".to_string()));
+            }
+            Ok(utc)
         })
         .transpose()
 }
@@ -210,10 +216,7 @@ fn extract_body_and_suffix(content: &str, end_idx: usize) -> (&str, &str) {
 /// Returns [`ParseTaskError`] if frontmatter delimiters are missing or invalid, the YAML fails
 /// strict YAML 1.2 parsing (including duplicate keys, anchors, aliases, merge keys, explicit
 /// tags, or multi-document streams), or required/known field validation fails.
-pub(crate) fn parse_task_file_detailed(
-    path: &Path,
-    content: &str,
-) -> StdResult<TaskNode, ParseTaskError> {
+pub fn parse_task_file_detailed(path: &Path, content: &str) -> StdResult<TaskNode, ParseTaskError> {
     if content.starts_with('\u{FEFF}') {
         return Err(ParseTaskError {
             line: Some(1),

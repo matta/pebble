@@ -1,0 +1,32 @@
+[package]
+name = "pebble-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+chrono = "0.4.43"
+libfuzzer-sys = "0.4"
+pebble = { path = "../crates/pebble" }
+serde_json = "1.0.149"
+
+# Its own workspace, so stable builds of the main one never compile it.
+[workspace]
+
+[[bin]]
+name = "parse_file"
+path = "fuzz_targets/parse_file.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "round_trip"
+path = "fuzz_targets/round_trip.rs"
+test = false
+doc = false
+bench = false
