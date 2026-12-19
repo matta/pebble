@@ -13,7 +13,7 @@ fn test_show_path_only_relative() {
         .args(["show", "PROJ-1", "--path-only"])
         .assert()
         .success()
-        .stdout(predicate::eq("PROJ-1.md\n"));
+        .stdout(predicate::eq("tasks/PROJ-1.md\n"));
 }
 
 #[test]

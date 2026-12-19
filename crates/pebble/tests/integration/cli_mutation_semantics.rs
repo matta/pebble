@@ -161,7 +161,7 @@ resolved_at: "{now}"
         .expect("archived should be an array");
     assert_eq!(archived.len(), 1, "Expected 1 task to be archived");
     assert_eq!(archived[0]["id"], "PROJ-old");
-    assert_eq!(archived[0]["moved_to"], "archive/PROJ-old-2.md");
+    assert_eq!(archived[0]["moved_to"], "tasks/archive/PROJ-old-2.md");
 
     assert!(!env.tasks_dir.join("PROJ-old.md").exists());
     assert!(env.tasks_dir.join("PROJ-new.md").exists());
