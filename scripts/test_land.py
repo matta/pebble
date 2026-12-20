@@ -1,28 +1,45 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
-# dependencies = []
+# requires-python = ">=3.9"
+# dependencies = ["pytest", "pytest-xdist"]
 # ///
-"""Integration tests for scripts/land.py against real temporary Git repositories."""
+"""Integration tests for scripts/land.py against real temporary Git repositories.
+
+They run in parallel, because each one starts dozens of processes. To run some of
+them: `uv run scripts/test_land.py -k conflict`.
+"""
 
 from __future__ import annotations
 
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAND_SCRIPT = REPO_ROOT / "scripts" / "land.py"
 
+# Keep the developer's Git settings out, such as commit signing or merge.ff, and
+# any GIT_DIR that a hook sets, which would point these tests at the real repo.
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+ENV |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+# On macOS, /usr/bin/git is a launcher that more than doubles the time of each
+# call. Put the directory of the real git first.
+GIT_BIN = subprocess.run(
+    ("git", "--exec-path"), check=True, text=True, capture_output=True
+).stdout.strip()
+ENV["PATH"] = GIT_BIN + os.pathsep + ENV["PATH"]
+
 
 def run(
     *args: str,
     cwd: Path,
     check: bool = True,
-    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         args,
@@ -30,7 +47,7 @@ def run(
         check=check,
         text=True,
         capture_output=True,
-        env=env,
+        env=ENV,
     )
 
 
@@ -74,9 +91,7 @@ class TempRepo:
         content = (
             "gauntlet:\n"
             + "\n".join(f"    {line}" for line in body.splitlines())
-            + "\n\n"
-            + "land:\n"
-            + f"    {sys.executable} scripts/land.py\n"
+            + "\n"
         )
         (target_repo / "justfile").write_text(content, encoding="utf-8")
 
@@ -108,6 +123,12 @@ class TempRepo:
         sha = self.commit_file(rel_path, content, message, repo=other)
         git("push", "origin", "main", cwd=other)
         return sha
+
+    def origin_main(self) -> str:
+        return self.rev_parse("refs/heads/main", repo=self.origin)
+
+    def origin_subjects(self, *args: str) -> list[str]:
+        return git("log", "--format=%s", *args, "main", cwd=self.origin).stdout.splitlines()
 
     def run_land(
         self,
@@ -269,8 +290,13 @@ class LandTest(unittest.TestCase):
         git("add", "scripts/land.py", cwd=repo.work)
         git("commit", "-m", "add land script", cwd=repo.work)
 
-        # Exercise the `just land` entry point end to end.
-        res = run("just", "land", cwd=repo.work, check=False)
+        # Run the recipe from the real justfile. The gauntlet is still the fake one,
+        # because land.py runs `just gauntlet` in the temporary repository.
+        res = run(
+            "just", "--justfile", str(REPO_ROOT / "justfile"),
+            "--working-directory", str(repo.work), "land",
+            cwd=repo.work, check=False,
+        )  # fmt: skip
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(repo.current_branch(), "main")
         self.assertTrue((repo.work / "scripts" / "land.py").exists())
@@ -373,6 +399,15 @@ class LandTest(unittest.TestCase):
             origin_before,
         )
 
+        # Follow the advice in the error, then land again.
+        git("merge", "origin/main", cwd=repo.work, check=False)
+        repo.commit_file("shared.txt", "both versions\n", "resolve conflict")
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            repo.origin_subjects("--first-parent"), ["Merge branch 'feat'", "main edit", "init"]
+        )
+
     def test_land_branch_gauntlet_failure_returns_and_leaves_main_unmoved(self) -> None:
         repo = TempRepo(self.tmp)
         main_before = repo.rev_parse("refs/heads/main")
@@ -386,7 +421,13 @@ class LandTest(unittest.TestCase):
         self.assertIn("gauntlet failed", res.stderr)
         self.assertEqual(repo.current_branch(), "feat")
         self.assertEqual(repo.rev_parse("refs/heads/main"), main_before)
-        self.assertEqual(repo.rev_parse("refs/remotes/origin/main"), main_before)
+        self.assertEqual(repo.origin_main(), main_before)
+
+        repo.set_gauntlet("@echo GAUNTLET_OK")
+        git("commit", "-am", "fix gauntlet", cwd=repo.work)
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("fix gauntlet", repo.origin_subjects())
 
     def test_land_branch_gauntlet_dirty_file_carried_back_to_branch(self) -> None:
         repo = TempRepo(self.tmp)
@@ -468,6 +509,7 @@ class LandTest(unittest.TestCase):
 
         git("switch", "-c", "feat", cwd=repo.work)
         # During the gauntlet, simulate someone else pushing to origin/main.
+        # The second push has nothing to send, so landing again succeeds.
         repo.set_gauntlet(f"git -C {other} push origin main")
         git("add", "justfile", cwd=repo.work)
         git("commit", "-m", "feat racing with origin", cwd=repo.work)
@@ -480,7 +522,186 @@ class LandTest(unittest.TestCase):
             run("git", "rev-parse", "refs/heads/main", cwd=repo.origin).stdout.strip(),
             racer_sha,
         )
+        # Git's own hint says to run `git pull`, which is wrong here.
+        self.assertIn("run 'just land' again", res.stderr)
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            repo.origin_subjects("--first-parent"),
+            ["Merge branch 'feat'", "concurrent push", "init"],
+        )
+
+    def test_land_main_gauntlet_failure_pushes_nothing(self) -> None:
+        repo = TempRepo(self.tmp)
+        origin_before = repo.origin_main()
+        repo.set_gauntlet("exit 1")
+        git("commit", "-am", "break gauntlet", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("gauntlet failed", res.stderr)
+        self.assertEqual(repo.origin_main(), origin_before)
+
+    def test_land_main_gauntlet_dirty_file_pushes_nothing(self) -> None:
+        repo = TempRepo(self.tmp)
+        origin_before = repo.origin_main()
+        repo.set_gauntlet("echo generated > generated.lock")
+        git("commit", "-am", "gauntlet writes a file", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("gauntlet changed files", res.stderr)
+        self.assertEqual(repo.origin_main(), origin_before)
+
+    def test_land_main_rejects_origin_merged_into_main(self) -> None:
+        """After `git pull` on a diverged main, its first parent is the local commit."""
+        repo = TempRepo(self.tmp)
+        repo.commit_file("local.txt", "l\n", "local commit")
+        origin_before = repo.push_from_other_clone("remote.txt", "r\n", "remote commit")
+        git("pull", "--no-rebase", "--no-edit", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("git reset --hard origin/main", res.stderr)
+        self.assertEqual(repo.origin_main(), origin_before)
+
+        # Follow the advice in the error, then land again.
+        git("branch", "moved", cwd=repo.work)
+        git("reset", "--hard", "origin/main", cwd=repo.work)
+        git("switch", "moved", cwd=repo.work)
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            repo.origin_subjects("--first-parent"),
+            ["Merge branch 'moved'", "remote commit", "init"],
+        )
+
+    def test_land_main_rejects_commit_made_during_gauntlet(self) -> None:
+        repo = TempRepo(self.tmp)
+        origin_before = repo.origin_main()
+        repo.set_gauntlet("git commit --allow-empty -m untested")
+        git("commit", "-am", "tested", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("HEAD moved", res.stderr)
+        self.assertEqual(repo.origin_main(), origin_before)
+
+    def test_land_branch_rejects_commit_made_during_gauntlet(self) -> None:
+        repo = TempRepo(self.tmp)
+        origin_before = repo.origin_main()
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.set_gauntlet("git commit --allow-empty -m untested")
+        git("commit", "-am", "tested", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("HEAD moved", res.stderr)
+        self.assertEqual(repo.origin_main(), origin_before)
+        # Leaving would drop the commit, since it is on no branch.
+        self.assertEqual(
+            git("log", "-1", "--format=%s", cwd=repo.work).stdout.strip(), "untested"
+        )
+
+    def test_land_branch_rejects_branch_switch_during_gauntlet(self) -> None:
+        """Someone sharing this checkout switches branches while the gauntlet runs."""
+        repo = TempRepo(self.tmp)
+        origin_before = repo.origin_main()
+        git("switch", "-c", "other", cwd=repo.work)
+        repo.commit_file("other.txt", "o\n", "unfinished work")
+
+        for name, gauntlet in (
+            ("passes", "git switch other"),
+            ("fails", "git switch other && exit 1"),
+        ):
+            with self.subTest(gauntlet=name):
+                git("switch", "-c", f"feat-{name}", "main", cwd=repo.work)
+                repo.set_gauntlet(gauntlet)
+                git("commit", "-am", "feat", cwd=repo.work)
+
+                res = repo.run_land()
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("HEAD moved", res.stderr)
+                self.assertEqual(repo.origin_main(), origin_before)
+                self.assertEqual(repo.current_branch(), "other")
+
+    def test_land_branch_ignores_tag_with_same_name(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        git("tag", "feat", cwd=repo.work)
+        repo.commit_file("feat.txt", "f\n", "newest commit")
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("newest commit", repo.origin_subjects())
+
+    def test_land_branch_fetch_failure_stays_on_branch(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.commit_file("feat.txt", "f\n", "feat commit")
+        # Pushing still works, so this fails only if the fetch result is checked.
+        git("remote", "set-url", "--push", "origin", str(repo.origin), cwd=repo.work)
+        git("remote", "set-url", "origin", str(self.tmp / "missing.git"), cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertEqual(repo.current_branch(), "feat")
+        self.assertNotIn("feat commit", repo.origin_subjects())
+
+        git("remote", "set-url", "origin", str(repo.origin), cwd=repo.work)
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("feat commit", repo.origin_subjects())
+
+    def test_land_branch_reports_failure_after_push(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        # Local main gets a commit during the gauntlet, so it can't fast-forward.
+        repo.set_gauntlet(
+            "git update-ref refs/heads/main $(git commit-tree -p main -m racer main:)"
+        )
+        git("commit", "-am", "feat commit", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("ALREADY pushed", res.stderr)
+        self.assertIn("feat commit", repo.origin_subjects())
+
+    def test_land_branch_interrupted_returns_to_branch(self) -> None:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=sig.name), tempfile.TemporaryDirectory() as tmp:
+                repo = TempRepo(Path(tmp))
+                origin_before = repo.origin_main()
+                started = Path(tmp) / "started"
+                git("switch", "-c", "feat", cwd=repo.work)
+                repo.set_gauntlet(f"touch {started} && sleep 30")
+                git("commit", "-am", "slow gauntlet", cwd=repo.work)
+
+                # Signal the whole process group, as a terminal does.
+                proc = subprocess.Popen(
+                    (sys.executable, "scripts/land.py"),
+                    cwd=repo.work,
+                    env=ENV,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                    # A test run in the background can inherit an ignored SIGINT.
+                    preexec_fn=lambda: signal.signal(sig, signal.SIG_DFL),
+                )
+                deadline = time.monotonic() + 20
+                while not started.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(started.exists(), "gauntlet did not start")
+                self.assertEqual(repo.current_branch(), "")
+                os.killpg(proc.pid, sig)
+
+                self.assertEqual(proc.wait(timeout=20), 128 + sig)
+                self.assertEqual(repo.current_branch(), "feat")
+                self.assertEqual(repo.origin_main(), origin_before)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import pytest
+
+    raise SystemExit(pytest.main([__file__, "-n", "auto", *sys.argv[1:]]))

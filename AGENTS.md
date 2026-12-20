@@ -108,7 +108,7 @@ Landing onto `main`:
 - It stops if there is uncommitted work, or if local `main` has unpushed commits. Land those first by running `just land` on `main`.
 - Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).
 - If the merge conflicts, run `git merge origin/main` on the branch, resolve and commit, then run `just land` again.
-- If you modify `scripts/land.py` or `scripts/test_land.py`, run `just test-land` (it is separate from `just test` so it doesn't slow down normal commits, and CI runs it too).
+- If you modify `scripts/land.py` or `scripts/test_land.py`, run `just test-land` (needs `uv`). Neither `just test` nor CI runs these tests.
 
 Agents merge into `main`, push to `origin/main`, or run `just land` only when the operator asks them to.
 

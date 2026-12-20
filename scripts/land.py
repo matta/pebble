@@ -1,8 +1,4 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.12"
-# dependencies = []
-# ///
+#!/usr/bin/env python3
 """Land the current branch on main, or push unpushed commits on main.
 
 Rules to keep when changing this script:
@@ -13,7 +9,9 @@ Rules to keep when changing this script:
    see the branch as already merged although origin/main doesn't have it.
 2. What is pushed is exactly the commit that the gauntlet tested.
 3. Any failure before the push returns to the starting branch (aborting any
-   in-progress merge first), so that the same command can be run again.
+   in-progress merge first), so that the same command can be run again. The
+   exception is when someone else moved HEAD in this checkout during the
+   gauntlet: then it is left where they put it.
 4. Main's first parent is always the previous main, so that
    `git log --first-parent main` lists landings.
 5. Nothing is forced. If someone else pushes during the gauntlet, our push is
@@ -23,12 +21,16 @@ Rules to keep when changing this script:
 Refs are fully qualified (`refs/heads/...`, `refs/remotes/origin/main`) where
 git accepts them, because git resolves bare names to tags first. `git switch`
 is the exception: it takes a bare branch name and always resolves a branch.
+
+Use only the standard library and Python 3.9, the version that macOS ships, so
+that a plain `python3` can run this.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -51,6 +53,20 @@ class LandError(Exception):
 
 class GauntletDirtyError(LandError):
     """Raised when `just gauntlet` succeeds but leaves modified/untracked files."""
+
+
+class HeadMovedError(LandError):
+    """Raised when someone commits or switches branches here during the gauntlet."""
+
+
+class Interrupted(KeyboardInterrupt):
+    """A signal asked us to stop. As a KeyboardInterrupt, it makes `subprocess`
+    give a running git a moment to exit and remove its lock files.
+    """
+
+    def __init__(self, signum: int) -> None:
+        super().__init__()
+        self.signum = signum
 
 
 @dataclass(frozen=True)
@@ -137,8 +153,21 @@ def worktree_of(branch: str) -> WorktreeInfo | None:
     return None
 
 
-def run_gauntlet() -> None:
+def run_gauntlet() -> str:
+    """Run the gauntlet on HEAD and return the commit that it tested.
+
+    Push the returned commit, never HEAD or a branch: either can move while the
+    gauntlet runs, because people and agents share this checkout.
+    """
+    tested = rev_parse("HEAD")
     res = subprocess.run(GAUNTLET_CMD, check=False)
+    # Check this first: if HEAD moved, the other results say nothing about `tested`.
+    if rev_parse("HEAD") != tested:
+        raise HeadMovedError(
+            f"HEAD moved away from {tested[:12]} during the gauntlet, so someone else is using "
+            "this checkout; nothing was pushed, and HEAD was left where it is. "
+            "Switch back to the branch you are landing, then land again"
+        )
     if res.returncode != 0:
         raise LandError("gauntlet failed; nothing was pushed")
 
@@ -149,6 +178,16 @@ def run_gauntlet() -> None:
         short = git("status", "--short", "--untracked-files=normal").stdout
         sys.stderr.write(short)
         raise GauntletDirtyError("the gauntlet changed files; nothing was pushed")
+    return tested
+
+
+def push_to_main(commit: str) -> None:
+    res = git("push", "origin", f"{commit}:{MAIN_REF}", check=False, capture=False)
+    if res.returncode != 0:
+        raise LandError(
+            "the push failed. If origin/main moved, run 'just land' again; "
+            "don't follow git's hint to run 'git pull'"
+        )
 
 
 def return_to(branch: str) -> bool:
@@ -176,21 +215,24 @@ def land_main() -> None:
             "nothing to land: local main is behind origin/main; run 'git pull --ff-only'"
         )
 
-    # Don't merge origin/main into main here: first parent would be local commits.
-    if not is_ancestor(ORIGIN_MAIN_REF, MAIN_REF):
+    # Being an ancestor isn't enough. After `git pull` merges origin/main into a
+    # diverged main, origin/main is an ancestor but no longer a first parent.
+    first_parents = git("rev-list", "--first-parent", MAIN_REF).stdout.split()
+    if rev_parse(ORIGIN_MAIN_REF) not in first_parents:
         raise LandError(
-            "local main has diverged from origin/main; move local commits to a branch "
+            "local main has diverged from origin/main, or had origin/main merged into it; "
+            "move local commits to a branch "
             "(git branch <name> && git reset --hard origin/main), switch to it, and run 'just land'"
         )
 
     try:
-        run_gauntlet()
+        tested = run_gauntlet()
     except GauntletDirtyError:
         raise LandError(
             "the gauntlet changed files; nothing was pushed. Commit the changes, then land again"
         ) from None
 
-    git("push", "origin", f"{MAIN_REF}:{MAIN_REF}", capture=False)
+    push_to_main(tested)
     print("Landed main on origin/main.")
 
 
@@ -239,10 +281,11 @@ def land_branch(branch: str) -> None:
                 "resolve and commit, then land again"
             )
 
-        run_gauntlet()
-        landed_sha = rev_parse("HEAD")
-        git("push", "origin", f"HEAD:{MAIN_REF}", capture=False)
+        landed_sha = run_gauntlet()
+        push_to_main(landed_sha)
         pushed = True
+    except HeadMovedError:
+        raise
     except GauntletDirtyError:
         returned = return_to(branch)
         if returned:
@@ -289,12 +332,33 @@ def land_branch(branch: str) -> None:
     print(f"Delete the branch when ready: git branch -d {branch}")
 
 
+def stop_on_signals() -> None:
+    """Turn signals into exceptions, so that a killed landing still cleans up.
+
+    By default Python does this only for Ctrl-C. SIGTERM (such as an agent's
+    command timeout) and SIGHUP (a closed terminal) would end it on the spot.
+    """
+    signals = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
+    # Keep ignoring what the caller ignores, such as SIGHUP under nohup.
+    signals = [s for s in signals if signal.getsignal(s) != signal.SIG_IGN]
+
+    def handler(signum: int, _frame: object) -> None:
+        # Don't let a second signal interrupt the cleanup.
+        for s in signals:
+            signal.signal(s, signal.SIG_IGN)
+        raise Interrupted(signum)
+
+    for s in signals:
+        signal.signal(s, handler)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="just land",
         description="Land the current branch onto main (--no-ff, gauntlet, push).",
     )
     parser.parse_args(argv)
+    stop_on_signals()
 
     try:
         repo_root = Path(git("rev-parse", "--show-toplevel").stdout.strip())
@@ -315,8 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     except LandError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
-        return 130
+    except Interrupted as exc:
+        return 128 + exc.signum
     return 0
 
 

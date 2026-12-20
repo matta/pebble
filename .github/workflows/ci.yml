@@ -41,6 +41,3 @@ jobs:
 
       - name: Unit Tests
         run: just test
-
-      - name: Land Script Tests
-        run: python3 scripts/test_land.py -v
