@@ -1,8 +1,10 @@
 ---
 id: pebl-vjg3127qe8k
 title: Restrict task IDs and generated filenames to safe characters
-status: todo
+status: done
 created_at: 2026-12-20T02:55:00.609098+00:00
+modified_at: 2026-12-20T17:39:18.983017+00:00
+resolved_at: 2026-12-20T17:39:18.982967+00:00
 tags:
   - cli
 ---
@@ -24,17 +26,19 @@ Made by the user on 2026-12-19:
 
 - Hardening tags, IDs and the filenames that Pebble chooses is enough for now. Tags are `pebl-n4rgzy0laoc`. Other invisible text in output is deferred to its own task.
 
-## Open questions
+Made by the user on 2026-12-20:
 
-- Which characters may an ID have? Claude suggests ASCII letters, digits, `-` and `_`, starting with a letter or digit. Uppercase has to stay, because the help for `init` uses `PROJ` as an example. Every ID in this repository fits.
-- What happens to a bad ID in a file? Claude suggests the same as for tags: `check` fails, and other commands still work.
-- What happens to a bad `issue-prefix`? Claude suggests that `init` and `add` refuse it with an error, and `check` reports it.
+- Task IDs must start with an ASCII letter or digit and contain only ASCII letters, digits, `-`, and `_` (`[A-Za-z0-9][A-Za-z0-9_-]*`). Underscore is kept for task IDs so historical nanoid IDs such as `pebl-fFdi_z` remain valid.
+- `issue-prefix` must start with an ASCII letter or digit and contain only ASCII letters, digits, and `-` (`[A-Za-z0-9][A-Za-z0-9-]*`, no `_`).
+- A bad non-blank ID in an existing task file is reported by `pebble check` (exit 1; `check --fix` is report-only and never rewrites IDs), while other commands still load and work on the task. Blank IDs remain load errors.
+- A bad `issue-prefix` is rejected by `init --issue-prefix` with a usage error (exit 2), refused by `add` and by `init` when creating a first task from an existing config, and reported as a finding by `pebble check` (exit 1). Read commands still work.
+- Windows reserved device names in `slugify` (`con`, `prn`, `aux`, `nul`, `com0`–`com9`, `lpt0`–`lpt9`) append `-task` (e.g. `con` -> `con-task`).
 
 ## Checklist
 
-- [ ] Get the user's answers
-- [ ] Write the failing tests first
-- [ ] Report bad IDs in `pebble check`
-- [ ] Refuse a bad `issue-prefix`
-- [ ] Avoid names that Windows reserves in `slugify`
-- [ ] Specify the rule in `docs/schema.md` and `docs/cli-contract.md`
+- [x] Get the user's answers
+- [x] Write the failing tests first
+- [x] Report bad IDs in `pebble check`
+- [x] Refuse a bad `issue-prefix`
+- [x] Avoid names that Windows reserves in `slugify`
+- [x] Specify the rule in `docs/schema.md` and `docs/cli-contract.md`

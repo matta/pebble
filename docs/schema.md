@@ -90,6 +90,10 @@ Timestamps are RFC 3339 and are written back in UTC.
 
 Valid values for `priority` are `0..99` (lower number = higher priority). Values outside this range are rejected as schema errors by the CLI. Tasks with no `priority` sort after all prioritized tasks in sort operations.
 
+## Task IDs
+
+A task `id` is immutable and non-blank. A valid `id` starts with an ASCII letter or digit (`A-Z`, `a-z`, `0-9`) and contains only ASCII letters, digits, `-`, and `_`. `PROJ-123` and `pebl-fFdi_z` are valid IDs; `-bad`, `a b`, and IDs with non-ASCII or invisible characters are not.
+
 ## Tags
 
 A tag is one or more words joined by single hyphens, where a word is lowercase ASCII letters and digits (`a-z`, `0-9`). `agent-ux`, `rfc006` and `2026` are tags. `Agent UX`, `agent_ux` and `-agent` are not. Each tag has one spelling, so tags are compared exactly.

@@ -252,27 +252,9 @@ fn test_init_json_lists_created_paths() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn test_init_escapes_special_characters_in_config_toml() {
-    for prefix in [r#"a"b"#, r#"a\b"#, "a\nb", r#"a"b\c"#] {
-        let (_temp, root) = temp_root();
-        stderr_of(&root, &["init", "--issue-prefix", prefix]);
-
-        let output = pebble(&root, &["config", "get", "issue-prefix"]);
-        assert!(
-            output.status.success(),
-            "prefix {prefix:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout),
-            format!("{prefix}\n"),
-            "prefix {prefix:?}"
-        );
-        assert_eq!(stderr_of(&root, &["check"]), "", "prefix {prefix:?}");
-    }
-
-    #[cfg(unix)]
     for dir in [r#"ta"sks"#, r#"ta\sks"#, "ta\nsks"] {
         let (_temp, root) = temp_root();
         stderr_of(&root, &["init", "--dir", dir]);

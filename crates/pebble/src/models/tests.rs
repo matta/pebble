@@ -316,6 +316,41 @@ fn test_trim_body_keeps_only_the_indentation_of_the_first_line() {
 }
 
 #[test]
+fn test_is_valid_id() {
+    for valid in [
+        "a",
+        "Z",
+        "0",
+        "PROJ-123",
+        "pebl-fFdi_z",
+        "pebl--yb8d4",
+        "A_B-1",
+    ] {
+        assert!(is_valid_id(valid), "expected valid id: {valid:?}");
+    }
+
+    for invalid in [
+        "",
+        " ",
+        "-",
+        "_",
+        "-abc",
+        "_abc",
+        "a b",
+        "a/b",
+        "a/../b",
+        "a.b",
+        "demo-r2s\u{009b}",
+        "demo\u{200b}r2s",
+        "demo\u{00a0}r2s",
+        "pebl-\u{0430}bc",
+        "a\nb",
+    ] {
+        assert!(!is_valid_id(invalid), "expected invalid id: {invalid:?}");
+    }
+}
+
+#[test]
 fn test_is_valid_tag() {
     for valid in ["a", "0", "agent-ux", "rfc006", "2026", "a-1-b", "x-y-z"] {
         assert!(is_valid_tag(valid), "expected valid tag: {valid:?}");

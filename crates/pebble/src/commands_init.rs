@@ -3,7 +3,7 @@
 use crate::commands::{emit_json, load_config};
 use crate::commands_add::new_task;
 use crate::commands_guide::KEY_RULES;
-use crate::config::{Config, validate_tasks_dir};
+use crate::config::{Config, validate_issue_prefix, validate_tasks_dir};
 use crate::graph::loader::format_load_failure;
 use crate::graph::scan_tasks_dir;
 use crate::models::{TaskStatus, UsageError};
@@ -56,6 +56,9 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
     let has_tasks = scan.detected > 0;
     if !has_tasks && !scan.errors.is_empty() {
         return Err(format_load_failure(&scan));
+    }
+    if !has_tasks {
+        validate_issue_prefix(&config.issue_prefix)?;
     }
 
     let mut created = Vec::new();
@@ -111,6 +114,7 @@ fn new_config(issue_prefix: Option<String>, dir: Option<PathBuf>) -> Result<Conf
         tasks_dir: dir.unwrap_or(defaults.tasks_dir),
         ..defaults
     };
+    validate_issue_prefix(&config.issue_prefix).map_err(|err| UsageError(err.to_string()))?;
     validate_tasks_dir(&config.tasks_dir).map_err(|err| UsageError(err.to_string()))?;
     if config.tasks_dir.to_str().is_none() {
         return Err(UsageError(format!(
@@ -128,7 +132,8 @@ fn existing_config(current_dir: &Path, input: RunInitInput, default_path: &Path)
     let path = input
         .config_file
         .unwrap_or_else(|| default_path.to_path_buf());
-    let (config, _) = load_config(&path, is_explicit)?;
+    let loaded = load_config(&path, is_explicit)?;
+    let config = loaded.config;
 
     let ignored: Vec<&str> = [
         input.issue_prefix.map(|_| "--issue-prefix"),

@@ -106,6 +106,76 @@ pub fn validate_tasks_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Returns whether `prefix` starts with an ASCII letter or digit and contains only ASCII letters,
+/// digits, and `-`.
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::config::is_valid_issue_prefix;
+/// assert!(is_valid_issue_prefix("issue"));
+/// assert!(is_valid_issue_prefix("PROJ"));
+/// assert!(is_valid_issue_prefix("my-proj-2"));
+/// assert!(!is_valid_issue_prefix(""));
+/// assert!(!is_valid_issue_prefix("-proj"));
+/// assert!(!is_valid_issue_prefix("my_proj"));
+/// assert!(!is_valid_issue_prefix("a b"));
+/// ```
+pub fn is_valid_issue_prefix(prefix: &str) -> bool {
+    let mut bytes = prefix.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    first.is_ascii_alphanumeric() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Validates that `prefix` is safe for generated task IDs.
+///
+/// # Errors
+///
+/// Returns an error if `prefix` is empty, does not start with an ASCII letter or digit, or
+/// contains characters other than ASCII letters, digits, and `-`.
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::config::validate_issue_prefix;
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// assert!(validate_issue_prefix("PROJ").is_ok());
+/// assert!(validate_issue_prefix("my-proj").is_ok());
+/// assert!(validate_issue_prefix("my_proj").is_err());
+/// assert!(validate_issue_prefix("").is_err());
+/// # Ok(())
+/// # }
+/// ```
+pub fn validate_issue_prefix(prefix: &str) -> Result<()> {
+    if is_valid_issue_prefix(prefix) {
+        return Ok(());
+    }
+    Err(eyre!(
+        "Configuration error: 'issue-prefix' must start with an ASCII letter or digit and contain only ASCII letters, digits, and '-'. Found: '{prefix}'"
+    ))
+}
+
+/// An `issue-prefix` value in a config file that isn't allowed for generated IDs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InvalidIssuePrefix {
+    /// The config file that holds the invalid `issue-prefix`.
+    pub file: PathBuf,
+    /// The 1-based line of the `issue-prefix` key.
+    pub line: usize,
+    /// The configured value.
+    pub value: String,
+}
+
+fn line_of_offset(text: &str, byte_offset: usize) -> usize {
+    1 + text
+        .bytes()
+        .take(byte_offset)
+        .filter(|byte| *byte == b'\n')
+        .count()
+}
+
 /// A key in a config file that this version of pebble doesn't know.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownConfigKey {
@@ -132,16 +202,41 @@ pub fn find_unknown_config_keys(file: &Path, toml_str: &str) -> Result<Vec<Unkno
         .filter(|key| !CONFIG_KEYS.contains(&key.get_ref().as_ref()))
         .map(|key| UnknownConfigKey {
             file: file.to_path_buf(),
-            line: 1 + toml_str
-                .bytes()
-                .take(key.span().start)
-                .filter(|byte| *byte == b'\n')
-                .count(),
+            line: line_of_offset(toml_str, key.span().start),
             key: key.get_ref().to_string(),
         })
         .collect();
     unknown.sort_by_key(|unknown| unknown.line);
     Ok(unknown)
+}
+
+/// Returns the invalid `issue-prefix` entry in `toml_str`, if `config.issue_prefix` is invalid.
+///
+/// [`parse_config`] accepts any string for `issue-prefix` so that read commands still work;
+/// `pebble check` uses this function to report invalid values with their config file line.
+///
+/// # Errors
+///
+/// Returns an error if the TOML string cannot be parsed.
+pub fn find_invalid_issue_prefix(
+    file: &Path,
+    toml_str: &str,
+    config: &Config,
+) -> Result<Option<InvalidIssuePrefix>> {
+    if is_valid_issue_prefix(&config.issue_prefix) {
+        return Ok(None);
+    }
+    let table = DeTable::parse(toml_str)?;
+    let line = table
+        .get_ref()
+        .keys()
+        .find(|key| key.get_ref().as_ref() == ISSUE_PREFIX_KEY)
+        .map_or(1, |key| line_of_offset(toml_str, key.span().start));
+    Ok(Some(InvalidIssuePrefix {
+        file: file.to_path_buf(),
+        line,
+        value: config.issue_prefix.clone(),
+    }))
 }
 
 /// Parses configuration from a TOML string, validating path constraints.
@@ -292,5 +387,61 @@ mod tests {
         // Should return None when there is no .pebble dir
         let empty_temp = tempfile::tempdir().expect("Failed to create second temp dir");
         assert_eq!(find_project_root(empty_temp.path()), None);
+    }
+
+    #[test]
+    fn test_is_valid_issue_prefix() {
+        for valid in ["issue", "PROJ", "pebl", "a", "0", "my-proj-2", "A-1"] {
+            assert!(
+                is_valid_issue_prefix(valid),
+                "expected valid prefix: {valid:?}"
+            );
+        }
+
+        for invalid in [
+            "",
+            " ",
+            "-",
+            "-proj",
+            "_proj",
+            "a_b",
+            "a b",
+            "a/../b",
+            "pebl\u{009b}",
+            "pebl\u{0430}",
+            "a\nb",
+        ] {
+            assert!(
+                !is_valid_issue_prefix(invalid),
+                "expected invalid prefix: {invalid:?}"
+            );
+            assert!(
+                validate_issue_prefix(invalid).is_err(),
+                "validate_issue_prefix should reject {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_find_invalid_issue_prefix() {
+        let file = Path::new("config.toml");
+
+        let valid_toml = "tasks-dir = \"tasks\"\nissue-prefix = \"PROJ\"\n";
+        let valid_config = parse_config(valid_toml).expect("Valid config");
+        assert_eq!(
+            find_invalid_issue_prefix(file, valid_toml, &valid_config).expect("Valid TOML"),
+            None
+        );
+
+        let invalid_toml = "# comment\ntasks-dir = \"tasks\"\nissue-prefix = \"a_b\"\n";
+        let invalid_config = parse_config(invalid_toml).expect("Valid config");
+        assert_eq!(
+            find_invalid_issue_prefix(file, invalid_toml, &invalid_config).expect("Valid TOML"),
+            Some(InvalidIssuePrefix {
+                file: file.to_path_buf(),
+                line: 3,
+                value: "a_b".to_string(),
+            })
+        );
     }
 }

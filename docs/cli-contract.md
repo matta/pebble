@@ -39,7 +39,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 * **Project Root**: Defined by the directory containing the `.pebble/` configuration folder. The CLI locates it by walking up from the current working directory to the nearest parent containing `.pebble/`. It is not required to be the Git repository root.
 * **Configuration File**: Lives at `.pebble/config.toml` (relative to the project root).
     * Supported keys:
-        * `issue-prefix` (string): prefix for new IDs (default: `issue`).
+        * `issue-prefix` (string): prefix for new IDs (default: `issue`). Must start with an ASCII letter or digit and contain only ASCII letters, digits, and `-` (`A-Z`, `a-z`, `0-9`, `-`). `pebble init --issue-prefix` rejects an invalid value with a usage error (exit code `2`); `pebble add` (and `pebble init` when creating a first task from an existing config) refuses it; `pebble check` reports it as a finding; read commands still work.
         * `tasks-dir` (string): path to task files (default: `docs/pebble/`).
         * `archive-threshold-days` (integer): how many days ago a closed task must have been resolved before `pebble archive` moves it (default: `30`).
     * Commands ignore unknown keys, so that an older pebble can use a config file with newer keys. `pebble check` reports them and fails, which catches misspelled keys.
@@ -280,6 +280,7 @@ Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (
     * trim leading/trailing `-`
     * truncate to 80 characters (then trim trailing `-` again)
     * If the result is empty, use `task`.
+    * If the result is a Windows reserved device name (`con`, `prn`, `aux`, `nul`, `com0`–`com9`, or `lpt0`–`lpt9`), append `-task` (for example, `con-task`).
     * If the filename already exists, append `-2`, `-3`, etc.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>` representing the newly created task.
 
@@ -308,7 +309,9 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every task file must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Unknown Config Keys**: reports keys in the config file that pebble doesn't know.
+    * **Invalid `issue-prefix`**: reports an invalid `issue-prefix` in the config file.
     * **Missing Tasks Directory**: reports that `tasks-dir` does not exist. `--fix` doesn't create it.
+    * **Invalid Task IDs**: reports each task whose `id` violates [Task IDs](schema.md#task-ids); other commands still load these tasks (a blank `id` remains a load error).
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Invalid Tags**: reports each tag that isn't valid per [Tags](schema.md#tags), suggesting a valid spelling if there is one.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
@@ -323,7 +326,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **`--fix` semantics**:
     * Refuses to mutate unparseable files or ambiguous duplicate-ID copies.
     * Repairs currently include backfilling missing `created_at`.
-    * Unknown keys and invalid tags are reported as findings and preserved.
+    * Unknown keys, invalid tags, invalid task IDs, and an invalid `issue-prefix` are reported as findings and preserved.
     * Dependency edges are never rewritten.
     * Human mode writes repair summary to `stdout` and findings to `stderr`.
     * Exit code is `0` only if no findings remain after repairs.

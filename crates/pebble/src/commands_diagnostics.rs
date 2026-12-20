@@ -1,8 +1,8 @@
 use crate::commands::{RunContext, emit_json};
-use crate::config::UnknownConfigKey;
+use crate::config::{InvalidIssuePrefix, UnknownConfigKey};
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
-use crate::models::{TaskNode, is_valid_tag, suggest_tag};
+use crate::models::{TaskNode, is_valid_id, is_valid_tag, suggest_tag};
 use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
 use eyre::{Result, eyre};
@@ -117,6 +117,23 @@ fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -
     }
 }
 
+fn invalid_issue_prefix_diagnostic(
+    ctx: &RunContext,
+    invalid: &InvalidIssuePrefix,
+) -> DiagnosticError {
+    // A path from `--config` may be relative.
+    let file = ctx.current_dir.join(&invalid.file);
+    DiagnosticError {
+        file: display_path_from(&ctx.current_dir, &file),
+        line: Some(invalid.line),
+        message: format!(
+            "Invalid 'issue-prefix': '{}' (must start with an ASCII letter or digit and contain only ASCII letters, digits, and '-')",
+            invalid.value
+        ),
+        code: Some("invalid_issue_prefix".to_string()),
+    }
+}
+
 /// Collects diagnostic findings for the config file, a missing `tasks-dir` and, in two stages, across `tasks-dir`.
 ///
 /// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
@@ -135,6 +152,9 @@ pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport>
         .iter()
         .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
         .collect();
+    if let Some(invalid) = &ctx.invalid_issue_prefix {
+        errors.push(invalid_issue_prefix_diagnostic(ctx, invalid));
+    }
     if is_missing(&ctx.tasks_dir) {
         errors.push(DiagnosticError {
             file: display_path_from(&ctx.current_dir, &ctx.tasks_dir),
@@ -253,6 +273,18 @@ fn check_node_stage1_diagnostics(
             line: None,
             message: "Task file is outside 'active/' and 'archive/' directories".to_string(),
             code: Some("misplaced_task".to_string()),
+        });
+    }
+
+    if !is_valid_id(&node.frontmatter.id) {
+        errors.push(DiagnosticError {
+            file: rel_path.clone(),
+            line: None,
+            message: format!(
+                "Invalid task ID: '{}' (must start with an ASCII letter or digit and contain only ASCII letters, digits, '-', and '_')",
+                node.frontmatter.id
+            ),
+            code: Some("invalid_id".to_string()),
         });
     }
 

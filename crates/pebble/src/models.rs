@@ -387,6 +387,31 @@ impl TaskNode {
     }
 }
 
+/// Returns whether `id` starts with an ASCII letter or digit and contains only ASCII letters,
+/// digits, `-`, and `_`.
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::models::is_valid_id;
+/// assert!(is_valid_id("PROJ-123"));
+/// assert!(is_valid_id("pebl-fFdi_z"));
+/// assert!(is_valid_id("0"));
+/// assert!(!is_valid_id(""));
+/// assert!(!is_valid_id("-bad"));
+/// assert!(!is_valid_id("_bad"));
+/// assert!(!is_valid_id("a b"));
+/// assert!(!is_valid_id("demo-r2s\u{009b}"));
+/// ```
+pub fn is_valid_id(id: &str) -> bool {
+    let mut bytes = id.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    first.is_ascii_alphanumeric()
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Returns whether `tag` is one or more lowercase ASCII alphanumeric words joined by single hyphens.
 ///
 /// # Examples

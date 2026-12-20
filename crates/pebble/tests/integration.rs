@@ -17,7 +17,9 @@ mod integration {
     mod cli_help;
     mod cli_help_completeness;
     mod cli_help_json;
+    mod cli_ids;
     mod cli_init;
+    mod cli_issue_prefix;
     mod cli_json;
     mod cli_json_purity_extended;
     mod cli_layout;

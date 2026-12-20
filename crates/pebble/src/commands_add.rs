@@ -2,7 +2,7 @@ use crate::commands::{
     RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
     validate_task_references,
 };
-use crate::config::Config;
+use crate::config::{Config, validate_issue_prefix};
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::output::{one_line, stderr};
@@ -27,6 +27,14 @@ fn required_random_id_length(n: usize) -> usize {
     let alphabet_size: f64 = 36.0;
     let l: f64 = ((n_f * n_f) / (2.0 * target_prob)).ln() / alphabet_size.ln();
     l.ceil().max(8.0) as usize
+}
+
+fn is_windows_reserved_name(slug: &str) -> bool {
+    matches!(slug, "con" | "prn" | "aux" | "nul")
+        || matches!(
+            slug.as_bytes(),
+            [b'c', b'o', b'm', b'0'..=b'9'] | [b'l', b'p', b't', b'0'..=b'9']
+        )
 }
 
 pub fn slugify(s: &str) -> String {
@@ -54,6 +62,8 @@ pub fn slugify(s: &str) -> String {
     }
     if slug.is_empty() {
         "task".to_string()
+    } else if is_windows_reserved_name(&slug) {
+        format!("{slug}-task")
     } else {
         slug
     }
@@ -98,6 +108,7 @@ pub(crate) fn new_task(
 }
 
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
+    validate_issue_prefix(&ctx.config.issue_prefix)?;
     let RunAddInput {
         title,
         status,
@@ -272,6 +283,41 @@ mod tests {
                     .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
                 "slug contains unexpected char for {input:?}: {slug:?}"
             );
+        }
+    }
+
+    #[test]
+    fn test_slugify_avoids_windows_reserved_names() {
+        for (input, expected) in [
+            ("CON", "con-task"),
+            ("con", "con-task"),
+            ("  CON!  ", "con-task"),
+            ("PRN", "prn-task"),
+            ("AUX", "aux-task"),
+            ("nul", "nul-task"),
+            ("NUL", "nul-task"),
+            ("COM0", "com0-task"),
+            ("com1", "com1-task"),
+            ("COM9", "com9-task"),
+            ("LPT0", "lpt0-task"),
+            ("lpt1", "lpt1-task"),
+            ("LPT9.", "lpt9-task"),
+            ("COM¹", "com1-task"),
+        ] {
+            assert_eq!(slugify(input), expected, "input={input:?}");
+        }
+
+        // Non-reserved names must remain untouched.
+        for (input, expected) in [
+            ("CON artist", "con-artist"),
+            ("com10", "com10"),
+            ("lpt10", "lpt10"),
+            ("console", "console"),
+            ("nullable", "nullable"),
+            ("con.txt", "con-txt"),
+            ("my-nul", "my-nul"),
+        ] {
+            assert_eq!(slugify(input), expected, "input={input:?}");
         }
     }
 }

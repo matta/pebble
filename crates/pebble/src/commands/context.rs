@@ -1,7 +1,8 @@
 //! The paths and settings that a command runs with.
 
 use crate::config::{
-    Config, UnknownConfigKey, find_project_root, find_unknown_config_keys, parse_config,
+    Config, InvalidIssuePrefix, UnknownConfigKey, find_invalid_issue_prefix, find_project_root,
+    find_unknown_config_keys, parse_config,
 };
 use crate::models::UsageError;
 use crate::output::{one_line, warn};
@@ -11,7 +12,17 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-/// Loads the config file at `path`, and the keys in it that pebble doesn't know.
+/// Parsed config together with non-fatal diagnostics reported by `pebble check`.
+pub(crate) struct LoadedConfig {
+    /// Resolved project configuration.
+    pub config: Config,
+    /// Keys in the config file that were ignored.
+    pub unknown_config_keys: Vec<UnknownConfigKey>,
+    /// Invalid `issue-prefix` in the config file, if any.
+    pub invalid_issue_prefix: Option<InvalidIssuePrefix>,
+}
+
+/// Loads the config file at `path`, along with non-fatal diagnostics for `pebble check`.
 ///
 /// `is_explicit` is for a file from `--config` or `PEBBLE_CONFIG`. Any other may be missing, and
 /// then the defaults apply.
@@ -20,10 +31,7 @@ use std::path::{Path, PathBuf};
 ///
 /// Returns an error that names the file if it can't be read or isn't valid. For an explicit file
 /// that can't be read, it is a [`UsageError`].
-pub(crate) fn load_config(
-    path: &Path,
-    is_explicit: bool,
-) -> Result<(Config, Vec<UnknownConfigKey>)> {
+pub(crate) fn load_config(path: &Path, is_explicit: bool) -> Result<LoadedConfig> {
     let load_error = || format!("Can't load config file '{}'", path.display());
 
     let toml_str = match fs::read_to_string(path) {
@@ -40,7 +48,13 @@ pub(crate) fn load_config(
         Err(e) => return Err(e).wrap_err_with(load_error),
     };
     let config = parse_config(&toml_str).wrap_err_with(load_error)?;
-    Ok((config, find_unknown_config_keys(path, &toml_str)?))
+    let unknown_config_keys = find_unknown_config_keys(path, &toml_str)?;
+    let invalid_issue_prefix = find_invalid_issue_prefix(path, &toml_str, &config)?;
+    Ok(LoadedConfig {
+        config,
+        unknown_config_keys,
+        invalid_issue_prefix,
+    })
 }
 
 /// Resolved runtime configuration and paths for command execution.
@@ -51,6 +65,8 @@ pub struct RunContext {
     pub config: Config,
     /// Keys in the config file that were ignored. Only `pebble check` reports them.
     pub unknown_config_keys: Vec<UnknownConfigKey>,
+    /// Invalid `issue-prefix` in the config file, if any. Only `pebble check` reports it.
+    pub invalid_issue_prefix: Option<InvalidIssuePrefix>,
     pub tasks_dir: PathBuf,
     /// Whether `tasks_dir` comes from `--dir`, not from the config.
     pub is_tasks_dir_from_flag: bool,
@@ -74,7 +90,11 @@ impl RunContext {
                 .map(|r| r.join(".pebble").join("config.toml"))
                 .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"))
         });
-        let (config, unknown_config_keys) = load_config(&config_path, is_explicit)?;
+        let LoadedConfig {
+            config,
+            unknown_config_keys,
+            invalid_issue_prefix,
+        } = load_config(&config_path, is_explicit)?;
 
         // Resolve tasks_dir
         let is_tasks_dir_from_flag = cli_dir_override.is_some();
@@ -95,6 +115,7 @@ impl RunContext {
             project_root,
             config,
             unknown_config_keys,
+            invalid_issue_prefix,
             tasks_dir,
             is_tasks_dir_from_flag,
             json,
