@@ -17,6 +17,9 @@ Rules to keep when changing this script:
 5. Nothing is forced. If someone else pushes during the gauntlet, our push is
    rejected, and the next run starts from the new origin/main.
 6. Always lands the currently checked-out branch (no branch argument).
+7. Only the branch that just landed is deleted, and only while it still points
+   at a commit that landed. Git does that comparison as part of the delete, so
+   a commit that arrives at the last moment is never lost.
 
 Refs are fully qualified (`refs/heads/...`, `refs/remotes/origin/main`) where
 git accepts them, because git resolves bare names to tags first. `git switch`
@@ -81,6 +84,17 @@ def git(
     check: bool = True,
     capture: bool = True,
 ) -> subprocess.CompletedProcess[str]:
+    """Run `git *args` in `cwd`, or in the current directory, and wait for it.
+
+    check: raise LandError if git fails. Pass False when a failure is an answer,
+        as with `merge-base --is-ancestor`, needs its own message, or doesn't
+        matter. Only `returncode` then tells the caller that git failed.
+    capture: return git's output in `stdout` and `stderr`, and show the user
+        nothing. Pass False for commands whose output the user should see, such as
+        merge and push. `stdout` and `stderr` are then None.
+
+    Captured output is unmodified, so it usually ends in a newline.
+    """
     res = subprocess.run(
         ("git", *args),
         cwd=cwd,
@@ -124,7 +138,8 @@ def require_clean(worktree: Path) -> None:
         if git("rev-parse", "--quiet", "--verify", ref, cwd=worktree, check=False).returncode == 0:
             raise LandError(f"unfinished {label} in {worktree}; commit or abort it first")
 
-    # --untracked-files=normal overrides user configs like status.showUntrackedFiles=no.
+    # Count untracked files too, since they may be files that someone forgot to
+    # add. The flag is needed because the user's Git config can hide them.
     status = git("status", "--porcelain", "--untracked-files=normal", cwd=worktree).stdout
     if status.strip():
         short = git("status", "--short", "--untracked-files=normal", cwd=worktree).stdout
@@ -171,8 +186,8 @@ def run_gauntlet() -> str:
     if res.returncode != 0:
         raise LandError("gauntlet failed; nothing was pushed")
 
-    # The gauntlet tests files on disk, while git push sends the commit. Cargo
-    # or proptest can make them differ (e.g. rewriting an outdated Cargo.lock).
+    # Stop if the gauntlet changed any files, such as an outdated Cargo.lock. It
+    # then tested those files, not the ones in the commit that we would push.
     status = git("status", "--porcelain", "--untracked-files=normal").stdout
     if status.strip():
         short = git("status", "--short", "--untracked-files=normal").stdout
@@ -206,6 +221,59 @@ def return_to(branch: str) -> bool:
     return True
 
 
+def delete_landed_branch(branch: str, merged: str, landed: str) -> None:
+    """Delete `branch` here and on origin. The landing is done, so never fail.
+
+    `merged` is the branch commit that landed, and `landed` the merge commit.
+    """
+    ref = f"refs/heads/{branch}"
+
+    # Keep the branch if another worktree has it checked out.
+    worktree = worktree_of(branch)
+    if worktree is not None:
+        print(f"Kept local branch '{branch}': it is checked out in {worktree.path}.")
+        return
+    # Delete the branch only if it still points at the commit that we merged, so
+    # that newer commits are kept. `git branch -d` can't make that comparison.
+    if git("update-ref", "-d", ref, merged, check=False).returncode != 0:
+        print(f"Kept local branch '{branch}': it has changed since it was merged.")
+        return
+    # Remove the branch's settings, such as its upstream, so that a new branch
+    # with the same name doesn't inherit them. update-ref leaves them behind.
+    git("config", "--remove-section", f"branch.{branch}", check=False)
+    print(f"Deleted local branch '{branch}' (was {merged[:12]}).")
+
+    # Find the copy on origin by the branch's name, never by its upstream. A
+    # branch created from origin/main has main as its upstream, and following it
+    # would delete main.
+    listed = git("ls-remote", "origin", ref, check=False)
+    if listed.returncode != 0:
+        print(f"Kept '{branch}' on origin, if it is there: could not read origin.")
+        return
+    # Take only the exact name. ls-remote also lists longer names that end in it,
+    # such as refs/original/refs/heads/<branch>.
+    refs = [line.split("\t") for line in listed.stdout.splitlines()]
+    commits = [commit for commit, name in refs if name == ref]
+    if not commits:
+        return
+    # Keep the copy if it has commits that didn't land. Any failure counts as
+    # that: git also fails if the commit isn't in this clone, and what landed is.
+    if git("merge-base", "--is-ancestor", commits[0], landed, check=False).returncode != 0:
+        print(f"Kept '{branch}' on origin: it has commits that did not land.")
+        return
+    # Delete the copy only if it still points at the commit that we just checked,
+    # in case someone pushes to it meanwhile. Despite its name, the option makes
+    # the push stricter. Always name the commit: otherwise git expects whatever
+    # the last fetch saw, which may be a newer commit that we haven't checked.
+    lease = f"--force-with-lease={ref}:{commits[0]}"
+    deleted = git("push", "--quiet", lease, "origin", f":{ref}", check=False)
+    if deleted.returncode != 0:
+        sys.stderr.write(deleted.stderr)
+        print(f"Kept '{branch}' on origin: origin refused to delete it, or it has changed.")
+        return
+    print(f"Deleted '{branch}' on origin (was {commits[0][:12]}).")
+
+
 def land_main() -> None:
     """Push unpushed commits made directly on local main."""
     if is_ancestor(MAIN_REF, ORIGIN_MAIN_REF):
@@ -215,8 +283,9 @@ def land_main() -> None:
             "nothing to land: local main is behind origin/main; run 'git pull --ff-only'"
         )
 
-    # Being an ancestor isn't enough. After `git pull` merges origin/main into a
-    # diverged main, origin/main is an ancestor but no longer a first parent.
+    # Require origin/main in main's first-parent history, so that pushing keeps
+    # rule 4. Checking that it is an ancestor isn't enough: it still is one after
+    # `git pull` merges it into a diverged main, but as the second parent.
     first_parents = git("rev-list", "--first-parent", MAIN_REF).stdout.split()
     if rev_parse(ORIGIN_MAIN_REF) not in first_parents:
         raise LandError(
@@ -242,7 +311,9 @@ def land_branch(branch: str) -> None:
     if not ref_exists(MAIN_REF):
         raise LandError("local branch 'main' does not exist")
 
-    if is_ancestor(branch_ref, ORIGIN_MAIN_REF):
+    # Merge this commit, not the branch, so that we know exactly what landed.
+    branch_sha = rev_parse(branch_ref)
+    if is_ancestor(branch_sha, ORIGIN_MAIN_REF):
         raise LandError(f"nothing to land: origin/main already contains '{branch}'")
 
     if not is_ancestor(MAIN_REF, ORIGIN_MAIN_REF):
@@ -269,7 +340,7 @@ def land_branch(branch: str) -> None:
             "--commit",
             "-m",
             f"Merge branch '{branch}'",
-            branch_ref,
+            branch_sha,
             check=False,
             capture=False,
         )
@@ -329,7 +400,7 @@ def land_branch(branch: str) -> None:
             "Switch to main and run 'git pull --ff-only'."
         ) from None
 
-    print(f"Delete the branch when ready: git branch -d {branch}")
+    delete_landed_branch(branch, merged=branch_sha, landed=landed_sha)
 
 
 def stop_on_signals() -> None:
@@ -369,7 +440,8 @@ def main(argv: list[str] | None = None) -> int:
             raise LandError("HEAD is detached; switch to main or a branch first")
 
         require_clean(repo_root)
-        # Explicit refspec updates refs/remotes/origin/main even in single-branch clones.
+        # Update origin/main, which every check below relies on. Name both refs,
+        # because a plain fetch doesn't update it in a single-branch clone.
         git("fetch", "origin", f"+{MAIN_REF}:{ORIGIN_MAIN_REF}", capture=False)
 
         if current == MAIN_BRANCH:
