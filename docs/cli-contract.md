@@ -43,7 +43,7 @@ Pebble locates its configuration and task files using strict path resolution rul
     * Supported keys:
         * `issue-prefix` (string): prefix for new IDs (default: `issue`). Must start with an ASCII letter or digit and contain only ASCII letters, digits, and `-` (`A-Z`, `a-z`, `0-9`, `-`). `pebble init --issue-prefix` rejects an invalid value with a usage error (exit code `2`); `pebble add` (and `pebble init` when creating a first task from an existing config) refuses it; `pebble check` reports it as a finding; read commands still work.
         * `tasks-dir` (string): path to task files (default: `docs/pebble/`).
-        * `archive-threshold-days` (integer): how many days ago a closed task must have been resolved before `pebble archive` moves it (default: `30`).
+        * `archive-threshold-days` (integer): how many days ago a closed task must have been resolved before `pebble archive` moves it (default: `30`). It runs from `0`, which archives closed tasks right away, to `36500`, which is 100 years. A value outside that range makes the config file invalid.
     * Commands ignore unknown keys, so that an older pebble can use a config file with newer keys. `pebble check` reports them and fails, which catches misspelled keys.
     * If the file doesn't exist, the defaults apply. If it exists but can't be read or isn't valid, the error names it.
     * `--config <PATH>`, or the `PEBBLE_CONFIG` environment variable, names another file. If that file can't be read, for example because it is missing or a directory, commands that read the config fail with a usage error.

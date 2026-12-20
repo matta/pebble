@@ -13,6 +13,10 @@ pub const ARCHIVE_THRESHOLD_DAYS_KEY: &str = "archive-threshold-days";
 /// All supported configuration keys.
 pub const CONFIG_KEYS: &[&str] = &[ISSUE_PREFIX_KEY, TASKS_DIR_KEY, ARCHIVE_THRESHOLD_DAYS_KEY];
 
+/// The largest `archive-threshold-days`: 100 years, which other tools can subtract from today
+/// without leaving the range of common date types.
+pub const MAX_ARCHIVE_THRESHOLD_DAYS: i64 = 36_500;
+
 /// Resolved project configuration loaded from `.pebble/config.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
@@ -104,6 +108,30 @@ pub fn validate_tasks_dir(path: &Path) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Converts `archive-threshold-days` to a duration.
+///
+/// # Errors
+///
+/// Returns an error if `days` is negative or more than [`MAX_ARCHIVE_THRESHOLD_DAYS`].
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::config::archive_threshold;
+/// assert_eq!(archive_threshold(30).ok(), chrono::Duration::try_days(30));
+/// assert!(archive_threshold(-1).is_err());
+/// assert!(archive_threshold(36_501).is_err());
+/// ```
+pub fn archive_threshold(days: i64) -> Result<chrono::Duration> {
+    chrono::Duration::try_days(days)
+        .filter(|_| (0..=MAX_ARCHIVE_THRESHOLD_DAYS).contains(&days))
+        .ok_or_else(|| {
+            eyre!(
+                "Configuration error: '{ARCHIVE_THRESHOLD_DAYS_KEY}' must be between 0 and {MAX_ARCHIVE_THRESHOLD_DAYS}. Found: {days}"
+            )
+        })
 }
 
 /// Returns whether `prefix` starts with an ASCII letter or digit and contains only ASCII letters,
@@ -251,6 +279,7 @@ pub fn find_invalid_issue_prefix(
 /// * The TOML string cannot be parsed.
 /// * `tasks-dir` is an absolute path.
 /// * `tasks-dir` contains `..` components.
+/// * `archive-threshold-days` is out of range; see [`archive_threshold`].
 ///
 /// # Examples
 ///
@@ -277,6 +306,7 @@ pub fn parse_config(toml_str: &str) -> Result<Config> {
     };
 
     validate_tasks_dir(&config.tasks_dir)?;
+    archive_threshold(config.archive_threshold_days)?;
 
     Ok(config)
 }
@@ -361,6 +391,26 @@ mod tests {
                 "Failed to reject invalid config: {}. Error was: {}",
                 toml,
                 err
+            );
+        }
+    }
+
+    #[test]
+    fn test_parse_config_archive_threshold_days_range() {
+        for days in [0, 1, 30, 36_500] {
+            let toml = format!("archive-threshold-days = {days}");
+            let config = parse_config(&toml).expect("Should accept a value in range");
+            assert_eq!(config.archive_threshold_days, days);
+        }
+
+        for days in [-1, -9_999_999_999_999_999, 36_501, i64::MAX, i64::MIN] {
+            let toml = format!("archive-threshold-days = {days}");
+            let err = parse_config(&toml).expect_err("Should reject a value out of range");
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "Configuration error: 'archive-threshold-days' must be between 0 and 36500. Found: {days}"
+                )
             );
         }
     }

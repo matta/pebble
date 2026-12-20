@@ -1,4 +1,5 @@
 use crate::commands::{RunContext, emit_json};
+use crate::config::archive_threshold;
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
 use crate::output::{one_line, stderr};
@@ -22,7 +23,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
     let archive_dir = archive_dir(&ctx.tasks_dir);
 
     let now = chrono::Utc::now();
-    let threshold_days = chrono::Duration::days(ctx.config.archive_threshold_days);
+    let threshold_days = archive_threshold(ctx.config.archive_threshold_days)?;
 
     let mut eligible: Vec<&TaskNode> = graph
         .nodes

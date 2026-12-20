@@ -311,3 +311,26 @@ fn test_unreadable_default_config_is_an_error() {
     assert!(stderr(&output).contains("Can't load config file"));
     assert!(stderr(&output).contains(".pebble/config.toml"));
 }
+
+#[test]
+fn test_out_of_range_archive_threshold_days_is_a_config_error() {
+    let env = setup_test_env();
+    write_config(
+        &env,
+        "tasks-dir = \"tasks\"\narchive-threshold-days = 36501\n",
+    );
+
+    for command in ["archive", "check", "list"] {
+        let output = run(&env, &[command]);
+        let stderr = stderr(&output);
+        assert_eq!(output.status.code(), Some(1), "{command}: {stderr}");
+        assert!(
+            stderr.starts_with("Error: Can't load config file '"),
+            "{command}: {stderr}"
+        );
+        assert!(
+            stderr.contains("'archive-threshold-days' must be between 0 and 36500"),
+            "{command}: {stderr}"
+        );
+    }
+}
