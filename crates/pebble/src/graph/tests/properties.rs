@@ -220,11 +220,12 @@ fn assert_sccs_match_oracle(
         .map(|(i, id)| (id.as_str(), i))
         .collect();
 
-    for scc in &scc_data.sccs {
+    for (scc_idx, scc) in scc_data.sccs.iter().enumerate() {
         prop_assert!(!scc.is_empty());
         for id in scc {
             prop_assert!(seen.insert(id.as_str()));
             prop_assert!(id_to_idx.contains_key(id.as_str()));
+            prop_assert_eq!(scc_data.index.get(id), Some(&scc_idx));
         }
         let expected_cycle = scc.len() > 1 || {
             let idx = id_to_idx[scc[0].as_str()];
@@ -234,6 +235,7 @@ fn assert_sccs_match_oracle(
     }
 
     prop_assert_eq!(seen.len(), ids.len());
+    prop_assert_eq!(scc_data.index.len(), ids.len());
     for (i, id_i) in ids.iter().enumerate() {
         for (j, id_j) in ids.iter().enumerate() {
             let same_scc = scc_data.index[id_i] == scc_data.index[id_j];
