@@ -70,7 +70,7 @@ fn test_update_reopening_archived_task_to_todo_moves_to_active() -> Result<()> {
     assert_eq!(json["status"], "todo");
     assert_eq!(json["path"], "tasks/active/PROJ-OLD.md");
     assert!(json["resolved_at"].is_null());
-    assert!(json["modified_at"].is_string());
+    assert_ne!(json["modified_at"], json["created_at"]);
 
     assert!(!archive_dir.join("PROJ-OLD.md").exists());
     assert!(active_dir.join("PROJ-OLD.md").is_file());
@@ -99,7 +99,7 @@ fn test_update_reopening_archived_task_to_in_progress_moves_to_active() -> Resul
     assert_eq!(json["status"], "in_progress");
     assert_eq!(json["path"], "tasks/active/PROJ-OLD.md");
     assert!(json["resolved_at"].is_null());
-    assert!(json["modified_at"].is_string());
+    assert_ne!(json["modified_at"], json["created_at"]);
 
     assert!(!archive_dir.join("PROJ-OLD.md").exists());
     assert!(active_dir.join("PROJ-OLD.md").is_file());

@@ -159,7 +159,10 @@ fn sort_list_tasks<'a>(
                 a_blocking.cmp(&b_blocking)
             }
             ListSortField::CreatedAt => a.frontmatter.created_at.cmp(&b.frontmatter.created_at),
-            ListSortField::ModifiedAt => a.frontmatter.modified_at.cmp(&b.frontmatter.modified_at),
+            ListSortField::ModifiedAt => a
+                .frontmatter
+                .last_modified()
+                .cmp(&b.frontmatter.last_modified()),
             ListSortField::Status => {
                 status_rank(&a.frontmatter.status).cmp(&status_rank(&b.frontmatter.status))
             }

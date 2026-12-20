@@ -94,11 +94,7 @@ impl<'a> TaskObject<'a> {
             status: node.frontmatter.status,
             priority: node.frontmatter.priority,
             created_at: node.frontmatter.created_at.map(|dt| dt.to_rfc3339()),
-            modified_at: node
-                .frontmatter
-                .modified_at
-                .as_ref()
-                .map(|dt| dt.to_rfc3339()),
+            modified_at: node.frontmatter.last_modified().map(|dt| dt.to_rfc3339()),
             resolved_at: node
                 .frontmatter
                 .resolved_at

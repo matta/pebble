@@ -73,6 +73,7 @@ pub struct TaskBuilder<'a> {
     title: Option<&'a str>,
     status: Option<&'a str>,
     created_at: Option<&'a str>,
+    modified_at: Option<&'a str>,
     priority: Option<u8>,
     needs: Vec<&'a str>,
     tags: Vec<&'a str>,
@@ -99,6 +100,11 @@ impl<'a> TaskBuilder<'a> {
 
     pub fn created_at(mut self, created_at: &'a str) -> Self {
         self.created_at = Some(created_at);
+        self
+    }
+
+    pub fn modified_at(mut self, modified_at: &'a str) -> Self {
+        self.modified_at = Some(modified_at);
         self
     }
 
@@ -140,6 +146,9 @@ impl<'a> TaskBuilder<'a> {
             "created_at".to_string(),
             serde_json::json!(self.created_at.unwrap_or("2024-01-01T00:00:00+00:00")),
         );
+        if let Some(modified_at) = self.modified_at {
+            frontmatter.insert("modified_at".to_string(), serde_json::json!(modified_at));
+        }
         if !self.needs.is_empty() {
             frontmatter.insert("needs".to_string(), serde_json::json!(self.needs));
         }

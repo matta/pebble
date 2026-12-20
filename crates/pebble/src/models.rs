@@ -223,7 +223,7 @@ pub struct TaskFrontmatter {
     pub priority: Option<Priority>,
     /// Timestamp when the task was created.
     pub created_at: Option<DateTime<Utc>>,
-    /// Timestamp of the last modification, if the task has been edited.
+    /// Timestamp of the last `pebble update`, if any. See [`Self::last_modified`].
     pub modified_at: Option<DateTime<Utc>>,
     /// Timestamp when the task reached a terminal status, if applicable.
     pub resolved_at: Option<DateTime<Utc>>,
@@ -237,6 +237,13 @@ pub struct TaskFrontmatter {
     #[serde(flatten)]
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+impl TaskFrontmatter {
+    /// Returns when the task was last modified, which is when it was created if it was never updated.
+    pub fn last_modified(&self) -> Option<DateTime<Utc>> {
+        self.modified_at.or(self.created_at)
+    }
 }
 
 /// The in-memory representation of a task.

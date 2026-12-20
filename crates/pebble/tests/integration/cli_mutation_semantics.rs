@@ -99,8 +99,8 @@ fn test_update_always_sets_modified_at() {
     let stdout = String::from_utf8(output.stdout).expect("stdout should be valid UTF-8");
     let json: Value = serde_json::from_str(&stdout).expect("stdout should be valid JSON");
 
-    assert!(
-        json["modified_at"].is_string(),
+    assert_ne!(
+        json["modified_at"], json["created_at"],
         "modified_at should be set on any update"
     );
 }
@@ -270,12 +270,9 @@ fn test_update_no_changes_does_not_modify_disk() {
         "Task X should not be modified on disk if no fields changed"
     );
 
-    // X's JSON output should NOT have modified_at (since it wasn't modified)
-    // Wait, let's check if the JSON output includes modified_at from the original file.
-    // write_task doesn't set modified_at.
-    assert!(
-        json["modified_at"].is_null(),
-        "modified_at should not be set if no change occurred"
+    assert_eq!(
+        json["modified_at"], json["created_at"],
+        "X was never updated, so it was last modified when it was created"
     );
 
     // Y SHOULD have changed on disk
