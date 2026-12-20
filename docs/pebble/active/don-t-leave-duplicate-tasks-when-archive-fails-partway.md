@@ -1,8 +1,10 @@
 ---
 id: pebl-h1j26okf4or
 title: Don't leave duplicate tasks when archive fails partway
-status: todo
+status: done
 created_at: 2026-12-19T19:10:03.342213+00:00
+modified_at: 2026-12-20T13:01:19.304924+00:00
+resolved_at: 2026-12-20T13:01:19.304882+00:00
 tags:
   - cli
   - bug
@@ -19,3 +21,14 @@ Tasks archived before the failure stay archived, but with `--json` nothing is pr
 - Remove the new copy if the original can't be removed.
 - Consider moving files through `crates/pebble/src/task_write.rs`, as `update` does when it reopens a task, instead of keeping a second way to move files.
 - Report the tasks that did move, even when a later one fails.
+
+## Result
+
+- `archive` moves files with `move_file` in `crates/pebble/src/task_write.rs`, as `update` does when it reopens a task. It is a single rename, so a failure leaves the file where it was. The code that linked or copied is gone.
+- `archive` stops at the first task that it can't move and exits 1. It still prints the ones that moved, also with `--json`.
+
+Settled by the agent, not yet reviewed by the user:
+
+- This drops a protection that 4629659 added. `move_file` looks for a free name and then renames, so a file created under that name in between would be overwritten. `update` already accepts that. The hard link prevented it, but needed the second step that could leave duplicates.
+- It also drops the copy that was used if `archive/` is on another filesystem. `archive` now fails there, and changes nothing.
+- `docs/cli-contract.md` doesn't promise the output after a failure, because new promises need the user's approval.

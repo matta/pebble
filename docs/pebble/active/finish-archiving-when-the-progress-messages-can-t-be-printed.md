@@ -1,8 +1,10 @@
 ---
 id: pebl-zm915iualou
 title: Finish archiving when the progress messages can't be printed
-status: todo
+status: done
 created_at: 2026-12-20T03:09:42.120841+00:00
+modified_at: 2026-12-20T13:01:19.564628+00:00
+resolved_at: 2026-12-20T13:01:19.564591+00:00
 tags:
   - cli
   - bug
@@ -32,3 +34,7 @@ Suggested by Claude, not decided:
 - `pebl-h1j26okf4or` changes the same loop, for a file operation that fails. Doing both together may be simplest.
 
 `pebl-juv4z1kvbto` is the related problem in `add`, `update` and `init`.
+
+## Result
+
+Fixed together with `pebl-h1j26okf4or`: `archive` moves every file first, then prints. With stderr closed it still exits 1, but all the tasks are archived.

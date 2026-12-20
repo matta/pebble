@@ -1,10 +1,13 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
 use super::support::setup_test_env;
+use assert_cmd::cargo_bin;
 use chrono::{Duration, Utc};
 use serde_json::Value;
 use std::fs;
+use std::io;
 use std::path::Path;
+use std::process::Command;
 
 /// Write a task file with an explicit `resolved_at` field.
 fn write_resolved_task(tasks_dir: &Path, id: &str, status: &str, resolved_at: Option<&str>) {
@@ -285,5 +288,64 @@ Body
         .collect();
     assert_eq!(done_ids, vec!["PROJ-OLD"]);
 
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_archive_reports_what_moved_before_a_failure() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    for json in [true, false] {
+        let env = setup_test_env();
+        let read_only = env.tasks_dir.join("active/sub");
+        fs::create_dir_all(&read_only)?;
+        let resolved_at = Some("2024-01-01T00:00:00Z");
+        write_resolved_task(&env.tasks_dir.join("active"), "PROJ-1", "done", resolved_at);
+        write_resolved_task(&read_only, "PROJ-2", "done", resolved_at);
+        fs::set_permissions(&read_only, fs::Permissions::from_mode(0o555))?;
+
+        let flags = json.then_some("--json");
+        let output = env.pebble().arg("archive").args(flags).output();
+        fs::set_permissions(&read_only, fs::Permissions::from_mode(0o755))?;
+        let output = output?;
+
+        let stderr = String::from_utf8(output.stderr)?;
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("PROJ-2.md"), "{stderr}");
+        assert!(env.tasks_dir.join("archive/PROJ-1.md").is_file());
+        assert!(read_only.join("PROJ-2.md").is_file());
+        assert!(!env.tasks_dir.join("archive/PROJ-2.md").exists());
+        if json {
+            let reported: Value = serde_json::from_slice(&output.stdout)?;
+            let expected = serde_json::json!({
+                "archived": [{"id": "PROJ-1", "moved_to": "tasks/archive/PROJ-1.md"}]
+            });
+            assert_eq!(reported, expected);
+        } else {
+            assert!(stderr.contains("Archived PROJ-1\n"), "{stderr}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn test_archive_moves_every_task_when_stderr_is_closed() -> anyhow::Result<()> {
+    let env = setup_test_env();
+    for id in ["PROJ-1", "PROJ-2", "PROJ-3"] {
+        write_resolved_task(&env.tasks_dir, id, "done", Some("2024-01-01T00:00:00Z"));
+    }
+
+    let (reader, writer) = io::pipe()?;
+    drop(reader);
+    Command::new(cargo_bin!())
+        .current_dir(&env.root)
+        .arg("archive")
+        .stderr(writer)
+        .status()?;
+
+    for id in ["PROJ-1", "PROJ-2", "PROJ-3"] {
+        assert!(env.tasks_dir.join(format!("archive/{id}.md")).is_file());
+    }
     Ok(())
 }

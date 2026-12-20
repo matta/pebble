@@ -157,8 +157,15 @@ fn commit_new(mut temp: TempPath, path: &Path) -> Result<PathBuf> {
     Err(no_free_name(path))
 }
 
-/// Moves the file at `from` into `to_dir`, and returns its new path.
-fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
+/// Moves the file at `from` into `to_dir`, under a numbered name if its own is taken, and returns its
+/// new path.
+///
+/// This is a single rename, so a failure can't leave the file in both places.
+///
+/// # Errors
+///
+/// Returns an error if either directory isn't writable, or if they are on different filesystems.
+pub(crate) fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
     let wanted = to_dir.join(from.file_name().unwrap_or_default());
     let to = numbered_paths(&wanted)
         .find(|path| !path.exists())
