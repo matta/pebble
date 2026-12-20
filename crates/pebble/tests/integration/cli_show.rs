@@ -37,7 +37,7 @@ Body text explaining the task.
         .assert()
         .success()
         .stdout(predicate::str::contains("Task: A Formatted Task (PROJ-2)"))
-        .stdout(predicate::str::contains("Status: Todo"))
+        .stdout(predicate::str::contains("Status: todo"))
         .stdout(predicate::str::contains("Tags: [\"frontend\"]"))
         .stdout(predicate::str::contains("Body text explaining the task."));
 }

@@ -186,7 +186,7 @@ fn sort_list_tasks<'a>(
     Ok(tasks)
 }
 
-/// Formats a task as one line, such as `ID Title (Todo, priority 5, blocked)`.
+/// Formats a task as one line, such as `ID Title (todo, priority 5, blocked)`.
 ///
 /// Priority is left out when unset, and `blocked` is only for open tasks.
 fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {

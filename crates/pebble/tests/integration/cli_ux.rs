@@ -70,13 +70,13 @@ fn test_text_output_shows_priority_and_blocked_state() {
     let env = setup_test_env();
     write_browsing_tasks(&env);
 
-    let all = "PROJ-A Task (Todo, priority 5)\n\
-               PROJ-B Task (Todo, priority 10, blocked)\n\
-               PROJ-C Task (InProgress, blocked)\n\
-               PROJ-D Task (Todo)\n\
-               PROJ-E Task (Done)\n";
-    let open = all.replace("PROJ-E Task (Done)\n", "");
-    let ready = "PROJ-A Task (Todo, priority 5)\nPROJ-D Task (Todo)\n";
+    let all = "PROJ-A Task (todo, priority 5)\n\
+               PROJ-B Task (todo, priority 10, blocked)\n\
+               PROJ-C Task (in_progress, blocked)\n\
+               PROJ-D Task (todo)\n\
+               PROJ-E Task (done)\n";
+    let open = all.replace("PROJ-E Task (done)\n", "");
+    let ready = "PROJ-A Task (todo, priority 5)\nPROJ-D Task (todo)\n";
 
     for (args, expected) in [
         (vec!["list", "--all", "--sort", "title"], all),

@@ -87,7 +87,7 @@ fn test_list_shows_hostile_text_on_one_line() -> Result<()> {
     let output = run_with_hostile_tasks(&["list"])?;
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        format!("{HOSTILE_SHOWN} {HOSTILE_SHOWN} (Todo)\n")
+        format!("{HOSTILE_SHOWN} {HOSTILE_SHOWN} (todo)\n")
     );
     Ok(())
 }

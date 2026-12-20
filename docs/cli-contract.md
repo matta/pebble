@@ -126,7 +126,7 @@ Commands for browsing leave bodies out, and commands for working on a task inclu
 
 ## Task Lines
 
-Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. A task is blocked if it is `todo` or `in_progress` but not ready.
+Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. A task is blocked if it is `todo` or `in_progress` but not ready. Text output spells a status the way `--status` accepts it.
 
 The exact format may change, so scripts should use `--json`.
 

@@ -181,13 +181,7 @@ impl ValueEnum for TaskStatus {
 
 impl fmt::Display for TaskStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let label = match self {
-            TaskStatus::Live(LiveStatus::Todo) => "Todo",
-            TaskStatus::Live(LiveStatus::InProgress) => "InProgress",
-            TaskStatus::Closed(ClosedStatus::Done) => "Done",
-            TaskStatus::Closed(ClosedStatus::Canceled) => "Canceled",
-        };
-        write!(f, "{label}")
+        f.write_str((*self).as_str())
     }
 }
 
