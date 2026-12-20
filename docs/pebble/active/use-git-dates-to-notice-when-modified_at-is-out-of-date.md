@@ -3,11 +3,12 @@ id: pebl-96rg191tt2
 title: Use git dates to notice when modified_at is out of date
 status: todo
 created_at: 2026-12-19T02:41:36.919515+00:00
+modified_at: 2026-12-20T04:52:59.389119+00:00
 tags:
   - idea
 ---
 
-An idea that could be useful, not planned work. It has no priority, so it sorts last. Moved here from `pebl-2ygpgifelm` when that was canceled.
+Work out whether this idea is worth building, and how. It was moved here from `pebl-2ygpgifelm` when that was canceled.
 
 `docs/schema.md` calls `modified_at` a "clear, deterministic indicator of stale or neglected tasks", but only the CLI sets it. Editing a task body directly leaves it unchanged.
 
