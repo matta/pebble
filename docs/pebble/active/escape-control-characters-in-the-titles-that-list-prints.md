@@ -182,6 +182,22 @@ Encoders, tested with the same string:
 - **JSON output** is mostly taken to be safe. The [kubectl fix](https://github.com/kubernetes/kubernetes/pull/112553) left it alone, because it does its own escaping. No CVE for this gap in JSON turned up in a short search, so this change is hardening and not a vulnerability fix.
 - **Replacing** the characters, instead of escaping them, changes the data. GitHub CLI does that in JSON, and [it alters ordinary text](https://github.com/cli/cli/issues/14929) that contains a literal `\u001b`.
 
+### Can agents read it?
+
+The user asked for a one-off test of whether Claude Code agents can decipher the escaped output. Five Haiku 5.5 agents each got a project of six tasks, with U+009B in a title and in an ID, U+202E, U+200F, DEL, and a title with the literal text `\u009b`.
+
+| Output | Agents | Named the hidden characters by reading alone |
+|---|---|---|
+| JSON with the escaping | 2 | Both named all five |
+| JSON without it, at 8058ba1 | 2 | Neither. Both reported missing some, including U+009B |
+| Text, with `�` and `␡` | 1 | Saw where they were, but needed `--json` to identify most |
+
+- All five ended with the right task updated and an exact copy of every ID and title, which was checked against the real values.
+- Four of the five first tried the ID without its hidden U+009B and got "not found", including one that had the escaped JSON.
+- None took the literal `\u009b` for a control character.
+
+So escaping also makes hidden characters visible to agents. The test is small, and what an agent could read by eye is its own report.
+
 ### Why the JSON standard doesn't require it
 
 [Erratum 7673](https://www.rfc-editor.org/errata/eid7673) asked for DEL and C1 to be added to the characters that must be escaped. It was rejected in May 2026, without a stated reason. In the [2023 thread](https://mailarchive.ietf.org/arch/msg/json/vD1gJfV9TntZ1svvnC2ibuCNgNY/), the arguments were that the RFC's grammar clearly allows them, that it was far too late to change, and that software copes. Tim Bray, the RFC's editor, [said](https://mailarchive.ietf.org/arch/msg/json/duK-6y1yEPRrLTgj5t5uROiHqhM/) that DEL should have been included. Nobody mentioned terminals, or argued against a program choosing to escape more.
