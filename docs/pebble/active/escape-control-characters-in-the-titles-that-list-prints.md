@@ -140,5 +140,5 @@ The same habit of pasting values into text, on the input side. Not filed as a ta
 - [x] Print all text from commands through it
 - [x] Print errors through it, and replace `color-eyre`
 - [x] Make `check --json` report unknown keys without double escaping
-- [ ] Turn on the Clippy lints
+- [x] Turn on the Clippy lints
 - [ ] Specify the escaping in `docs/cli-contract.md`

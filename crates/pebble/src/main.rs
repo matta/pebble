@@ -1,3 +1,6 @@
+// Print through `pebble::output` instead, which sanitizes the text.
+#![warn(clippy::print_stdout, clippy::print_stderr)]
+
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use eyre::{Report, Result};

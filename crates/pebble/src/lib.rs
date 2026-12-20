@@ -3,6 +3,10 @@
 //! Tasks are stored as individual Markdown files with YAML 1.2 frontmatter (delimited by `---`,
 //! which naturally includes JSON frontmatter written by earlier versions). The files themselves form
 //! a directed dependency graph; no external database is required.
+
+// Print through `output` instead, which sanitizes the text.
+#![warn(clippy::print_stdout, clippy::print_stderr)]
+
 pub mod cli;
 pub mod commands;
 pub mod commands_add;
