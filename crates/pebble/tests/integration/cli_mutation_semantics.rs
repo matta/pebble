@@ -230,7 +230,7 @@ fn test_add_new_task_ends_with_trailing_newline() {
 }
 
 #[test]
-fn test_update_no_changes_does_not_modify_disk() {
+fn test_update_with_only_blocks_leaves_the_task_itself_alone() {
     let env = setup_test_env();
     write_task(&env.tasks_dir, "X", "Task X", "todo");
     write_task(&env.tasks_dir, "Y", "Task Y", "todo");
@@ -249,7 +249,7 @@ fn test_update_no_changes_does_not_modify_disk() {
     // Wait for mtime resolution
     sleep(Duration::from_millis(100));
 
-    // Update X with no changes (except --blocks Y, which only affects Y)
+    // --blocks Y only affects Y
     let output = env
         .pebble()
         .args(["update", "X", "--blocks", "Y", "--json"])

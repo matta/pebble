@@ -59,3 +59,33 @@ fn creating_a_task_counts_as_modifying_it() -> Result<()> {
     assert_eq!(updated["modified_at"], "2024-03-02T10:00:00+00:00");
     Ok(())
 }
+
+#[test]
+fn update_sets_modified_at_even_if_nothing_else_changes() -> Result<()> {
+    const OLD: &str = "2024-03-02T10:00:00+00:00";
+    let env = setup_test_env();
+    for (args, sets_date) in [
+        (vec![], true),
+        (vec!["--status", "in_progress"], true),
+        (vec!["--add-tag", "cli"], true),
+        (vec!["--remove-tag", "gone"], true),
+        (vec!["--clear-priority"], true),
+        (vec!["--body", "Body"], true),
+        (vec!["--status", "in_progress", "--blocks", "PROJ-2"], true),
+        // These only change the other task.
+        (vec!["--blocks", "PROJ-2"], false),
+        (vec!["--remove-blocks", "PROJ-2"], false),
+    ] {
+        TaskBuilder::new("PROJ-1")
+            .status("in_progress")
+            .modified_at(OLD)
+            .tags(&["cli"])
+            .write(&env.tasks_dir);
+        TaskBuilder::new("PROJ-2").write(&env.tasks_dir);
+
+        pebble_json(&env, &[&["update", "PROJ-1"], args.as_slice()].concat())?;
+        let task = pebble_json(&env, &["show", "PROJ-1"])?;
+        assert_eq!(task["modified_at"] != OLD, sets_date, "update {args:?}");
+    }
+    Ok(())
+}

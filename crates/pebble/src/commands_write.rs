@@ -10,6 +10,7 @@ use crate::task_write::{TaskEdit, apply};
 use eyre::Result;
 use std::collections::HashSet;
 
+#[derive(Default, PartialEq)]
 struct UpdateMutations {
     title: Option<String>,
     status: Option<TaskStatus>,
@@ -89,29 +90,20 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
     Ok(())
 }
 
-/// Returns the edit that writes `node`, or `None` if it is the same as `original`.
+/// Returns the edit that writes `node` with a new `modified_at`.
 ///
 /// A task in `archive/` that the command reopens moves back to `active/`.
-fn edit_for_update(
-    ctx: &RunContext,
-    original: &TaskNode,
-    mut node: TaskNode,
-    status_requested: bool,
-) -> Option<TaskEdit> {
+fn edit_for_update(ctx: &RunContext, mut node: TaskNode, status_requested: bool) -> TaskEdit {
+    node.frontmatter.modified_at = Some(current_task_time());
     let reopened = status_requested
         && node.frontmatter.status.is_actionable()
         && is_archived_path(&ctx.tasks_dir, &node.path);
-    if !reopened && node == *original {
-        return None;
-    }
-
-    node.frontmatter.modified_at = Some(current_task_time());
-    Some(if reopened {
+    if reopened {
         let to_dir = active_dir(&ctx.tasks_dir);
         TaskEdit::Move { node, to_dir }
     } else {
         TaskEdit::Replace { node }
-    })
+    }
 }
 
 pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
@@ -148,28 +140,33 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
     let blocks = validate_task_references(&graph, blocks, "--blocks")?;
     let remove_blocks = validate_task_references(&graph, remove_blocks, "--remove-blocks")?;
 
+    let mutations = UpdateMutations {
+        title,
+        status,
+        priority,
+        clear_priority,
+        body,
+        append_body,
+        add_tags,
+        remove_tags,
+        add_needs,
+        remove_needs,
+    };
+    let only_for_other_tasks =
+        mutations == UpdateMutations::default() && !(blocks.is_empty() && remove_blocks.is_empty());
+
     let mut node = original.clone();
-    apply_update_mutations(
-        &mut node,
-        UpdateMutations {
-            title,
-            status,
-            priority,
-            clear_priority,
-            body,
-            append_body,
-            add_tags,
-            remove_tags,
-            add_needs,
-            remove_needs,
-        },
-    )?;
+    apply_update_mutations(&mut node, mutations)?;
     graph.nodes.insert(id.clone(), node);
     let blocked_edits = edit_blocked_tasks(&mut graph.nodes, &id, &blocks, &remove_blocks);
 
     let node = graph.nodes[&id].clone();
-    let mut edits = Vec::from_iter(edit_for_update(ctx, &original, node, status_requested));
-    edits.extend(blocked_edits);
+    let mut edits = blocked_edits;
+    // Any other update sets `modified_at`, even if nothing else changes, so that resuming a task
+    // counts as working on it. With only `--blocks`, this task changes if it was told to block itself.
+    if !only_for_other_tasks || node != original {
+        edits.push(edit_for_update(ctx, node, status_requested));
+    }
     let updated_graph = graph.with_written(apply(edits)?);
 
     if ctx.json {

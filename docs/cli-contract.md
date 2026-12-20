@@ -168,7 +168,8 @@ Field shape, presence, ordering, and naming in `help-json` output **may change b
 
 * `created_at` is set to the current UTC time on `pebble add`.
 * Missing `created_at` is a schema issue reported by `pebble check`.
-* `modified_at` is automatically set to the current UTC time on every `pebble update` invocation.
+* `pebble update <id>` sets the task's `modified_at` to the current UTC time, even if nothing else changes. `--status in_progress` on a task that is already `in_progress` marks it as resumed, and `pebble update <id>` alone works like `touch`.
+* `--blocks` and `--remove-blocks` set the `modified_at` of each other task whose `needs` they change. Without other flags, they leave the task itself alone.
 * A task without `modified_at` was never updated. Sorting and JSON output use its `created_at` instead.
 * `resolved_at` is automatically set to the current UTC time when `pebble update` transitions a task's status to `done` or `canceled` (if not already set).
 * `resolved_at` is automatically cleared when `pebble update` transitions a task's status away from `done` or `canceled`.

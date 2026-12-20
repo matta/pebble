@@ -61,7 +61,7 @@ Made by the user on 2026-12-19:
 ## Checklist
 
 - [x] Change 1, with failing tests first for both sort directions and the JSON output
-- [ ] Change 2, with failing tests first. `update X --blocks Y` must still leave X alone (`pebl-40zkfmonlr`)
+- [x] Change 2, with failing tests first. `update X --blocks Y` must still leave X alone (`pebl-40zkfmonlr`)
 - [ ] Change 3, with failing tests first
 - [ ] Specify all of it in `docs/cli-contract.md` ("Timestamp Rules", `--sort`, "Task Lines") and `docs/schema.md`
 - [ ] Bring "Find stale tasks" in `pebble guide` up to date, and say which commits to look for in `git log`

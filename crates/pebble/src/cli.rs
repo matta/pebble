@@ -189,7 +189,7 @@ pub enum Commands {
     },
     #[command(
         about = "Update an existing task.",
-        long_about = "Update mutable fields and body content. Immutable id is preserved. modified_at is updated automatically; resolved_at is set/cleared based on status transitions. Archived tasks are edited in place, and automatically moved to <tasks-dir>/active/ when reopened to todo or in_progress.",
+        long_about = "Update mutable fields and body content. Immutable id is preserved. modified_at is set on every update, so `pebble update <id>` alone marks a task as recently worked on; --blocks and --remove-blocks alone only set it on the other tasks they change. resolved_at is set/cleared based on status transitions. Archived tasks are edited in place, and automatically moved to <tasks-dir>/active/ when reopened to todo or in_progress.",
         after_help = "Examples:\n  pebble update PEBL-1 --status in_progress\n  pebble update PEBL-1 --add-tag docs --remove-need PEBL-0 --append-body \"See RFC 001\" --json\n  pebble update PEBL-1 --blocks PEBL-2 --json\n\nThe quoted 'EOF' keeps the shell from expanding `...` and $... in the body:\n  pebble update PEBL-1 --append-body - <<'EOF'\nRun `pebble list` with $HOME unset.\nEOF"
     )]
     /// Update an existing task's frontmatter or body.
