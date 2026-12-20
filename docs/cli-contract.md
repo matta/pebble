@@ -13,7 +13,7 @@ This document defines the strict specification for the Pebble Command Line Inter
 Task files can hold anything, so text output never passes on characters that control a terminal. This covers both streams, and also applies when the output is piped.
 
 * Control characters appear as symbols, such as `␛` for the escape character. Bidirectional controls, and control characters that have no symbol, appear as `�`. The lists in `show`, and some parse errors, use escapes such as `\u{1b}` instead.
-* Newlines and tabs stay, for example in a body, and so do CRLF line endings. In an ID, title, file name or `check` finding, they also appear as symbols, so a task line or a finding is always one line.
+* Newlines and tabs stay, for example in a body, and so do CRLF line endings. Outside of errors, an ID, title or file name shows them as symbols too, and so does a `check` finding, so a task line or a finding is always one line. [Errors](#errors) indent the extra lines instead.
 * There are three exceptions:
     * JSON has the real values. It writes these characters as escapes, such as `\u009b`, which a parser turns back into the same character.
     * `show --path-only` prints the real path, so that scripts can open it.
