@@ -81,7 +81,7 @@ proptest! {
                         )
                     })
                     .collect();
-                prop_assert!(slice_keys.windows(2).all(|w| w[0] <= w[1]));
+                prop_assert!(slice_keys.windows(2).all(|w| w[0] < w[1]));
             }
         }
     }
@@ -119,7 +119,7 @@ proptest! {
                 )
             })
             .collect();
-        prop_assert!(keys.windows(2).all(|w| w[0] <= w[1]));
+        prop_assert!(keys.windows(2).all(|w| w[0] < w[1]));
     }
 
     #[test]

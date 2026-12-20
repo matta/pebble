@@ -204,9 +204,7 @@ fn actionable_downstream_adj(graph: &TaskGraph, ids: &[String]) -> Vec<Vec<bool>
 }
 
 fn sorted_ids(graph: &TaskGraph) -> Vec<String> {
-    let mut ids: Vec<String> = graph.nodes.keys().cloned().collect();
-    ids.sort();
-    ids
+    graph.nodes.keys().cloned().collect()
 }
 
 fn assert_sccs_match_oracle(

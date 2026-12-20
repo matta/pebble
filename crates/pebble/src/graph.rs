@@ -10,7 +10,8 @@ mod ordering;
 
 pub(crate) use loader::scan_tasks_dir;
 
-/// Composite sort key for ordering tasks in `pebble next` output.
+/// Composite sort key for ordering tasks in default dependency-aware ordering
+/// and `pebble next` output.
 ///
 /// Fields are compared lexicographically: effective priority first, then base
 /// priority, then downstream blocking count, then creation time, then ID.
@@ -33,7 +34,7 @@ impl NodeKey {
     ///
     /// Falls back to a blocking count of `0`, the node's own base priority, and
     /// [`default_datetime`] when an entry or timestamp is absent.
-    pub(super) fn for_node(
+    fn for_node(
         node: &TaskNode,
         blocking_counts: &HashMap<String, usize>,
         effective_priorities: &HashMap<String, PriorityRank>,
@@ -59,14 +60,14 @@ impl NodeKey {
 ///
 /// `Set` values sort before `Unset`, and among `Set` values lower numbers sort first.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub(super) enum PriorityRank {
+enum PriorityRank {
     Set(u32),
     Unset,
 }
 
 impl PriorityRank {
     /// Returns the base priority ranking key for `node`.
-    pub(super) fn for_node(node: &TaskNode) -> Self {
+    fn for_node(node: &TaskNode) -> Self {
         node.frontmatter
             .priority
             .map(u32::from)
@@ -295,7 +296,7 @@ impl TaskGraph {
     }
 
     /// Returns effective priority for a task ID.
-    pub(super) fn effective_priority_for_task(&self, task_id: &str) -> PriorityRank {
+    fn effective_priority_for_task(&self, task_id: &str) -> PriorityRank {
         let Some(node) = self.nodes.get(task_id) else {
             return PriorityRank::Unset;
         };
@@ -371,11 +372,11 @@ impl TaskGraph {
         nodes: impl IntoIterator<Item = &'a TaskNode>,
     ) -> ordering::SccData {
         let collected: Vec<&TaskNode> = nodes.into_iter().collect();
-        let mut included: BTreeSet<String> = BTreeSet::new();
-        for node in &collected {
-            included.insert(node.frontmatter.id.clone());
-        }
-        let ids: Vec<String> = included.iter().cloned().collect();
+        let included: BTreeSet<&str> = collected
+            .iter()
+            .map(|node| node.frontmatter.id.as_str())
+            .collect();
+        let ids: Vec<String> = included.iter().map(|id| (*id).to_owned()).collect();
 
         let mut adjacency: ordering::Adjacency = HashMap::new();
         for id in &ids {
@@ -383,7 +384,7 @@ impl TaskGraph {
         }
         for node in collected {
             for dep in &node.frontmatter.needs {
-                if included.contains(dep) {
+                if included.contains(dep.as_str()) {
                     adjacency
                         .entry(dep.clone())
                         .or_default()
