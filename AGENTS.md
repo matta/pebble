@@ -108,14 +108,14 @@ Landing onto `main`:
 - Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).
 - If a merge hits conflicts, resolve them on `main`, commit the merge, and re-run `just land` from `main`.
 
-Agents push to `main` (or run `just land`) only when the operator asks them to.
+Agents merge into `main`, push to `origin/main`, or run `just land` only when the operator asks them to.
 
 ## Gates
 
 ### Push Gate
 - **Requirement**: `just check` must pass cleanly.
 - **Enforcement**: Agents must run `just check` and ensure it exits with code 0 before pushing any code to the repository.
-- **Pushes to `main`**: `just test` must pass too. GitHub does not block a direct push by the operator, or by an agent using the operator's login, so nothing else checks the code first.
+- **Pushes to `origin/main`**: `just test` must pass too. GitHub does not block a direct push by the operator, or by an agent using the operator's login, so nothing else checks the code first.
 
 ### Process Gate Enforcement
 Before marking a Pebble task complete for implementation work, agents must verify:
