@@ -76,7 +76,7 @@ class TempRepo:
             + "\n".join(f"    {line}" for line in body.splitlines())
             + "\n\n"
             + "land:\n"
-            + "    uv run --offline --no-project scripts/land.py\n"
+            + f"    {sys.executable} scripts/land.py\n"
         )
         (target_repo / "justfile").write_text(content, encoding="utf-8")
 
@@ -269,7 +269,7 @@ class LandTest(unittest.TestCase):
         git("add", "scripts/land.py", cwd=repo.work)
         git("commit", "-m", "add land script", cwd=repo.work)
 
-        # Exercise the real `just land` -> `uv run` entry point end to end.
+        # Exercise the `just land` entry point end to end.
         res = run("just", "land", cwd=repo.work, check=False)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertEqual(repo.current_branch(), "main")

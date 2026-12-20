@@ -16,11 +16,11 @@ fix:
 
 # Land the current branch on main (or push unpushed commits on main)
 land:
-    uv run --no-project scripts/land.py
+    uv run scripts/land.py
 
 # Test scripts/land.py against temporary Git repositories
 test-land:
-    uv run --no-project scripts/test_land.py -v
+    uv run scripts/test_land.py -v
 
 # Install the pebble binary to the Cargo bin directory
 install:
