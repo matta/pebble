@@ -1,16 +1,19 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
 use super::support::setup_test_env;
-use assert_cmd::cargo_bin;
 use chrono::{Duration, Utc};
 use serde_json::Value;
 use std::fs;
-use std::io;
 use std::path::Path;
-use std::process::Command;
 
 /// Write a task file with an explicit `resolved_at` field.
-fn write_resolved_task(tasks_dir: &Path, id: &str, status: &str, resolved_at: Option<&str>) {
+/// Writes a task file with the given `resolved_at`.
+pub(super) fn write_resolved_task(
+    tasks_dir: &Path,
+    id: &str,
+    status: &str,
+    resolved_at: Option<&str>,
+) {
     let resolved_line = match resolved_at {
         Some(ts) => format!("resolved_at: \"{ts}\"\n"),
         None => String::new(),
@@ -325,27 +328,6 @@ fn test_archive_reports_what_moved_before_a_failure() -> anyhow::Result<()> {
         } else {
             assert!(stderr.contains("Archived PROJ-1\n"), "{stderr}");
         }
-    }
-    Ok(())
-}
-
-#[test]
-fn test_archive_moves_every_task_when_stderr_is_closed() -> anyhow::Result<()> {
-    let env = setup_test_env();
-    for id in ["PROJ-1", "PROJ-2", "PROJ-3"] {
-        write_resolved_task(&env.tasks_dir, id, "done", Some("2024-01-01T00:00:00Z"));
-    }
-
-    let (reader, writer) = io::pipe()?;
-    drop(reader);
-    Command::new(cargo_bin!())
-        .current_dir(&env.root)
-        .arg("archive")
-        .stderr(writer)
-        .status()?;
-
-    for id in ["PROJ-1", "PROJ-2", "PROJ-3"] {
-        assert!(env.tasks_dir.join(format!("archive/{id}.md")).is_file());
     }
     Ok(())
 }

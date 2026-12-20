@@ -17,10 +17,10 @@ use pebble::commands_init::{RunInitInput, run_init};
 use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::help_json::help_json_schema;
 use pebble::models::{NotFoundError, UsageError};
-use pebble::output::{ERROR, stderr};
+use pebble::output::{ERROR, is_stdout_failure, stderr, stdout_failed};
 use std::env;
 use std::fmt::Display;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -158,15 +158,14 @@ fn to_dispatch_command(command: Commands) -> DispatchCommand {
 }
 
 fn main() -> ExitCode {
-    match run() {
+    // Rust flushes stdout at exit too, but ignores a failure.
+    match run().and_then(|()| Ok(io::stdout().flush().map_err(stdout_failed)?)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => report_error(&err),
     }
 }
 
 /// Prints `err` and returns its exit code.
-///
-/// If standard error can't be written to, the exit code has to be enough.
 fn report_error(err: &Report) -> ExitCode {
     if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
         return report_clap_error(clap_err);
@@ -176,31 +175,38 @@ fn report_error(err: &Report) -> ExitCode {
         return ExitCode::from(1);
     }
     if err.is::<UsageError>() {
-        let _ = writeln!(stderr(), "Usage error: {}", indent_after_first(err, "  "));
+        writeln!(stderr(), "Usage error: {}", indent_after_first(err, "  "));
         return ExitCode::from(2);
     }
 
-    let _ = if err.is::<NotFoundError>() {
-        writeln!(stderr(), "{}", indent_after_first(err, "  "))
-    } else {
-        print_runtime_error(err)
-    };
+    match plain_message(err) {
+        Some(message) => writeln!(stderr(), "{message}"),
+        None => print_runtime_error(err),
+    }
     ExitCode::from(1)
 }
 
+/// Returns the message for an error that is printed as it is, without "Error:" and its causes.
+fn plain_message(err: &Report) -> Option<String> {
+    let failed_stdout = err
+        .downcast_ref::<io::Error>()
+        .is_some_and(is_stdout_failure);
+    (err.is::<NotFoundError>() || failed_stdout).then(|| indent_after_first(err, "  "))
+}
+
 /// Prints `err` and its causes, or eyre's full report if `RUST_BACKTRACE` is set.
-fn print_runtime_error(err: &Report) -> io::Result<()> {
+fn print_runtime_error(err: &Report) {
     let mut out = stderr();
-    write!(out.styled(ERROR), "Error:")?;
+    out.write_styled(ERROR, "Error:");
     if env::var_os("RUST_BACKTRACE").is_some_and(|value| value != "0") {
         let report = format!("{err:?}");
-        return writeln!(out, " {}", indent_after_first(report, "  "));
+        writeln!(out, " {}", indent_after_first(report, "  "));
+        return;
     }
-    writeln!(out, " {}", indent_after_first(err, "  "))?;
+    writeln!(out, " {}", indent_after_first(err, "  "));
     for cause in err.chain().skip(1) {
-        writeln!(out, "  Caused by: {}", indent_after_first(cause, "    "))?;
+        writeln!(out, "  Caused by: {}", indent_after_first(cause, "    "));
     }
-    Ok(())
 }
 
 /// Indents every line of `message` but the first, so that none of them looks like a new message.
@@ -217,8 +223,11 @@ fn is_broken_pipe(err: &Report) -> bool {
 /// Lets clap print its own error or help text, except to suggest a command that it doesn't know.
 fn report_clap_error(err: &clap::Error) -> ExitCode {
     if err.kind() == ErrorKind::DisplayHelp || err.kind() == ErrorKind::DisplayVersion {
-        let _ = err.print();
-        return ExitCode::SUCCESS;
+        // Clap prints these to stdout.
+        return match err.print() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(print_err) => report_error(&stdout_failed(print_err).into()),
+        };
     }
     if err.kind() == ErrorKind::InvalidSubcommand
         && let Some(ContextValue::String(invalid)) = err.get(ContextKind::InvalidSubcommand)
@@ -228,7 +237,7 @@ fn report_clap_error(err: &clap::Error) -> ExitCode {
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
         if let Some(suggestion) = suggested_command(&args, invalid) {
-            let _ = writeln!(
+            writeln!(
                 stderr(),
                 "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
             );
@@ -299,5 +308,26 @@ fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> Result<()> {
             }
         }
         DispatchCommand::Show { id, path_only } => run_show(ctx, &id, path_only),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_stdout_write_is_one_plain_line() {
+        let cause = io::Error::from(io::ErrorKind::StorageFull);
+        let err = Report::from(stdout_failed(io::Error::from(io::ErrorKind::StorageFull)));
+        assert_eq!(
+            plain_message(&err),
+            Some(format!("can't write to stdout: {cause}"))
+        );
+    }
+
+    #[test]
+    fn other_runtime_errors_are_not_plain() {
+        let err = Report::from(io::Error::from(io::ErrorKind::StorageFull));
+        assert_eq!(plain_message(&err), None);
     }
 }

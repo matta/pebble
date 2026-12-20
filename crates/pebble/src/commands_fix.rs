@@ -34,7 +34,7 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if !ok {
-        print_diagnostics_stderr(&report.errors)?;
+        print_diagnostics_stderr(&report.errors);
     }
 
     if ctx.json {

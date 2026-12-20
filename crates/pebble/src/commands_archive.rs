@@ -41,7 +41,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
         create_task_dir(&archive_dir)?;
     }
 
-    // Print only after moving, so that a closed stderr can't stop the command halfway.
+    // Print only after moving, so that a closed stdout can't stop the command halfway.
     let mut archived = Vec::new();
     let moved = eligible.into_iter().try_for_each(|node| {
         let new_path = move_file(&node.path, &archive_dir)?;
@@ -68,7 +68,7 @@ fn print_archived(ctx: &RunContext, archived: &[(&str, PathBuf)]) -> Result<()> 
         return emit_json(&serde_json::json!({ "archived": archived }));
     }
     for (id, _) in archived {
-        writeln!(stderr(), "Archived {}", one_line(id))?;
+        writeln!(stderr(), "Archived {}", one_line(id));
     }
     Ok(())
 }

@@ -3,10 +3,16 @@
 //! Tasks can hold anything, including escape sequences that recolor, hide or forge output. Print
 //! all text with `write!` and `writeln!` to [`stdout`] or [`stderr`], which show control
 //! characters as symbols such as `␛`. Don't escape values yourself, and color them with
-//! [`Output::styled`]. JSON goes through [`TerminalSafeJson`] instead, which keeps the values.
+//! `write_styled`. JSON goes through [`TerminalSafeJson`] instead, which keeps the values.
+//!
+//! What a command prints on stdout is part of its result, so a failure to write it is an error,
+//! which says that writing to stdout failed. Code that writes to stdout without [`stdout`] passes
+//! its errors through [`stdout_failed`]. What a command prints on stderr is best effort, and a
+//! failure to write it is ignored.
 
 use anstyle::{AnsiColor, Style};
 use serde_json::ser::Formatter;
+use std::error::Error;
 use std::fmt::{self, Display};
 use std::io::{self, Write};
 
@@ -19,20 +25,78 @@ pub const ERROR: Style = AnsiColor::Red.on_default().bold();
 pub struct Output<W: Write>(W);
 
 /// Returns a sanitizing writer for standard output.
-pub fn stdout() -> Output<anstream::Stdout> {
-    Output(anstream::stdout())
+pub fn stdout() -> Stdout {
+    Stdout(Output(anstream::stdout()))
 }
 
+/// Standard output, whose errors say that writing to it failed.
+pub struct Stdout(Output<anstream::Stdout>);
+
+impl Stdout {
+    /// Makes `write!` and `writeln!` work on this type.
+    pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {
+        self.0.write_fmt(args).map_err(stdout_failed)
+    }
+
+    /// Writes `text` in `style`. See [`Output::styled`].
+    pub fn write_styled(&mut self, style: Style, text: impl Display) -> io::Result<()> {
+        write!(self.0.styled(style), "{text}").map_err(stdout_failed)
+    }
+}
+
+/// Wraps an error from writing to stdout, so that its message says what failed.
+///
+/// Keeps the kind of `err`, so that `main` still recognizes a broken pipe.
+pub fn stdout_failed(err: io::Error) -> io::Error {
+    io::Error::new(err.kind(), StdoutFailed(err))
+}
+
+/// Returns whether `err` came from [`stdout_failed`].
+///
+/// `main` prints its message as it is, on one line in the traditional style.
+pub fn is_stdout_failure(err: &io::Error) -> bool {
+    err.get_ref()
+        .is_some_and(|inner| inner.is::<StdoutFailed>())
+}
+
+/// The error that [`stdout_failed`] returns.
+#[derive(Debug)]
+struct StdoutFailed(io::Error);
+
+impl Display for StdoutFailed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "can't write to stdout: {}", self.0)
+    }
+}
+
+impl Error for StdoutFailed {}
+
 /// Returns a sanitizing writer for standard error.
-pub fn stderr() -> Output<anstream::Stderr> {
-    Output(anstream::stderr())
+pub fn stderr() -> Stderr {
+    Stderr(Output(anstream::stderr()))
+}
+
+/// Standard error, which ignores a failure to write.
+///
+/// A command that can't print a warning or a confirmation still succeeds, and one that fails keeps
+/// its exit code. Otherwise a script that retries a failed `pebble add` would create a duplicate.
+pub struct Stderr(Output<anstream::Stderr>);
+
+impl Stderr {
+    /// Makes `write!` and `writeln!` work on this type.
+    pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) {
+        let _ = self.0.write_fmt(args);
+    }
+
+    /// Writes `text` in `style`. See [`Output::styled`].
+    pub fn write_styled(&mut self, style: Style, text: impl Display) {
+        let _ = write!(self.0.styled(style), "{text}");
+    }
 }
 
 /// Prints a warning on one line.
-///
-/// If standard error can't be written to, the command still goes on.
 pub fn warn(message: impl Display) {
-    let _ = writeln!(stderr(), "Warning: {}", one_line(message));
+    writeln!(stderr(), "Warning: {}", one_line(message));
 }
 
 impl<W: Write> Output<W> {
@@ -170,6 +234,16 @@ mod tests {
     fn one_line_shows_newlines_and_tabs() {
         assert_eq!(one_line("a\tb\r\nc\u{1b}"), "a␉b␍␊c␛");
         assert_eq!(one_line("Don't change this"), "Don't change this");
+    }
+
+    #[test]
+    fn stdout_failed_says_what_failed_and_keeps_the_kind() {
+        let err = stdout_failed(io::Error::from(io::ErrorKind::StorageFull));
+        assert_eq!(err.kind(), io::ErrorKind::StorageFull);
+        let cause = io::Error::from(io::ErrorKind::StorageFull);
+        assert_eq!(err.to_string(), format!("can't write to stdout: {cause}"));
+        assert!(is_stdout_failure(&err));
+        assert!(!is_stdout_failure(&cause));
     }
 
     #[test]

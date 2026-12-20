@@ -4,8 +4,7 @@ use super::support::{setup_test_env, write_task_with_id};
 use anyhow::Result;
 use assert_cmd::cargo_bin;
 use std::fs;
-use std::io;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 #[test]
 fn test_show_json_missing_id_reports_error_on_stderr() {
@@ -331,35 +330,5 @@ fn test_rust_backtrace_adds_the_source_line() -> Result<()> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.starts_with("Error: Tasks path"), "{stderr}");
     assert!(stderr.contains("loader.rs:"), "{stderr}");
-    Ok(())
-}
-
-// As when `head` has read enough.
-#[test]
-fn test_closed_output_fails_quietly() -> Result<()> {
-    let env = setup_test_env();
-    write_task_with_id(&env.tasks_dir, "PROJ-1");
-
-    for args in [
-        &["show", "PROJ-1"][..],
-        &["show", "PROJ-1", "--path-only"],
-        &["show", "PROJ-1", "--json"],
-        &["list"],
-        &["check", "--json"],
-        &["guide"],
-    ] {
-        let (reader, writer) = io::pipe()?;
-        drop(reader);
-        let output = Command::new(cargo_bin!())
-            .current_dir(&env.root)
-            .args(args)
-            .stdout(writer)
-            .stderr(Stdio::piped())
-            .spawn()?
-            .wait_with_output()?;
-
-        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
-        assert!(output.stderr.is_empty(), "{args:?}: {output:?}");
-    }
     Ok(())
 }

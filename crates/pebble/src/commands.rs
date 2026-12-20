@@ -1,7 +1,7 @@
 use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::output::{TITLE, TerminalSafeJson, one_line, stdout};
+use crate::output::{TITLE, TerminalSafeJson, one_line, stdout, stdout_failed};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use eyre::{Result, eyre};
@@ -49,15 +49,15 @@ pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> Result<Opti
 ///
 /// Returns an error if serialization fails or writing to `stdout` fails.
 pub fn emit_json<T: Serialize>(data: &T) -> Result<()> {
-    emit_json_to(&mut io::stdout().lock(), data)
+    emit_json_to(&mut io::stdout().lock(), data).map_err(stdout_failed)?;
+    Ok(())
 }
 
-fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> Result<()> {
+fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> io::Result<()> {
     let mut serializer = serde_json::Serializer::with_formatter(&mut *writer, TerminalSafeJson);
-    // As an `io::Error`, so that `main` recognizes a broken pipe.
+    // Keeps the `io::Error` of a failed write, so that `main` recognizes a broken pipe.
     data.serialize(&mut serializer).map_err(io::Error::from)?;
-    writeln!(writer)?;
-    Ok(())
+    writeln!(writer)
 }
 
 /// Serialized version of a TaskObject as expected by the JSON API contract.
@@ -138,7 +138,7 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
             emit_json(&serde_json::json!({ "path": path }))?;
         } else {
             // Not sanitized, because scripts open this path.
-            writeln!(io::stdout(), "{path}")?;
+            writeln!(io::stdout(), "{path}").map_err(stdout_failed)?;
         }
     } else if ctx.json {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
@@ -147,7 +147,7 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
         let mut out = stdout();
         write!(out, "Task: ")?;
-        write!(out.styled(TITLE), "{}", one_line(obj.title))?;
+        out.write_styled(TITLE, one_line(obj.title))?;
         writeln!(out, " ({})", one_line(obj.id))?;
         writeln!(out, "Status: {}", obj.status)?;
         if let Some(priority) = obj.priority {

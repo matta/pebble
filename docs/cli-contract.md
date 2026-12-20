@@ -22,6 +22,8 @@ Task files can hold anything, so text output shows their values safely:
 - `1`: Runtime error (I/O failure, config error, missing data).
 - `2`: Usage error (invalid arguments or unsupported options).
 
+What a command prints on `stdout` is part of its result. If it can't be written, the command exits non-zero, and any change that it has already made stays. What a command prints on `stderr` is best effort: a failure to write it never changes the exit code.
+
 ## Command Surface Principles
 
 - Every command has a **clear, distinct purpose**. Avoid redundant commands that do the same thing.

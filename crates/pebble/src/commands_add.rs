@@ -161,7 +161,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
             "Created task {} at {}",
             one_line(&new_id),
             one_line(path)
-        )?;
+        );
     }
 
     Ok(())

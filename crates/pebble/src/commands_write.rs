@@ -177,7 +177,7 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
             &ctx.current_dir,
         ))?;
     } else {
-        writeln!(stderr(), "Updated task {}", one_line(&id))?;
+        writeln!(stderr(), "Updated task {}", one_line(&id));
     }
 
     Ok(())

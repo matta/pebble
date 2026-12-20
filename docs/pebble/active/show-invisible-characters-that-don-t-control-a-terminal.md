@@ -3,9 +3,10 @@ id: pebl-743pc69gobh
 title: Show invisible characters that don't control a terminal
 status: todo
 created_at: 2026-12-20T02:55:00.878017+00:00
-modified_at: 2026-12-20T04:37:22.025669+00:00
+modified_at: 2026-12-20T19:25:59.527851+00:00
 tags:
   - cli
+  - passed-over
 ---
 
 ## Problem

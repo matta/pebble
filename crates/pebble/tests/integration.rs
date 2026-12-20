@@ -8,6 +8,7 @@ mod integration {
     mod cli_check;
     mod cli_check_contract;
     mod cli_check_fix_normalization;
+    mod cli_closed_output;
     mod cli_config;
     mod cli_dates;
     mod cli_errors;

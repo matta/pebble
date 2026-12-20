@@ -9,7 +9,6 @@ use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
-use std::io;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
 /// Contains a human-readable message, an identifier for the file (if applicable),
@@ -53,13 +52,13 @@ pub(crate) struct DiagnosticsReport {
 }
 
 /// Prints diagnostic findings to stderr in human-readable form.
-pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) -> io::Result<()> {
+pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
     let mut out = stderr();
-    writeln!(out, "Graph is unhealthy.")?;
+    writeln!(out, "Graph is unhealthy.");
     for err in errors {
-        writeln!(out, "{}", one_line(err))?;
+        writeln!(out, "{}", one_line(err));
     }
-    writeln!(out, "\nFound {} issue(s).", errors.len())
+    writeln!(out, "\nFound {} issue(s).", errors.len());
 }
 
 /// Executes a strict health check for `pebble check`.
@@ -100,7 +99,7 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
             report.detected
         )?;
     } else {
-        print_diagnostics_stderr(&report.errors)?;
+        print_diagnostics_stderr(&report.errors);
     }
 
     Ok(ok)

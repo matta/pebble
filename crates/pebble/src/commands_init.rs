@@ -99,9 +99,9 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
         "Pebble project already exists"
     };
     let mut out = stderr();
-    writeln!(out, "{outcome} in {}", one_line(current_dir.display()))?;
+    writeln!(out, "{outcome} in {}", one_line(current_dir.display()));
     for path in created {
-        writeln!(out, "Created {}", one_line(path))?;
+        writeln!(out, "Created {}", one_line(path));
     }
     Ok(())
 }
