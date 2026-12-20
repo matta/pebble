@@ -193,7 +193,8 @@ proptest! {
                 let id = if idx < n {
                     node_id(idx)
                 } else {
-                    format!("new-{idx}")
+                    // Fills a dangling need, as `pebble add --blocks` does.
+                    missing_id((idx - n) % MISSING_IDS)
                 };
                 build_node(
                     id,

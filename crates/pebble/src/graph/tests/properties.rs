@@ -12,10 +12,13 @@ mod semantics;
 
 const MAX_NODES: usize = 12;
 
+/// Number of distinct IDs that dangling needs can name.
+const MISSING_IDS: usize = 3;
+
 #[derive(Clone, Debug)]
 enum Edge {
     Node(usize),
-    Dangling(u8),
+    Dangling(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -35,7 +38,7 @@ struct DuplicateSpec {
 fn arb_edge() -> impl Strategy<Value = Edge> {
     prop_oneof![
         8 => (0..MAX_NODES).prop_map(Edge::Node),
-        1 => (0..3u8).prop_map(Edge::Dangling),
+        1 => (0..MISSING_IDS).prop_map(Edge::Dangling),
     ]
 }
 
@@ -79,12 +82,16 @@ fn node_id(index: usize) -> String {
     format!("t{index}")
 }
 
+fn missing_id(index: usize) -> String {
+    format!("missing-{index}")
+}
+
 fn resolve_needs(needs: &[Edge], node_count: usize) -> Vec<String> {
     needs
         .iter()
         .map(|edge| match edge {
             Edge::Node(k) => node_id(k % node_count),
-            Edge::Dangling(d) => format!("missing-{d}"),
+            Edge::Dangling(d) => missing_id(*d),
         })
         .collect()
 }

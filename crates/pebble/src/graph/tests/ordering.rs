@@ -63,43 +63,47 @@ fn test_default_order_prioritizes_newly_unlocked_task() {
 
 #[test]
 fn test_default_order_ranks_cycle_by_highest_priority_member() {
-    // CYCLE-LOW (P4) <-> CYCLE-P0 (P0) form a cycle whose minimum member key is
+    // A P4 and a P0 task form a cycle whose minimum member key is
     // (eff P0, base P0). BLOCKER-P1 (P1) blocks DOWNSTREAM-P0 (P0), giving it
-    // (eff P0, base P1). The cycle must sort ahead of BLOCKER-P1 even though
-    // CYCLE-LOW sorts first lexicographically inside the cycle.
-    let mut nodes = BTreeMap::new();
+    // (eff P0, base P1). The cycle must sort ahead of BLOCKER-P1 whichever
+    // member comes first inside the cycle, so try both namings.
+    for (low_id, p0_id) in [("CYCLE-A", "CYCLE-B"), ("CYCLE-B", "CYCLE-A")] {
+        let mut nodes = BTreeMap::new();
 
-    let mut cycle_low = make_test_node("CYCLE-LOW", TaskStatus::todo(), vec!["CYCLE-P0"]);
-    cycle_low.frontmatter.priority = Priority::new(4);
+        let mut cycle_low = make_test_node(low_id, TaskStatus::todo(), vec![p0_id]);
+        cycle_low.frontmatter.priority = Priority::new(4);
 
-    let mut cycle_p0 = make_test_node("CYCLE-P0", TaskStatus::todo(), vec!["CYCLE-LOW"]);
-    cycle_p0.frontmatter.priority = Priority::new(0);
+        let mut cycle_p0 = make_test_node(p0_id, TaskStatus::todo(), vec![low_id]);
+        cycle_p0.frontmatter.priority = Priority::new(0);
 
-    let mut blocker_p1 = make_test_node("BLOCKER-P1", TaskStatus::todo(), vec![]);
-    blocker_p1.frontmatter.priority = Priority::new(1);
+        let mut blocker_p1 = make_test_node("BLOCKER-P1", TaskStatus::todo(), vec![]);
+        blocker_p1.frontmatter.priority = Priority::new(1);
 
-    let mut downstream_p0 = make_test_node("DOWNSTREAM-P0", TaskStatus::todo(), vec!["BLOCKER-P1"]);
-    downstream_p0.frontmatter.priority = Priority::new(0);
+        let mut downstream_p0 =
+            make_test_node("DOWNSTREAM-P0", TaskStatus::todo(), vec!["BLOCKER-P1"]);
+        downstream_p0.frontmatter.priority = Priority::new(0);
 
-    nodes.insert("CYCLE-LOW".to_string(), cycle_low);
-    nodes.insert("CYCLE-P0".to_string(), cycle_p0);
-    nodes.insert("BLOCKER-P1".to_string(), blocker_p1);
-    nodes.insert("DOWNSTREAM-P0".to_string(), downstream_p0);
+        nodes.insert(low_id.to_string(), cycle_low);
+        nodes.insert(p0_id.to_string(), cycle_p0);
+        nodes.insert("BLOCKER-P1".to_string(), blocker_p1);
+        nodes.insert("DOWNSTREAM-P0".to_string(), downstream_p0);
 
-    let graph = TaskGraph::new(nodes);
-    let tasks: Vec<&TaskNode> = graph.nodes.values().collect();
-    let ordered = graph
-        .default_order(tasks)
-        .expect("default_order should succeed");
-    let ids: Vec<&str> = ordered
-        .iter()
-        .map(|node| node.frontmatter.id.as_str())
-        .collect();
+        let graph = TaskGraph::new(nodes);
+        let tasks: Vec<&TaskNode> = graph.nodes.values().collect();
+        let ordered = graph
+            .default_order(tasks)
+            .expect("default_order should succeed");
+        let ids: Vec<&str> = ordered
+            .iter()
+            .map(|node| node.frontmatter.id.as_str())
+            .collect();
 
-    assert_eq!(
-        ids,
-        vec!["CYCLE-LOW", "CYCLE-P0", "BLOCKER-P1", "DOWNSTREAM-P0"]
-    );
+        assert_eq!(
+            ids,
+            vec!["CYCLE-A", "CYCLE-B", "BLOCKER-P1", "DOWNSTREAM-P0"],
+            "P0 member is {p0_id}"
+        );
+    }
 }
 
 #[test]
