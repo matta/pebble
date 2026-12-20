@@ -14,6 +14,14 @@ fix:
     cargo clippy --fix --workspace --all-targets --allow-dirty --allow-staged
     cargo pebble check --fix
 
+# Land the current branch on main (or push unpushed commits on main)
+land:
+    python3 scripts/land.py
+
+# Test scripts/land.py against temporary Git repositories
+test-land:
+    uv run scripts/test_land.py
+
 # Install the pebble binary to the Cargo bin directory
 install:
     cargo install --path crates/pebble --locked --force

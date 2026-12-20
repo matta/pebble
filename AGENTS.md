@@ -86,35 +86,38 @@ Agents must avoid unnecessary task explosion while still exposing meaningful gra
     - When decomposition occurs, keep a `Child Tasks` mapping in the parent task body.
 
 ### Just Gauntlet
-This workflow prepares the codebase for a push:
+This workflow prepares the codebase for a push (`just gauntlet` runs `check` and `test`):
 1. `just fix` -- optional, fixes formatting and some clippy warnings.
 2. `just check` -- required, ensures code is free of errors.
 3. `just test` -- required, ensures tests pass.
 
-### Push Gauntlet
-This workflow requires the following steps to be done in order:
-1. Run the just gauntlet.
-2. `git commit`.
-3. `git push`.
-
 ### Landing Changes on Main
-Pull requests are optional. Land a change in one of two ways:
-- **Direct push**: the default for small or obvious changes. Commit on `main` or a short-lived local branch, and review on this machine.
-- **Pull request**: for changes the operator wants to read line by line. Merge with GitHub's own merge button.
+This repository uses a **no-rebase, merge-only** workflow. Preserve commit history; do not rebase branches to land them. Pull requests are optional and used only when the operator asks for one.
 
-Before a direct push to `main`:
-1. `git fetch`, then rebase onto `origin/main`.
-2. Run the just gauntlet on the rebased commits, even if it passed before the rebase.
-3. `git push origin HEAD:main`.
+Where to work:
+- **Directly on `main`**: default for small, obvious changes (task filings, doc tweaks, single-commit fixes).
+- **Short-lived branch (or `git worktree`)**: for multi-commit work or anything to review as a unit before it touches `main`. Keep branches short-lived, since Pebble task state (`docs/pebble/`) stays invisible to `main` until merged.
 
-Agents push to `main` only when the operator asks them to.
+Syncing a long-lived branch:
+- Back-merge `main` (`git merge main`) only when the branch actually needs changes from `main`, or to resolve conflicts when landing.
+- Prefer finishing a review pass before a back-merge; review the whole branch with `git diff main...HEAD` and audit conflict resolutions with `git show --remerge-diff <merge>`.
+
+Landing onto `main`:
+- Run `just land` on the branch you want to land (works on `main`, on a feature branch, or inside a secondary `git worktree`).
+- `just land` merges the current branch into `origin/main` with `git merge --no-ff`, runs `just gauntlet` on the result, and pushes it. Local `main` moves only after the push succeeds. If anything fails, nothing has landed: fix the cause and run `just land` again.
+- It stops if there is uncommitted work, or if local `main` has unpushed commits. Land those first by running `just land` on `main`.
+- Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).
+- If the merge conflicts, run `git merge origin/main` on the branch, resolve and commit, then run `just land` again.
+- If you modify `scripts/land.py` or `scripts/test_land.py`, run `just test-land` (needs `uv`). Neither `just test` nor CI runs these tests.
+
+Agents merge into `main`, push to `origin/main`, or run `just land` only when the operator asks them to.
 
 ## Gates
 
 ### Push Gate
 - **Requirement**: `just check` must pass cleanly.
 - **Enforcement**: Agents must run `just check` and ensure it exits with code 0 before pushing any code to the repository.
-- **Pushes to `main`**: `just test` must pass too. GitHub does not block a direct push by the operator, or by an agent using the operator's login, so nothing else checks the code first.
+- **Pushes to `origin/main`**: `just test` must pass too. GitHub does not block a direct push by the operator, or by an agent using the operator's login, so nothing else checks the code first.
 
 ### Process Gate Enforcement
 Before marking a Pebble task complete for implementation work, agents must verify:
