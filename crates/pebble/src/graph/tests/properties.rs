@@ -207,6 +207,36 @@ fn sorted_ids(graph: &TaskGraph) -> Vec<String> {
     graph.nodes.keys().cloned().collect()
 }
 
+fn subset_nodes_by_mask(graph: &TaskGraph, mask: u16) -> Vec<&TaskNode> {
+    graph
+        .nodes
+        .values()
+        .enumerate()
+        .filter(|(i, _)| (mask & (1u16 << i)) != 0)
+        .map(|(_, node)| node)
+        .collect()
+}
+
+fn node_sort_key<'a>(
+    graph: &TaskGraph,
+    node: &'a TaskNode,
+) -> (
+    PriorityRank,
+    PriorityRank,
+    Reverse<usize>,
+    DateTime<Utc>,
+    &'a str,
+) {
+    let id = node.frontmatter.id.as_str();
+    (
+        graph.effective_priority_for_task(id),
+        PriorityRank::for_node(node),
+        Reverse(graph.count_blocking(id)),
+        node.frontmatter.created_at.unwrap_or_else(default_datetime),
+        id,
+    )
+}
+
 fn assert_sccs_match_oracle(
     ids: &[String],
     adj: &[Vec<bool>],

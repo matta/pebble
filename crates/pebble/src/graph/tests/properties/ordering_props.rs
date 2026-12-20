@@ -4,20 +4,13 @@ use super::*;
 
 proptest! {
     #[test]
-    fn default_order_on_subset_satisfies_topology_and_cycle_rules(
+    fn default_order_is_independent_of_input_order(
         specs in arb_graph_spec(),
         mask in 0u16..(1u16 << MAX_NODES),
         rotate in 0usize..MAX_NODES,
     ) {
         let graph = build_graph(&specs);
-        let all_ids = sorted_ids(&graph);
-        let subset_ids: Vec<String> = all_ids
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| (mask & (1u16 << i)) != 0)
-            .map(|(_, id)| id.clone())
-            .collect();
-        let subset_nodes: Vec<&TaskNode> = subset_ids.iter().map(|id| &graph.nodes[id]).collect();
+        let subset_nodes = subset_nodes_by_mask(&graph, mask);
 
         let ordered = graph
             .default_order(subset_nodes.clone())
@@ -26,12 +19,8 @@ proptest! {
             .iter()
             .map(|node| node.frontmatter.id.as_str())
             .collect();
-        let expected_set: HashSet<&str> = subset_ids.iter().map(String::as_str).collect();
-        let actual_set: HashSet<&str> = ordered_ids.iter().copied().collect();
-        prop_assert_eq!(ordered_ids.len(), subset_ids.len());
-        prop_assert_eq!(actual_set, expected_set);
 
-        let mut permuted = subset_nodes.clone();
+        let mut permuted = subset_nodes;
         permuted.reverse();
         if !permuted.is_empty() {
             let shift = rotate % permuted.len();
@@ -44,7 +33,31 @@ proptest! {
             .iter()
             .map(|node| node.frontmatter.id.as_str())
             .collect();
-        prop_assert_eq!(permuted_ids, ordered_ids.clone());
+        prop_assert_eq!(permuted_ids, ordered_ids);
+    }
+
+    #[test]
+    fn default_order_respects_topology_and_cycle_grouping(
+        specs in arb_graph_spec(),
+        mask in 0u16..(1u16 << MAX_NODES),
+    ) {
+        let graph = build_graph(&specs);
+        let subset_nodes = subset_nodes_by_mask(&graph, mask);
+        let ordered = graph
+            .default_order(subset_nodes.clone())
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let ordered_ids: Vec<&str> = ordered
+            .iter()
+            .map(|node| node.frontmatter.id.as_str())
+            .collect();
+
+        let expected_set: HashSet<&str> = subset_nodes
+            .iter()
+            .map(|node| node.frontmatter.id.as_str())
+            .collect();
+        let actual_set: HashSet<&str> = ordered_ids.iter().copied().collect();
+        prop_assert_eq!(ordered_ids.len(), subset_nodes.len());
+        prop_assert_eq!(actual_set, expected_set);
 
         let pos: HashMap<&str, usize> = ordered_ids
             .iter()
@@ -84,10 +97,23 @@ proptest! {
                 prop_assert!(slice_keys.windows(2).all(|w| w[0] < w[1]));
             }
         }
+    }
+
+    #[test]
+    fn default_order_breaks_scc_ties_by_min_node_key(
+        specs in arb_graph_spec(),
+        mask in 0u16..(1u16 << MAX_NODES),
+    ) {
+        let graph = build_graph(&specs);
+        let subset_nodes = subset_nodes_by_mask(&graph, mask);
+        let ordered = graph
+            .default_order(subset_nodes.clone())
+            .map_err(|e| TestCaseError::fail(e.to_string()))?;
+        let scc_data = TaskGraph::compute_sccs_for_nodes(subset_nodes.clone());
 
         let mut emitted_sccs: Vec<usize> = Vec::with_capacity(scc_data.sccs.len());
-        for id in &ordered_ids {
-            let scc_idx = scc_data.index[*id];
+        for node in &ordered {
+            let scc_idx = scc_data.index[node.frontmatter.id.as_str()];
             if emitted_sccs.last() != Some(&scc_idx) {
                 emitted_sccs.push(scc_idx);
             }
@@ -111,16 +137,7 @@ proptest! {
             .iter()
             .map(|scc| {
                 scc.iter()
-                    .map(|id| {
-                        let node = &graph.nodes[id];
-                        (
-                            graph.effective_priority_for_task(id),
-                            PriorityRank::for_node(node),
-                            Reverse(graph.count_blocking(id)),
-                            node.frontmatter.created_at.unwrap_or_else(default_datetime),
-                            id.as_str(),
-                        )
-                    })
+                    .map(|id| node_sort_key(&graph, &graph.nodes[id]))
                     .min()
             })
             .collect();
@@ -158,18 +175,7 @@ proptest! {
         prop_assert_eq!(next_ids, ordered_ids);
         prop_assert_eq!(next.len(), ready.len());
 
-        let keys: Vec<_> = next
-            .iter()
-            .map(|n| {
-                (
-                    graph.effective_priority_for_task(&n.frontmatter.id),
-                    PriorityRank::for_node(n),
-                    Reverse(graph.count_blocking(&n.frontmatter.id)),
-                    n.frontmatter.created_at.unwrap_or_else(default_datetime),
-                    n.frontmatter.id.as_str(),
-                )
-            })
-            .collect();
+        let keys: Vec<_> = next.iter().map(|n| node_sort_key(&graph, n)).collect();
         prop_assert!(keys.windows(2).all(|w| w[0] < w[1]));
     }
 
@@ -208,22 +214,18 @@ proptest! {
     }
 
     #[test]
-    fn monotonicity_invariants(
+    fn closing_a_task_never_unreadies_other_ready_tasks(
         specs in arb_graph_spec(),
         target_idx in 0..MAX_NODES,
         close_as_done in any::<bool>(),
-        new_prio in 0..=4u32,
     ) {
         let graph = build_graph(&specs);
-        let ids = sorted_ids(&graph);
         let target_id = node_id(target_idx % specs.len());
-        let previously_ready: Vec<String> = ids
-            .iter()
+        let previously_ready: Vec<String> = sorted_ids(&graph)
+            .into_iter()
             .filter(|id| graph.is_ready(id))
-            .cloned()
             .collect();
 
-        // Closing any task never makes another previously ready task unready.
         let mut closed_nodes = graph.nodes.clone();
         if let Some(node) = closed_nodes.get_mut(&target_id) {
             node.frontmatter.status = if close_as_done {
@@ -238,8 +240,18 @@ proptest! {
                 prop_assert!(closed_graph.is_ready(id));
             }
         }
+    }
 
-        // Making a task more urgent never worsens effective priority anywhere.
+    #[test]
+    fn raising_priority_never_worsens_effective_priority(
+        specs in arb_graph_spec(),
+        target_idx in 0..MAX_NODES,
+        new_prio in 0..=4u32,
+    ) {
+        let graph = build_graph(&specs);
+        let ids = sorted_ids(&graph);
+        let target_id = node_id(target_idx % specs.len());
+
         let mut urgent_nodes = graph.nodes.clone();
         if let Some(node) = urgent_nodes.get_mut(&target_id) {
             let improved = match node.frontmatter.priority {
@@ -255,8 +267,11 @@ proptest! {
                     <= graph.effective_priority_for_task(id)
             );
         }
+    }
 
-        // Adding an unreferenced done leaf node does not change get_next_tasks.
+    #[test]
+    fn adding_unrelated_done_task_does_not_change_next_tasks(specs in arb_graph_spec()) {
+        let graph = build_graph(&specs);
         let mut with_leaf = graph.nodes.clone();
         with_leaf.insert(
             "unrelated-done".to_string(),

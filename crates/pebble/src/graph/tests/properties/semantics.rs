@@ -66,17 +66,11 @@ proptest! {
     }
 
     #[test]
-    fn readiness_blocked_by_and_blocking_invariants(specs in arb_graph_spec()) {
+    fn blocked_by_and_blocking_match_needs(specs in arb_graph_spec()) {
         let graph = build_graph(&specs);
         let ids = sorted_ids(&graph);
-        let act_reach = floyd_warshall(&actionable_downstream_adj(&graph, &ids));
-        let ready_set: HashSet<&str> = ids
-            .iter()
-            .filter(|id| graph.is_ready(id))
-            .map(String::as_str)
-            .collect();
 
-        for (i, id) in ids.iter().enumerate() {
+        for id in &ids {
             let node = &graph.nodes[id];
             let blocked_by = graph.blocked_by(id);
 
@@ -92,15 +86,6 @@ proptest! {
                 }
             }
             prop_assert_eq!(&blocked_by, &expected_blocked);
-
-            let expected_ready = node.frontmatter.status.is_actionable()
-                && node.frontmatter.needs.iter().all(|dep| {
-                    graph
-                        .nodes
-                        .get(dep)
-                        .is_some_and(|d| d.frontmatter.status.is_closed())
-                });
-            prop_assert_eq!(graph.is_ready(id), expected_ready);
             prop_assert_eq!(
                 graph.is_ready(id),
                 node.frontmatter.status.is_actionable() && blocked_by.is_empty()
@@ -118,6 +103,33 @@ proptest! {
                 .cloned()
                 .collect();
             prop_assert_eq!(blocking, expected_blocking);
+        }
+    }
+
+    #[test]
+    fn readiness_structural_invariants(
+        specs in arb_graph_spec(),
+        target_idx in 0..MAX_NODES,
+    ) {
+        let graph = build_graph(&specs);
+        let ids = sorted_ids(&graph);
+        let act_reach = floyd_warshall(&actionable_downstream_adj(&graph, &ids));
+        let ready_set: HashSet<&str> = ids
+            .iter()
+            .filter(|id| graph.is_ready(id))
+            .map(String::as_str)
+            .collect();
+
+        for (i, id) in ids.iter().enumerate() {
+            let node = &graph.nodes[id];
+            let expected_ready = node.frontmatter.status.is_actionable()
+                && node.frontmatter.needs.iter().all(|dep| {
+                    graph
+                        .nodes
+                        .get(dep)
+                        .is_some_and(|d| d.frontmatter.status.is_closed())
+                });
+            prop_assert_eq!(graph.is_ready(id), expected_ready);
 
             if ready_set.contains(id.as_str()) {
                 for dep in &node.frontmatter.needs {
@@ -125,19 +137,19 @@ proptest! {
                 }
             }
 
-            let in_actionable_cycle = node.frontmatter.status.is_actionable() && act_reach[i][i];
-            if in_actionable_cycle {
+            if node.frontmatter.status.is_actionable() && act_reach[i][i] {
                 prop_assert!(!graph.is_ready(id));
             }
+        }
 
-            let mut dangling_node = node.clone();
-            dangling_node
+        let target_id = node_id(target_idx % specs.len());
+        let mut nodes_with_dangling = graph.nodes.clone();
+        if let Some(target_node) = nodes_with_dangling.get_mut(&target_id) {
+            target_node
                 .frontmatter
                 .needs
                 .push("never-exists".to_string());
-            let mut nodes_with_dangling = graph.nodes.clone();
-            nodes_with_dangling.insert(id.clone(), dangling_node);
-            prop_assert!(!TaskGraph::new(nodes_with_dangling).is_ready(id));
         }
+        prop_assert!(!TaskGraph::new(nodes_with_dangling).is_ready(&target_id));
     }
 }
