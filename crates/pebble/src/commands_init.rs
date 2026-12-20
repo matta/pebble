@@ -11,6 +11,7 @@ use crate::output::{one_line, stderr, warn};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
 use eyre::{Result, WrapErr};
+use serde::Serialize;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -48,6 +49,8 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
         existing_config(current_dir, input, &default_config_path)?
     };
 
+    let config_content = is_new_config.then(|| config_toml(&config)).transpose()?;
+
     let tasks_dir = current_dir.join(&config.tasks_dir);
     let scan = scan_tasks_dir(&tasks_dir)?;
     let has_tasks = scan.detected > 0;
@@ -58,8 +61,8 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
     let mut created = Vec::new();
     fs::create_dir_all(&pebble_dir)
         .wrap_err_with(|| format!("Cannot create {}", pebble_dir.display()))?;
-    if is_new_config {
-        create_file(&default_config_path, &config_toml(&config))?;
+    if let Some(content) = config_content {
+        create_file(&default_config_path, &content)?;
         created.push(default_config_path);
     }
     let agents_path = pebble_dir.join("AGENTS.md");
@@ -109,6 +112,13 @@ fn new_config(issue_prefix: Option<String>, dir: Option<PathBuf>) -> Result<Conf
         ..defaults
     };
     validate_tasks_dir(&config.tasks_dir).map_err(|err| UsageError(err.to_string()))?;
+    if config.tasks_dir.to_str().is_none() {
+        return Err(UsageError(format!(
+            "Configuration error: 'tasks-dir' must be valid UTF-8. Found: {}",
+            config.tasks_dir.display()
+        ))
+        .into());
+    }
     Ok(config)
 }
 
@@ -137,14 +147,20 @@ fn existing_config(current_dir: &Path, input: RunInitInput, default_path: &Path)
     Ok(config)
 }
 
-fn config_toml(config: &Config) -> String {
-    format!(
-        r#"issue-prefix = "{}"
-tasks-dir = "{}"
-"#,
-        config.issue_prefix,
-        config.tasks_dir.display()
-    )
+#[derive(Serialize)]
+struct InitialConfig<'a> {
+    #[serde(rename = "issue-prefix")]
+    issue_prefix: &'a str,
+    #[serde(rename = "tasks-dir")]
+    tasks_dir: &'a Path,
+}
+
+fn config_toml(config: &Config) -> Result<String> {
+    let initial = InitialConfig {
+        issue_prefix: &config.issue_prefix,
+        tasks_dir: &config.tasks_dir,
+    };
+    toml::to_string(&initial).wrap_err("Cannot serialize config.toml")
 }
 
 /// Returns the text of `.pebble/AGENTS.md`.
@@ -179,11 +195,12 @@ fn path_to_lossy_json_string(path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::config_toml;
+    use crate::config::Config;
+    use eyre::Result;
     #[cfg(unix)]
     use std::ffi::OsString;
-    use std::path::Path;
-    #[cfg(unix)]
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     #[cfg(unix)]
     #[test]
@@ -201,5 +218,50 @@ mod tests {
     fn path_to_json_string_lossy_preserves_utf8() {
         let path = Path::new("docs/pebble");
         assert_eq!(super::path_to_lossy_json_string(path), "docs/pebble");
+    }
+
+    #[test]
+    fn config_toml_writes_expected_keys_for_defaults() -> Result<()> {
+        let rendered = config_toml(&Config::default())?;
+        assert_eq!(
+            rendered,
+            "issue-prefix = \"issue\"\ntasks-dir = \"docs/pebble/\"\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn config_toml_escapes_special_characters() -> Result<()> {
+        let config = Config {
+            issue_prefix: "a\"b\\c\nd\r\t\u{001b}".to_string(),
+            tasks_dir: PathBuf::from("ta\"sk\\s\ndir"),
+            ..Config::default()
+        };
+
+        let rendered = config_toml(&config)?;
+        let parsed: toml::Table = toml::from_str(&rendered)?;
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(
+            parsed.get("issue-prefix").and_then(toml::Value::as_str),
+            Some(config.issue_prefix.as_str())
+        );
+        assert_eq!(
+            parsed.get("tasks-dir").and_then(toml::Value::as_str),
+            config.tasks_dir.to_str()
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn config_toml_rejects_non_utf8_tasks_dir() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let config = Config {
+            tasks_dir: PathBuf::from(OsString::from_vec(vec![b't', b'a', b's', b'k', 0xFF])),
+            ..Config::default()
+        };
+
+        assert!(config_toml(&config).is_err());
     }
 }

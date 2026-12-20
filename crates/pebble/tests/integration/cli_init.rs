@@ -251,3 +251,69 @@ fn test_init_json_lists_created_paths() {
         assert_eq!(value["created"], created);
     }
 }
+
+#[test]
+fn test_init_escapes_special_characters_in_config_toml() {
+    for prefix in [r#"a"b"#, r#"a\b"#, "a\nb", r#"a"b\c"#] {
+        let (_temp, root) = temp_root();
+        stderr_of(&root, &["init", "--issue-prefix", prefix]);
+
+        let output = pebble(&root, &["config", "get", "issue-prefix"]);
+        assert!(
+            output.status.success(),
+            "prefix {prefix:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{prefix}\n"),
+            "prefix {prefix:?}"
+        );
+        assert_eq!(stderr_of(&root, &["check"]), "", "prefix {prefix:?}");
+    }
+
+    #[cfg(unix)]
+    for dir in [r#"ta"sks"#, r#"ta\sks"#, "ta\nsks"] {
+        let (_temp, root) = temp_root();
+        stderr_of(&root, &["init", "--dir", dir]);
+
+        let output = pebble(&root, &["config", "get", "tasks-dir"]);
+        assert!(
+            output.status.success(),
+            "dir {dir:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{dir}\n"),
+            "dir {dir:?}"
+        );
+        assert_eq!(stderr_of(&root, &["check"]), "", "dir {dir:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn test_init_rejects_non_utf8_dir_without_writing() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let (_temp, root) = temp_root();
+    let bad_dir = OsStr::from_bytes(b"tasks-\xff");
+    let output = Command::new(cargo_bin!())
+        .current_dir(&root)
+        .env_remove("PEBBLE_CONFIG")
+        .arg("init")
+        .arg("--dir")
+        .arg(bad_dir)
+        .output()
+        .expect("pebble should run");
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("UTF-8"), "{stderr}");
+    assert!(
+        !root.join(".pebble").exists(),
+        "A rejected --dir should leave nothing behind"
+    );
+}

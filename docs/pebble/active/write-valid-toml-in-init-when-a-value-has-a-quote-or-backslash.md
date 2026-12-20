@@ -1,8 +1,10 @@
 ---
 id: pebl-hyctcnemr48
 title: Write valid TOML in init when a value has a quote or backslash
-status: todo
+status: done
 created_at: 2026-12-20T00:17:05.167021+00:00
+modified_at: 2026-12-20T17:21:37.610379+00:00
+resolved_at: 2026-12-20T17:21:37.610335+00:00
 tags:
   - bug
 ---
@@ -26,5 +28,5 @@ Writing the file with the `toml` crate, which pebble already uses to read it, wo
 
 ## Checklist
 
-- [ ] Write a failing test that runs `init` with such values, then reads them back with `config get`
-- [ ] Write `config.toml` with a TOML serializer
+- [x] Write a failing test that runs `init` with such values, then reads them back with `config get`
+- [x] Write `config.toml` with a TOML serializer
