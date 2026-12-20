@@ -64,6 +64,19 @@ fn test_check_help_includes_fix_and_excludes_warn_only() {
         .stdout(predicate::str::contains("--warn-only").not());
 }
 
+// Clap would print the value without sanitizing it.
+#[test]
+fn test_help_names_the_config_variable_without_its_value() {
+    for args in [&["--help"][..], &["list", "--help"]] {
+        Command::new(cargo_bin!())
+            .env("PEBBLE_CONFIG", "value.toml")
+            .args(args)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("[env: PEBBLE_CONFIG]"));
+    }
+}
+
 #[test]
 fn test_top_level_help_commands_have_one_line_summaries() {
     let output = match Command::new(cargo_bin!()).arg("--help").output() {

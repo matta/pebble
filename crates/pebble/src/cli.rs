@@ -71,7 +71,14 @@ pub struct Cli {
     pub directory: Option<PathBuf>,
 
     /// Path to configuration file, which must exist [default: .pebble/config.toml if there is one]
-    #[arg(short, long, env = "PEBBLE_CONFIG", value_name = "PATH")]
+    #[arg(
+        short,
+        long,
+        global = true,
+        env = "PEBBLE_CONFIG",
+        hide_env_values = true,
+        value_name = "PATH"
+    )]
     pub config: Option<PathBuf>,
 
     /// Output in JSON format

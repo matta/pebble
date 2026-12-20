@@ -75,6 +75,23 @@ fn test_config_get_unknown_key_is_usage_error() {
 }
 
 #[test]
+fn test_config_flag_works_before_and_after_the_command() {
+    let env = setup_test_env();
+    fs::write(env.root.join("other.toml"), "issue-prefix = \"OTHER\"\n")
+        .expect("config should be written");
+
+    for args in [
+        ["--config", "other.toml", "config", "get", "issue-prefix"],
+        ["config", "get", "issue-prefix", "--config", "other.toml"],
+        ["config", "get", "issue-prefix", "-c", "other.toml"],
+    ] {
+        let output = run(&env, &args);
+        assert!(output.status.success(), "{args:?}: {}", stderr(&output));
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "OTHER\n");
+    }
+}
+
+#[test]
 fn test_missing_explicit_config_is_usage_error() {
     let env = setup_test_env();
 
