@@ -48,7 +48,7 @@ fn assert_issue_stderr(stderr: &str, expected_messages: &[&str], expected_issue_
         "expected issue count summary; stderr was: {}",
         stderr
     );
-    assert!(stderr.contains("Runtime error:"));
+    assert!(stderr.contains("Error:"));
     assert!(stderr.contains("Check failed: graph has issues."));
 }
 
@@ -274,7 +274,7 @@ fn test_check_issue_json_payload() {
     assert_eq!(errors.len(), 2);
 
     let stderr = stderr_text(&output);
-    assert!(stderr.contains("Runtime error:"));
+    assert!(stderr.contains("Error:"));
     assert!(stderr.contains("Check failed: graph has issues."));
 }
 

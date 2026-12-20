@@ -1,12 +1,11 @@
-use crate::commands::RunContext;
+use crate::commands::{RunContext, emit_json};
 use crate::config::UnknownConfigKey;
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
 use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{TaskLocation, classify_task_location};
-use color_eyre::Section;
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
@@ -102,7 +101,7 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
             parsed: report.parsed,
             errors: report.errors,
         };
-        println!("{}", serde_json::to_string(&out)?);
+        emit_json(&out)?;
     } else if ok {
         writeln!(
             stdout(),
@@ -125,7 +124,8 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
 pub(crate) fn scan_for_check(ctx: &RunContext) -> Result<TaskDirScan> {
     scan_tasks_dir(&ctx.tasks_dir).map_err(|err| {
         ctx.unknown_config_keys.iter().fold(err, |err, unknown| {
-            err.note(unknown_config_key_diagnostic(ctx, unknown))
+            let note = one_line(unknown_config_key_diagnostic(ctx, unknown));
+            eyre!("{err}\nNote: {note}")
         })
     })
 }

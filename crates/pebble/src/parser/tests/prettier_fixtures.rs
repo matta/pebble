@@ -1,6 +1,6 @@
 use super::super::*;
 use crate::models::TaskStatus;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::fs;
 use std::path::{Path, PathBuf};
 

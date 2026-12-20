@@ -1,7 +1,7 @@
 use crate::graph::TaskGraph;
 use crate::models::{ClosedStatus, LiveStatus, NotFoundError, Priority, TaskNode, TaskStatus};
 use crate::output::{one_line, stdout};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use std::cmp::Ordering;
 use std::collections::HashSet;
 

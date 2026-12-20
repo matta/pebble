@@ -3,7 +3,7 @@ use crate::graph::TaskGraph;
 use crate::models::TaskNode;
 use crate::output::{one_line, stderr};
 use crate::task_io::{archive_dir, display_path_from, is_archived_path};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};

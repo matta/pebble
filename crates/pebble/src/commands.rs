@@ -6,7 +6,7 @@ use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::output::{TITLE, one_line, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use color_eyre::eyre::{Result, WrapErr, eyre};
+use eyre::{Result, WrapErr, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -54,7 +54,8 @@ pub fn emit_json<T: Serialize>(data: &T) -> Result<()> {
 }
 
 fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> Result<()> {
-    serde_json::to_writer(&mut *writer, data)?;
+    // As an `io::Error`, so that `main` recognizes a broken pipe.
+    serde_json::to_writer(&mut *writer, data).map_err(io::Error::from)?;
     writeln!(writer)?;
     Ok(())
 }

@@ -2,7 +2,7 @@
 
 use crate::models::TaskNode;
 use crate::task_io::numbered_paths;
-use color_eyre::eyre::{Report, Result, WrapErr, eyre};
+use eyre::{Report, Result, WrapErr, eyre};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{ErrorKind, Write};

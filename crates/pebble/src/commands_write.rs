@@ -9,7 +9,7 @@ use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};

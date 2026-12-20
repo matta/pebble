@@ -1,6 +1,7 @@
 use crate::models::TaskNode;
+use crate::output::one_line;
 use crate::parser::parse_task_file_detailed;
-use color_eyre::eyre::{Report, Result, eyre};
+use eyre::{Report, Result, eyre};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -245,5 +246,6 @@ pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Report {
             paths.join(", ")
         ));
     }
+    let lines: Vec<String> = lines.iter().map(one_line).collect();
     eyre!("Failed to load task files:\n{}", lines.join("\n"))
 }

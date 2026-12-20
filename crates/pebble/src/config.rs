@@ -1,4 +1,4 @@
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
 use toml::de::DeTable;

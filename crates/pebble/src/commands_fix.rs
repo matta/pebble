@@ -1,10 +1,10 @@
-use crate::commands::RunContext;
+use crate::commands::{RunContext, emit_json};
 use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr, scan_for_check};
 use crate::models::TaskNode;
 use crate::output::stdout;
 use crate::task_io::current_task_time;
 use crate::task_write::{TaskEdit, apply};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 
 /// Executes repair behavior for `pebble check --fix`.
 ///
@@ -37,16 +37,13 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     }
 
     if ctx.json {
-        println!(
-            "{}",
-            serde_json::to_string(&serde_json::json!({
-                "ok": ok,
-                "detected": report.detected,
-                "parsed": report.parsed,
-                "fixed_tasks": modified_ids,
-                "errors": report.errors,
-            }))?
-        );
+        emit_json(&serde_json::json!({
+            "ok": ok,
+            "detected": report.detected,
+            "parsed": report.parsed,
+            "fixed_tasks": modified_ids,
+            "errors": report.errors,
+        }))?;
     } else if modified_ids.is_empty() {
         writeln!(stdout(), "No repairs needed.")?;
     } else {

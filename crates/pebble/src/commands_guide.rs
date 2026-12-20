@@ -4,7 +4,7 @@ use crate::commands::emit_json;
 use crate::config::find_project_root;
 use crate::output::stdout;
 use crate::task_io::display_path_from;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;

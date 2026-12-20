@@ -1,6 +1,6 @@
 use crate::models::{TaskNode, default_datetime};
 use chrono::{DateTime, Utc};
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

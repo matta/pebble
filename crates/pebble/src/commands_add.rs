@@ -7,7 +7,7 @@ use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::collections::BTreeMap;
 
 const ID_ALPHABET: &[char] = &[

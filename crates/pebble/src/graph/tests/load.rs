@@ -1,5 +1,5 @@
 use super::*;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;

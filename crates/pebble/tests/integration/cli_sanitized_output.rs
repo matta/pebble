@@ -73,6 +73,8 @@ fn test_commands_sanitize_hostile_tasks() -> Result<()> {
         &["show", HOSTILE_DONE],
         &["update", HOSTILE, "--priority", "1"],
         &["archive"],
+        &["check"],
+        &["check", "--fix"],
         &["add", HOSTILE],
     ] {
         assert_sanitized(args, &run_with_hostile_tasks(args)?);
@@ -86,6 +88,77 @@ fn test_list_shows_hostile_text_on_one_line() -> Result<()> {
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
         format!("{HOSTILE_SHOWN} {HOSTILE_SHOWN} (Todo)\n")
+    );
+    Ok(())
+}
+
+#[test]
+fn test_check_shows_hostile_findings_on_one_line_each() -> Result<()> {
+    let args = &["check"];
+    let text = assert_sanitized(args, &run_with_hostile_tasks(args)?);
+    for expected in [
+        format!("tasks/done{HOSTILE_SHOWN}.md: "),
+        format!("Dangling reference in 'needs': 'dangling{HOSTILE_SHOWN}' not found\n"),
+    ] {
+        assert!(text.contains(&expected), "{expected:?} not in {text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_errors_sanitize_hostile_arguments() -> Result<()> {
+    for args in [
+        &["show", "T-1\n\u{1b}[31m\nFORGED"][..],
+        &["update", HOSTILE, "--priority", "1"],
+        &["search", "T-1\n\u{1b}[31m\nFORGED"],
+        &["list", "--sort", HOSTILE],
+        &["add", "Title", "--blocks", HOSTILE],
+        &["config", "get", HOSTILE],
+        &["--config", HOSTILE, "list"],
+        &["--dir", HOSTILE, "list"],
+        &["--dir", HOSTILE, "check"],
+    ] {
+        let env = setup_test_env();
+        for backtrace in ["0", "1"] {
+            let output = env
+                .pebble()
+                .env("RUST_BACKTRACE", backtrace)
+                .args(args)
+                .output()?;
+            assert!(!output.status.success(), "{args:?} should fail");
+            assert_sanitized(args, &output);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn test_load_failure_is_one_line_per_hostile_file() -> Result<()> {
+    let env = setup_test_env();
+    let duplicate = "id: \"x\\e[31m\\nFORGED\"\ntitle: x\nstatus: todo";
+    for (name, yaml) in [
+        ("1", "title: No ID"),
+        ("2", "id: x\ntitle: x\nstatus: \"x\\e[31m\\nFORGED\""),
+        ("3", duplicate),
+        ("4", duplicate),
+    ] {
+        let path = env.tasks_dir.join(format!("{name}{HOSTILE}.md"));
+        fs::write(path, format!("---\n{yaml}\n---\n"))?;
+    }
+
+    let args = &["list"];
+    let output = env
+        .pebble()
+        .env_remove("RUST_BACKTRACE")
+        .args(args)
+        .output()?;
+
+    let text = assert_sanitized(args, &output);
+    // The heading, two files that don't load, and one duplicate ID.
+    assert_eq!(text.lines().count(), 4, "{text}");
+    assert!(
+        text.starts_with("Error: Failed to load task files:\n  "),
+        "{text}"
     );
     Ok(())
 }
@@ -167,5 +240,15 @@ fn test_color_is_added_after_sanitizing() -> Result<()> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.starts_with(&first_line), "{stdout:?}");
     assert_eq!(stdout.matches('\u{1b}').count(), 2, "{stdout:?}");
+
+    let output = env
+        .pebble()
+        .env("CLICOLOR_FORCE", "1")
+        .args(["--dir", HOSTILE, "list"])
+        .output()?;
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Error:\u{1b}[0m Tasks"), "{stderr:?}");
+    assert!(stderr.contains("x␛[31m"), "{stderr:?}");
     Ok(())
 }

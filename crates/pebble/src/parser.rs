@@ -1,6 +1,6 @@
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use chrono::{DateTime, Datelike, Utc};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy};

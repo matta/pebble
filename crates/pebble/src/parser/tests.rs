@@ -1,6 +1,6 @@
 use super::*;
 use crate::models::TaskStatus;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::path::PathBuf;
 
 mod prettier_fixtures;
