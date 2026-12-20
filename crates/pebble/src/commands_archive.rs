@@ -1,6 +1,7 @@
 use crate::commands::{RunContext, emit_json};
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
+use crate::output::{one_line, stderr};
 use crate::task_io::{archive_dir, display_path_from, is_archived_path};
 use color_eyre::eyre::{Result, eyre};
 use std::fs::{self, File, OpenOptions};
@@ -53,7 +54,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
                 "moved_to": display_path_from(&ctx.current_dir, &new_path)
             }));
         } else {
-            eprintln!("Archived {}", node.frontmatter.id);
+            writeln!(stderr(), "Archived {}", one_line(&node.frontmatter.id))?;
         }
     }
 

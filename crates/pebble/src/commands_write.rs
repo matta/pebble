@@ -6,6 +6,7 @@ use crate::commands_guide::KEY_RULES;
 use crate::config::{Config, validate_tasks_dir};
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
+use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::{Result, eyre};
@@ -171,7 +172,11 @@ Tasks are stored as Markdown files under `{tasks_dir_display}`:
             "issue_prefix": prefix,
         }))?;
     } else {
-        eprintln!("Initialized Pebble repository in {}", current_dir.display());
+        writeln!(
+            stderr(),
+            "Initialized Pebble repository in {}",
+            one_line(current_dir.display())
+        )?;
     }
 
     Ok(())
@@ -268,7 +273,7 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
             &ctx.current_dir,
         ))?;
     } else {
-        eprintln!("Updated task {id}");
+        writeln!(stderr(), "Updated task {}", one_line(&id))?;
     }
 
     Ok(())

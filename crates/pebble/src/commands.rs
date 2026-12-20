@@ -3,6 +3,7 @@ use crate::config::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
+use crate::output::{TITLE, one_line, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use color_eyre::eyre::{Result, WrapErr, eyre};
@@ -253,22 +254,26 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         if ctx.json {
             emit_json(&serde_json::json!({ "path": path }))?;
         } else {
-            println!("{path}");
+            // Not sanitized, because scripts open this path.
+            writeln!(io::stdout(), "{path}")?;
         }
     } else if ctx.json {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
         emit_json(&obj)?;
     } else {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
-        println!("Task: {} ({})", obj.title, obj.id);
-        println!("Status: {}", obj.status);
-        println!("Path: {}", obj.path);
+        let mut out = stdout();
+        write!(out, "Task: ")?;
+        write!(out.styled(TITLE), "{}", one_line(obj.title))?;
+        writeln!(out, " ({})", one_line(obj.id))?;
+        writeln!(out, "Status: {}", obj.status)?;
+        writeln!(out, "Path: {}", one_line(&obj.path))?;
         if !obj.tags.is_empty() {
-            println!("Tags: {:?}", obj.tags);
+            writeln!(out, "Tags: {:?}", obj.tags)?;
         }
-        println!("Blocked by: {:?}", obj.blocked_by);
-        println!("Blocking: {:?}", obj.blocking);
-        println!("\n{}", node.body.trim());
+        writeln!(out, "Blocked by: {:?}", obj.blocked_by)?;
+        writeln!(out, "Blocking: {:?}", obj.blocking)?;
+        writeln!(out, "\n{}", node.body.trim())?;
     }
     Ok(())
 }
@@ -287,7 +292,7 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> Result<()> {
     if ctx.json {
         emit_json(&serde_json::json!({ "key": key, "value": value }))?;
     } else {
-        println!("{value}");
+        writeln!(stdout(), "{value}")?;
     }
 
     Ok(())

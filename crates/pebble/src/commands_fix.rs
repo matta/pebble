@@ -1,6 +1,7 @@
 use crate::commands::RunContext;
 use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr, scan_for_check};
 use crate::models::TaskNode;
+use crate::output::stdout;
 use crate::task_io::current_task_time;
 use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::{Result, eyre};
@@ -32,7 +33,7 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if !ok {
-        print_diagnostics_stderr(&report.errors);
+        print_diagnostics_stderr(&report.errors)?;
     }
 
     if ctx.json {
@@ -47,9 +48,9 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
             }))?
         );
     } else if modified_ids.is_empty() {
-        println!("No repairs needed.");
+        writeln!(stdout(), "No repairs needed.")?;
     } else {
-        println!("Fixed {} task(s).", modified_ids.len());
+        writeln!(stdout(), "Fixed {} task(s).", modified_ids.len())?;
     }
 
     if ok {

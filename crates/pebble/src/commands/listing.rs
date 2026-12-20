@@ -1,5 +1,6 @@
 use crate::graph::TaskGraph;
 use crate::models::{ClosedStatus, LiveStatus, NotFoundError, Priority, TaskNode, TaskStatus};
+use crate::output::{one_line, stdout};
 use color_eyre::eyre::{Result, eyre};
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -197,7 +198,11 @@ fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {
     if frontmatter.status.is_actionable() && !graph.is_ready(&frontmatter.id) {
         details.push_str(", blocked");
     }
-    format!("{} {} ({details})", frontmatter.id, frontmatter.title)
+    format!(
+        "{} {} ({details})",
+        one_line(&frontmatter.id),
+        one_line(&frontmatter.title)
+    )
 }
 
 /// Prints tasks in the given order, as JSON or as one line of text each.
@@ -222,8 +227,9 @@ pub(super) fn emit_task_list(
             .collect();
         emit_json(&serde_json::json!({ "tasks": objects }))?;
     } else {
+        let mut out = stdout();
         for task in tasks {
-            println!("{}", task_line(graph, task));
+            writeln!(out, "{}", task_line(graph, task))?;
         }
     }
     Ok(())

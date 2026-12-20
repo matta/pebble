@@ -3,12 +3,14 @@ use crate::config::UnknownConfigKey;
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
+use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{TaskLocation, classify_task_location};
 use color_eyre::Section;
 use color_eyre::eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
+use std::io;
 use std::path::Path;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
@@ -61,12 +63,13 @@ fn display_rel_path(current_dir: &Path, path: &Path) -> String {
 }
 
 /// Prints diagnostic findings to stderr in human-readable form.
-pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
-    eprintln!("Graph is unhealthy.");
+pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) -> io::Result<()> {
+    let mut out = stderr();
+    writeln!(out, "Graph is unhealthy.")?;
     for err in errors {
-        eprintln!("{err}");
+        writeln!(out, "{}", one_line(err))?;
     }
-    eprintln!("\nFound {} issue(s).", errors.len());
+    writeln!(out, "\nFound {} issue(s).", errors.len())
 }
 
 /// Executes a strict health check for `pebble check`.
@@ -101,9 +104,13 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
         };
         println!("{}", serde_json::to_string(&out)?);
     } else if ok {
-        println!("Checked {} task files. No problems found.", report.detected);
+        writeln!(
+            stdout(),
+            "Checked {} task files. No problems found.",
+            report.detected
+        )?;
     } else {
-        print_diagnostics_stderr(&report.errors);
+        print_diagnostics_stderr(&report.errors)?;
     }
 
     Ok(ok)

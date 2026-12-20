@@ -25,6 +25,7 @@ mod integration {
     mod cli_next;
     mod cli_paths;
     mod cli_renaming;
+    mod cli_sanitized_output;
     mod cli_scan_duplicates;
     mod cli_search;
     mod cli_show;

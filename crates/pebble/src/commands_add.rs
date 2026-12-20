@@ -4,6 +4,7 @@ use crate::commands::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
+use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
 use color_eyre::eyre::Result;
@@ -124,7 +125,12 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         ))?;
     } else {
         let path = display_path_from(&ctx.current_dir, &node.path);
-        eprintln!("Created task {new_id} at {path}");
+        writeln!(
+            stderr(),
+            "Created task {} at {}",
+            one_line(&new_id),
+            one_line(path)
+        )?;
     }
 
     Ok(())
