@@ -27,6 +27,13 @@ fn missing_dates_are_null_in_json() -> Result<()> {
     Ok(())
 }
 
+/// Runs pebble and returns the text it prints.
+fn pebble_text(env: &TestEnv, args: &[&str]) -> Result<String> {
+    let output = env.pebble().args(args).output()?;
+    ensure!(output.status.success(), "{args:?} failed: {output:?}");
+    Ok(String::from_utf8(output.stdout)?)
+}
+
 /// Writes a task last updated in March, and a newer one that was never updated.
 fn write_updated_and_new_task(env: &TestEnv) {
     TaskBuilder::new("PROJ-UPDATED")
@@ -87,5 +94,64 @@ fn update_sets_modified_at_even_if_nothing_else_changes() -> Result<()> {
         let task = pebble_json(&env, &["show", "PROJ-1"])?;
         assert_eq!(task["modified_at"] != OLD, sets_date, "update {args:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn list_shows_the_date_it_sorts_by() -> Result<()> {
+    let env = setup_test_env();
+    write_updated_and_new_task(&env);
+    fs::write(
+        env.tasks_dir.join("PROJ-UNDATED.md"),
+        "---\nid: PROJ-UNDATED\ntitle: Undated\nstatus: todo\n---\n",
+    )?;
+
+    for (sort, expected) in [
+        (
+            "modified_at",
+            "PROJ-UNDATED Undated (todo)\n\
+             PROJ-UPDATED PROJ-UPDATED (todo, modified 2024-03-02)\n\
+             PROJ-NEW PROJ-NEW (todo, modified 2024-12-19)\n",
+        ),
+        (
+            "-created_at",
+            "PROJ-NEW PROJ-NEW (todo, created 2024-12-19)\n\
+             PROJ-UPDATED PROJ-UPDATED (todo, created 2024-01-01)\n\
+             PROJ-UNDATED Undated (todo)\n",
+        ),
+        (
+            "title",
+            "PROJ-NEW PROJ-NEW (todo)\n\
+             PROJ-UPDATED PROJ-UPDATED (todo)\n\
+             PROJ-UNDATED Undated (todo)\n",
+        ),
+    ] {
+        assert_eq!(pebble_text(&env, &["list", "--sort", sort])?, expected);
+    }
+    Ok(())
+}
+
+#[test]
+fn show_prints_the_priority_and_dates_that_are_set() -> Result<()> {
+    let env = setup_test_env();
+    fs::write(
+        env.tasks_dir.join("PROJ-1.md"),
+        "---\nid: PROJ-1\ntitle: Full\nstatus: done\npriority: 5\n\
+         created_at: 2024-01-01T23:30:00-02:00\nmodified_at: 2024-03-02T10:00:00Z\n\
+         resolved_at: 2024-03-01T10:00:00Z\n---\n",
+    )?;
+    fs::write(
+        env.tasks_dir.join("PROJ-2.md"),
+        "---\nid: PROJ-2\ntitle: Bare\nstatus: todo\n---\n",
+    )?;
+
+    let full = pebble_text(&env, &["show", "PROJ-1"])?;
+    // The day is in UTC, as in the JSON output.
+    let details = "Status: done\nPriority: 5\nCreated: 2024-01-02\nModified: 2024-03-02\n\
+                   Resolved: 2024-03-01\nPath: ";
+    assert!(full.contains(details), "{full}");
+
+    let bare = pebble_text(&env, &["show", "PROJ-2"])?;
+    assert!(bare.contains("Status: todo\nPath: "), "{bare}");
     Ok(())
 }

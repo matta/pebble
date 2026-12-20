@@ -126,6 +126,7 @@ pub enum Commands {
         #[arg(long, value_name = "COUNT")]
         limit: Option<usize>,
         /// Sort by field. Prefix with '-' for descending. Ties broken by created_at, then id.
+        /// Text output shows the date if it sorts by one.
         #[arg(long, allow_hyphen_values = true, value_name = "SORT_KEY")]
         sort: Option<String>,
         /// Include each task's body in --json output. Text output never shows bodies.

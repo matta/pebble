@@ -69,4 +69,4 @@ The next session should be able to continue from the task ID alone.
 
 ## Find stale tasks
 
-Start with `pebble list --status in_progress --sort modified_at`. The order can miss direct edits, so check the file's `git log` before you treat a task as abandoned. Close it if the work is finished, or bring it up to date.
+Start with `pebble list --status in_progress --sort modified_at`. It shows when each task was last updated with `pebble`, oldest first. It doesn't see direct edits to the file, so look through `git log -p --follow -- <file>` for newer commits that change the body before you treat a task as abandoned. Commits that only move or reformat the file don't count. Close it if the work is finished, or bring it up to date.

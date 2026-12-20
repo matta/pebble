@@ -1,9 +1,10 @@
 ---
 id: pebl-lds1hnlok6p
 title: Make modified_at useful for finding stale and recent tasks
-status: in_progress
+status: done
 created_at: 2026-12-19T22:07:31.204016+00:00
-modified_at: 2026-12-20T13:09:36.696330+00:00
+modified_at: 2026-12-20T13:12:17.109621+00:00
+resolved_at: 2026-12-20T13:12:17.109592+00:00
 tags:
   - cli
   - design
@@ -21,7 +22,7 @@ Widened on 2026-12-19. It started as the sort problem in change 1.
 
 ## Current state
 
-Being built on the branch `modified-at-useful`, one commit per change, each with its docs. Everything is settled. See the checklist for what is done.
+Done on 2026-12-20, with one commit for each change. The tests are in `crates/pebble/tests/integration/cli_dates.rs`.
 
 ## Meaning
 
@@ -62,6 +63,6 @@ Made by the user on 2026-12-19:
 
 - [x] Change 1, with failing tests first for both sort directions and the JSON output
 - [x] Change 2, with failing tests first. `update X --blocks Y` must still leave X alone (`pebl-40zkfmonlr`)
-- [ ] Change 3, with failing tests first
-- [ ] Specify all of it in `docs/cli-contract.md` ("Timestamp Rules", `--sort`, "Task Lines") and `docs/schema.md`
-- [ ] Bring "Find stale tasks" in `pebble guide` up to date, and say which commits to look for in `git log`
+- [x] Change 3, with failing tests first
+- [x] Specify all of it in `docs/cli-contract.md` ("Timestamp Rules", `--sort`, "Task Lines") and `docs/schema.md`
+- [x] Bring "Find stale tasks" in `pebble guide` up to date, and say which commits to look for in `git log`

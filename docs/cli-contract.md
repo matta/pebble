@@ -14,7 +14,7 @@ Task files can hold anything, so text output shows their values safely:
 * Task data can't control the terminal, for example with escape sequences.
 * A task line or a `check` finding is always one line.
 * `show --path-only` prints the real path, so that scripts can open it.
-* JSON has the exact values.
+* JSON has the exact values. Text never shows anything that the `--json` output of the same command lacks.
 
 ## Exit Codes
 
@@ -126,7 +126,9 @@ Commands for browsing leave bodies out, and commands for working on a task inclu
 
 ## Task Lines
 
-Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. A task is blocked if it is `todo` or `in_progress` but not ready. Text output spells a status the way `--status` accepts it.
+Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. `list --sort created_at` and `list --sort modified_at` add the date, if the task has one. A task is blocked if it is `todo` or `in_progress` but not ready. Text output spells a status the way `--status` accepts it.
+
+Dates in text output are days in UTC, such as `2026-03-02`.
 
 The exact format may change, so scripts should use `--json`.
 
@@ -245,6 +247,7 @@ Outputs full details of a specific task.
 * **Inputs**:
     * `<id>`: The ID of the task to view.
     * `--path-only`: Strips all object data, returning only the file path. (Without `--json`, prints a raw string filepath. With `--json`, prints `{"path": "..."}`). See [Output Paths](#output-paths).
+* **Output**: The task's details and body. A priority or date that isn't set is left out.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>`.
 
 ### `pebble search <query>`

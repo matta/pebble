@@ -30,7 +30,7 @@ pub struct ListOptions {
 }
 
 #[derive(Copy, Clone, Debug)]
-enum ListSortField {
+pub(super) enum ListSortField {
     Priority,
     Blocking,
     CreatedAt,
@@ -120,13 +120,12 @@ fn filter_list_tasks<'a>(graph: &'a TaskGraph, options: &ListOptions) -> Vec<&'a
 fn sort_list_tasks<'a>(
     graph: &'a TaskGraph,
     mut tasks: Vec<&'a TaskNode>,
-    sort: Option<&str>,
+    sort: Option<SortSpec>,
 ) -> Result<Vec<&'a TaskNode>> {
-    let Some(sort_raw) = sort else {
+    let Some(spec) = sort else {
         return graph.default_order(tasks);
     };
 
-    let spec = SortSpec::parse(sort_raw)?;
     let min_priority = Priority::MIN;
     let status_rank = |status: &TaskStatus| -> u8 {
         match status {
@@ -191,8 +190,9 @@ fn sort_list_tasks<'a>(
 
 /// Formats a task as one line, such as `ID Title (todo, priority 5, blocked)`.
 ///
-/// Priority is left out when unset, and `blocked` is only for open tasks.
-fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {
+/// Priority is left out when unset, and `blocked` is only for open tasks. If the list is sorted by a
+/// date, the line ends with the day, such as `modified 2026-03-02`.
+fn task_line(graph: &TaskGraph, task: &TaskNode, sorted_by: Option<ListSortField>) -> String {
     let frontmatter = &task.frontmatter;
     let mut details = frontmatter.status.to_string();
     if let Some(priority) = frontmatter.priority {
@@ -200,6 +200,14 @@ fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {
     }
     if frontmatter.status.is_actionable() && !graph.is_ready(&frontmatter.id) {
         details.push_str(", blocked");
+    }
+    let (label, date) = match sorted_by {
+        Some(ListSortField::CreatedAt) => ("created", frontmatter.created_at),
+        Some(ListSortField::ModifiedAt) => ("modified", frontmatter.last_modified()),
+        _ => ("", None),
+    };
+    if let Some(date) = date {
+        details.push_str(&format!(", {label} {}", date.date_naive()));
     }
     format!(
         "{} {} ({details})",
@@ -210,12 +218,13 @@ fn task_line(graph: &TaskGraph, task: &TaskNode) -> String {
 
 /// Prints tasks in the given order, as JSON or as one line of text each.
 ///
-/// `with_body` only affects JSON.
+/// `with_body` only affects JSON, and `sorted_by` only affects text. See [`task_line`].
 pub(super) fn emit_task_list(
     ctx: &RunContext,
     graph: &TaskGraph,
     tasks: Vec<&TaskNode>,
     with_body: bool,
+    sorted_by: Option<ListSortField>,
 ) -> Result<()> {
     if ctx.json {
         let objects: Vec<TaskObject> = tasks
@@ -232,7 +241,7 @@ pub(super) fn emit_task_list(
     } else {
         let mut out = stdout();
         for task in tasks {
-            writeln!(out, "{}", task_line(graph, task))?;
+            writeln!(out, "{}", task_line(graph, task, sorted_by))?;
         }
     }
     Ok(())
@@ -242,11 +251,13 @@ pub(super) fn emit_task_list(
 pub fn run_list(ctx: &RunContext, options: &ListOptions) -> Result<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let tasks = filter_list_tasks(&graph, options);
-    let mut tasks = sort_list_tasks(&graph, tasks, options.sort.as_deref())?;
+    let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
+    let mut tasks = sort_list_tasks(&graph, tasks, sort)?;
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
     }
-    emit_task_list(ctx, &graph, tasks, options.with_body)
+    let sorted_by = sort.map(|spec| spec.field);
+    emit_task_list(ctx, &graph, tasks, options.with_body, sorted_by)
 }
 
 /// Search tasks by case-insensitive substring across title and body.
@@ -271,5 +282,5 @@ pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> Result<()> 
     }
 
     let tasks = graph.default_order(tasks)?;
-    emit_task_list(ctx, &graph, tasks, with_body)
+    emit_task_list(ctx, &graph, tasks, with_body, None)
 }

@@ -121,7 +121,7 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> Result<()> {
         return Err(NotFoundError("No ready tasks found.".to_string()).into());
     }
 
-    listing::emit_task_list(ctx, &graph, tasks, true)
+    listing::emit_task_list(ctx, &graph, tasks, true, None)
 }
 
 /// Show a task by ID, or just its path when `path_only` is set.
@@ -150,6 +150,18 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         write!(out.styled(TITLE), "{}", one_line(obj.title))?;
         writeln!(out, " ({})", one_line(obj.id))?;
         writeln!(out, "Status: {}", obj.status)?;
+        if let Some(priority) = obj.priority {
+            writeln!(out, "Priority: {priority}")?;
+        }
+        for (label, date) in [
+            ("Created", node.frontmatter.created_at),
+            ("Modified", node.frontmatter.last_modified()),
+            ("Resolved", node.frontmatter.resolved_at),
+        ] {
+            if let Some(date) = date {
+                writeln!(out, "{label}: {}", date.date_naive())?;
+            }
+        }
         writeln!(out, "Path: {}", one_line(&obj.path))?;
         if !obj.tags.is_empty() {
             writeln!(out, "Tags: {:?}", obj.tags)?;
