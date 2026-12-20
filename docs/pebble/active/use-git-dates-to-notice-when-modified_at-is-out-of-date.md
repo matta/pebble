@@ -26,7 +26,7 @@ Made by the user on 2026-12-19, as the agent recommended:
 - Canceled. `pebble guide` already says that the order can miss direct edits, and to check the file's `git log` before treating a task as abandoned.
 - `docs/schema.md` now says that direct edits don't change `modified_at`.
 
-The sort rule for tasks without `modified_at` is still open in `pebl-lds1hnlok6p`. It doesn't need to take git dates into account.
+`pebl-lds1hnlok6p` settled the sort rule for tasks without `modified_at`: they use `created_at`. It doesn't take git dates into account.
 
 ## Findings
 
