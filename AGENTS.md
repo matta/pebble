@@ -92,7 +92,7 @@ This workflow prepares the codebase for a push (`just gauntlet` runs `check` and
 3. `just test` -- required, ensures tests pass.
 
 ### Landing Changes on Main
-This repository uses a **no-rebase, merge-only** workflow. Preserve commit history; do not rebase branches to land them. Pull requests are optional and used only when the operator asks for one.
+This repository uses a **no-rebase** workflow. Preserve commit history; do not rebase branches to land them. Pull requests are optional and used only when the operator asks for one.
 
 Where to work:
 - **Directly on `main`**: default for small, obvious changes (task filings, doc tweaks, single-commit fixes).
@@ -104,7 +104,7 @@ Syncing a long-lived branch:
 
 Landing onto `main`:
 - Run `just land` on the branch you want to land (works on `main`, on a feature branch, or inside a secondary `git worktree`).
-- `just land` merges the current branch into `origin/main` with `git merge --no-ff`, runs `just gauntlet` on the result, and pushes it. Local `main` moves only after the push succeeds. If anything fails, nothing has landed: fix the cause and run `just land` again.
+- `just land` fast-forwards `main` to the current branch, or makes a merge commit if `main` has moved or was merged into the branch. It runs `just gauntlet` on the result and pushes it. Local `main` moves only after the push succeeds. If anything fails, nothing has landed: fix the cause and run `just land` again.
 - After landing, it deletes the branch, both locally and on `origin`. A branch stays if it has commits that did not land, or if you land from a second worktree while `main` is checked out elsewhere.
 - It stops if there is uncommitted work, or if local `main` has unpushed commits. Land those first by running `just land` on `main`.
 - Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).

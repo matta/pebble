@@ -3,17 +3,18 @@
 
 Rules to keep when changing this script:
 
-1. Local main moves only after the push succeeds. A branch is merged and tested
-   on a detached checkout of refs/remotes/origin/main instead. If main moved
-   first, a failed landing would leave the merge on it, and the next run would
-   see the branch as already merged although origin/main doesn't have it.
+1. Local main moves only after the push succeeds. Until then, a merge is made
+   and tested on a detached HEAD. If main moved first, a failed landing would
+   leave the merge on it, and the next run would see the branch as already
+   merged although origin/main doesn't have it.
 2. What is pushed is exactly the commit that the gauntlet tested.
 3. Any failure before the push returns to the starting branch (aborting any
    in-progress merge first), so that the same command can be run again. The
    exception is when someone else moved HEAD in this checkout during the
    gauntlet: then it is left where they put it.
-4. Main's first parent is always the previous main, so that
-   `git log --first-parent main` lists landings.
+4. Main's first-parent history only grows: the previous main always stays in it.
+   Fast-forward main to the branch when that holds, and merge only when it
+   doesn't: if main has moved, or was merged into the branch.
 5. Nothing is forced. If someone else pushes during the gauntlet, our push is
    rejected, and the next run starts from the new origin/main.
 6. Always lands the currently checked-out branch (no branch argument).
@@ -224,7 +225,8 @@ def return_to(branch: str) -> bool:
 def delete_landed_branch(branch: str, merged: str, landed: str) -> None:
     """Delete `branch` here and on origin. The landing is done, so never fail.
 
-    `merged` is the branch commit that landed, and `landed` the merge commit.
+    `merged` is the branch commit that landed, and `landed` is main's new commit.
+    They are the same after a fast-forward.
     """
     ref = f"refs/heads/{branch}"
 
@@ -274,6 +276,46 @@ def delete_landed_branch(branch: str, merged: str, landed: str) -> None:
     print(f"Deleted '{branch}' on origin (was {commits[0][:12]}).")
 
 
+def extends_origin_main(commit: str) -> bool:
+    """Return whether main can fast-forward to `commit` without breaking rule 4.
+
+    It isn't enough that origin/main is an ancestor. It still is one after it was
+    merged into a branch or a diverged main, but as the second parent, and a
+    fast-forward would then take it out of main's first-parent history.
+    """
+    first_parents = git("rev-list", "--first-parent", commit).stdout.split()
+    return rev_parse(ORIGIN_MAIN_REF) in first_parents
+
+
+def merge_onto_origin_main(branch: str, commit: str) -> None:
+    """Merge `commit`, the tip of `branch`, into origin/main on a detached HEAD."""
+    # --detach keeps local main untouched until push succeeds and works even
+    # when main is checked out in another worktree.
+    git("switch", "--quiet", "--detach", ORIGIN_MAIN_REF, capture=False)
+
+    # --no-ff because the caller needs a merge commit here: if the branch
+    # back-merged main, git could fast-forward instead, which breaks rule 4.
+    # -m names the branch in the message, since we merge a commit.
+    merge = git(
+        "merge",
+        "--no-ff",
+        "--no-squash",
+        "--commit",
+        "-m",
+        f"Merge branch '{branch}'",
+        commit,
+        check=False,
+        capture=False,
+    )
+    if merge.returncode != 0:
+        if git("rev-parse", "--quiet", "--verify", "MERGE_HEAD", check=False).returncode == 0:
+            git("merge", "--abort", check=False, capture=False)
+        raise LandError(
+            f"could not merge '{branch}'; on '{branch}', run 'git merge origin/main', "
+            "resolve and commit, then land again"
+        )
+
+
 def land_main() -> None:
     """Push unpushed commits made directly on local main."""
     if is_ancestor(MAIN_REF, ORIGIN_MAIN_REF):
@@ -283,11 +325,7 @@ def land_main() -> None:
             "nothing to land: local main is behind origin/main; run 'git pull --ff-only'"
         )
 
-    # Require origin/main in main's first-parent history, so that pushing keeps
-    # rule 4. Checking that it is an ancestor isn't enough: it still is one after
-    # `git pull` merges it into a diverged main, but as the second parent.
-    first_parents = git("rev-list", "--first-parent", MAIN_REF).stdout.split()
-    if rev_parse(ORIGIN_MAIN_REF) not in first_parents:
+    if not extends_origin_main(MAIN_REF):
         raise LandError(
             "local main has diverged from origin/main, or had origin/main merged into it; "
             "move local commits to a branch "
@@ -306,12 +344,12 @@ def land_main() -> None:
 
 
 def land_branch(branch: str) -> None:
-    """Merge `branch` onto a detached origin/main with --no-ff, test, push, and update main."""
+    """Merge `branch` if main can't fast-forward to it, then test, push, and update main."""
     branch_ref = f"refs/heads/{branch}"
     if not ref_exists(MAIN_REF):
         raise LandError("local branch 'main' does not exist")
 
-    # Merge this commit, not the branch, so that we know exactly what landed.
+    # Land this commit, not the branch, so that we know exactly what landed.
     branch_sha = rev_parse(branch_ref)
     if is_ancestor(branch_sha, ORIGIN_MAIN_REF):
         raise LandError(f"nothing to land: origin/main already contains '{branch}'")
@@ -327,30 +365,10 @@ def land_branch(branch: str) -> None:
     pushed = False
     landed_sha = ""
     try:
-        # --detach keeps local main untouched until push succeeds and works even
-        # when main is checked out in another worktree.
-        git("switch", "--quiet", "--detach", ORIGIN_MAIN_REF, capture=False)
-
-        # --no-ff keeps main's first parent on the previous main even if the
-        # branch back-merged main. -m keeps refs/heads/ out of the commit message.
-        merge = git(
-            "merge",
-            "--no-ff",
-            "--no-squash",
-            "--commit",
-            "-m",
-            f"Merge branch '{branch}'",
-            branch_sha,
-            check=False,
-            capture=False,
-        )
-        if merge.returncode != 0:
-            if git("rev-parse", "--quiet", "--verify", "MERGE_HEAD", check=False).returncode == 0:
-                git("merge", "--abort", check=False, capture=False)
-            raise LandError(
-                f"could not merge '{branch}'; on '{branch}', run 'git merge origin/main', "
-                "resolve and commit, then land again"
-            )
+        # If main can fast-forward to the branch, stay on it: it is already the
+        # commit to test and push.
+        if not extends_origin_main(branch_sha):
+            merge_onto_origin_main(branch, branch_sha)
 
         landed_sha = run_gauntlet()
         push_to_main(landed_sha)
@@ -426,7 +444,7 @@ def stop_on_signals() -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="just land",
-        description="Land the current branch onto main (--no-ff, gauntlet, push).",
+        description="Land the current branch on main: fast-forward or merge, gauntlet, push.",
     )
     parser.parse_args(argv)
     stop_on_signals()

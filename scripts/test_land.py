@@ -268,6 +268,31 @@ class LandTest(unittest.TestCase):
         self.assertEqual(repo.rev_parse("refs/heads/main"), sha)
         self.assertEqual(repo.rev_parse("refs/remotes/origin/main"), sha)
 
+    def test_land_branch_fast_forwards_when_main_has_not_moved(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.commit_file("feat.txt", "f1\n", "feat 1")
+        tip = repo.commit_file("feat.txt", "f2\n", "feat 2")
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(repo.origin_main(), tip)
+        self.assertEqual(repo.rev_parse("refs/heads/main"), tip)
+        self.assertEqual(repo.current_branch(), "main")
+
+    def test_land_branch_merges_when_main_has_moved(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.commit_file("feat.txt", "f\n", "feat commit")
+        repo.push_from_other_clone("other.txt", "o\n", "main moved")
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            repo.origin_subjects("--first-parent"), ["Merge branch 'feat'", "main moved", "init"]
+        )
+        self.assertIn("feat commit", repo.origin_subjects())
+
     def test_land_branch_with_backmerge_preserves_first_parent(self) -> None:
         repo = TempRepo(self.tmp)
         git("switch", "-c", "feat", cwd=repo.work)
@@ -506,7 +531,7 @@ class LandTest(unittest.TestCase):
         origin_head = run("git", "rev-parse", "refs/heads/main", cwd=repo.origin).stdout.strip()
         self.assertEqual(
             run("git", "log", "-n", "1", "--format=%s", origin_head, cwd=repo.origin).stdout.strip(),
-            "Merge branch 'feat'",
+            "feat",
         )
 
     def test_land_branch_push_rejected_by_concurrent_push_returns_to_branch(self) -> None:
@@ -599,21 +624,26 @@ class LandTest(unittest.TestCase):
         self.assertEqual(repo.origin_main(), origin_before)
 
     def test_land_branch_rejects_commit_made_during_gauntlet(self) -> None:
-        repo = TempRepo(self.tmp)
-        origin_before = repo.origin_main()
-        git("switch", "-c", "feat", cwd=repo.work)
-        repo.set_gauntlet("git commit --allow-empty -m untested")
-        git("commit", "-am", "tested", cwd=repo.work)
+        for landing, branch_after in (("fast-forward", "feat"), ("merge", "")):
+            with self.subTest(landing), tempfile.TemporaryDirectory() as tmp:
+                repo = TempRepo(Path(tmp))
+                git("switch", "-c", "feat", cwd=repo.work)
+                repo.set_gauntlet("git commit --allow-empty -m untested")
+                git("commit", "-am", "tested", cwd=repo.work)
+                if landing == "merge":
+                    repo.push_from_other_clone("other.txt", "o\n", "main moved")
+                origin_before = repo.origin_main()
 
-        res = repo.run_land()
-        self.assertNotEqual(res.returncode, 0)
-        self.assertIn("HEAD moved", res.stderr)
-        self.assertEqual(repo.origin_main(), origin_before)
-        # land.py must stay on the new commit: it is on no branch, so switching
-        # back to feat would lose it.
-        self.assertEqual(
-            git("log", "-1", "--format=%s", cwd=repo.work).stdout.strip(), "untested"
-        )
+                res = repo.run_land()
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("HEAD moved", res.stderr)
+                self.assertEqual(repo.origin_main(), origin_before)
+                # land.py must stay on the new commit. After a merge it is on no
+                # branch, so switching back to feat would lose it.
+                self.assertEqual(repo.current_branch(), branch_after)
+                self.assertEqual(
+                    git("log", "-1", "--format=%s", cwd=repo.work).stdout.strip(), "untested"
+                )
 
     def test_land_branch_rejects_branch_switch_during_gauntlet(self) -> None:
         """Someone sharing this checkout switches branches while the gauntlet runs."""
@@ -746,6 +776,8 @@ class LandTest(unittest.TestCase):
         )
         git("commit", "-am", "feat commit", cwd=repo.work)
         git("push", "origin", "feat", cwd=repo.work)
+        # Main has moved, so this landing needs a merge on a detached HEAD.
+        repo.push_from_other_clone("other.txt", "o\n", "main moved")
 
         res = repo.run_land()
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -761,6 +793,8 @@ class LandTest(unittest.TestCase):
         git("switch", "-c", "feat", cwd=repo.work)
         repo.set_gauntlet(f"git worktree add {self.tmp / 'wt'} feat")
         git("commit", "-am", "feat commit", cwd=repo.work)
+        # Main has moved, so this landing needs a merge on a detached HEAD.
+        repo.push_from_other_clone("other.txt", "o\n", "main moved")
 
         res = repo.run_land()
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -821,11 +855,12 @@ class LandTest(unittest.TestCase):
         for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             with self.subTest(signal=sig.name), tempfile.TemporaryDirectory() as tmp:
                 repo = TempRepo(Path(tmp))
-                origin_before = repo.origin_main()
                 started = Path(tmp) / "started"
                 git("switch", "-c", "feat", cwd=repo.work)
                 repo.set_gauntlet(f"touch {started} && sleep 30")
                 git("commit", "-am", "slow gauntlet", cwd=repo.work)
+                # Main has moved, so this landing needs a merge on a detached HEAD.
+                origin_before = repo.push_from_other_clone("other.txt", "o\n", "main moved")
 
                 # Signal the whole process group, as a terminal does.
                 proc = subprocess.Popen(
