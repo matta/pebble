@@ -5,7 +5,7 @@
 //! to command handlers.
 
 use crate::config::{ARCHIVE_THRESHOLD_DAYS_KEY, ISSUE_PREFIX_KEY, TASKS_DIR_KEY};
-use crate::models::{Priority, TaskStatus};
+use crate::models::{Priority, TaskStatus, is_valid_tag, suggest_tag};
 use clap::{Parser, Subcommand};
 use const_format::formatcp;
 use std::path::PathBuf;
@@ -16,6 +16,22 @@ fn non_blank(value: &str) -> Result<String, &'static str> {
         Err("must not be blank")
     } else {
         Ok(value.to_string())
+    }
+}
+
+/// Rejects blank or malformed tags, suggesting a valid spelling when one can be derived.
+fn valid_tag(value: &str) -> Result<String, String> {
+    if value.trim().is_empty() {
+        return Err("must not be blank".to_string());
+    }
+    if is_valid_tag(value) {
+        return Ok(value.to_string());
+    }
+    match suggest_tag(value) {
+        Some(suggested) => Err(format!(
+            "must be lowercase letters and digits joined by single hyphens (try '{suggested}')"
+        )),
+        None => Err("must be lowercase letters and digits joined by single hyphens".to_string()),
     }
 }
 
@@ -182,7 +198,7 @@ pub enum Commands {
         #[arg(long = "need", value_name = "ID", value_parser = non_blank)]
         needs: Vec<String>,
         /// Add a tag (repeatable).
-        #[arg(long = "tag", value_name = "TAG", value_parser = non_blank)]
+        #[arg(long = "tag", value_name = "TAG", value_parser = valid_tag)]
         tags: Vec<String>,
         /// Make the new task a prerequisite of the task with this ID (repeatable).
         #[arg(long = "blocks", value_name = "ID", value_parser = non_blank)]
@@ -217,7 +233,7 @@ pub enum Commands {
         #[arg(long, value_name = "TEXT", value_parser = non_blank)]
         append_body: Option<String>,
         /// Add a tag (repeatable).
-        #[arg(long = "add-tag", value_name = "TAG", value_parser = non_blank)]
+        #[arg(long = "add-tag", value_name = "TAG", value_parser = valid_tag)]
         add_tags: Vec<String>,
         /// Remove a tag (repeatable).
         #[arg(long = "remove-tag", value_name = "TAG", value_parser = non_blank)]
@@ -244,7 +260,7 @@ pub enum Commands {
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a read-only strict health check of the config file and every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinked task files, blank/invalid required fields, missing created_at, unknown frontmatter or config keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
+        long_about = "Performs a read-only strict health check of the config file and every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinked task files, blank/invalid required fields, missing created_at, invalid tags, unknown frontmatter or config keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
         after_help = "Examples:\n  pebble check\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.

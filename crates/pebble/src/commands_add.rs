@@ -9,7 +9,7 @@ use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
 use eyre::Result;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 const ID_ALPHABET: &[char] = &[
@@ -120,7 +120,11 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     );
     node.frontmatter.priority = priority;
     node.frontmatter.needs = needs;
-    node.frontmatter.tags = tags;
+    let mut seen_tags = HashSet::new();
+    node.frontmatter.tags = tags
+        .into_iter()
+        .filter(|tag| seen_tags.insert(tag.clone()))
+        .collect();
     node.set_body(&body.unwrap_or_default());
     let new_id = node.frontmatter.id.clone();
     let mut edits = vec![TaskEdit::Create { node }];

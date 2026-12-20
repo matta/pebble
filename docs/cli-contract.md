@@ -263,6 +263,8 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 
 `pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. To clear a body, edit the task file.
 
+`pebble add --tag` and `pebble update --add-tag` reject invalid tags (see [Tags](schema.md#tags)) with a usage error (exit code `2`) that suggests a valid spelling if there is one, without writing any file, and store each tag once. `pebble list --tag` and `pebble update --remove-tag` accept invalid tags so that existing tasks can be found and repaired.
+
 ### `pebble add <title>` (aliases: `new`, `create`)
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
 * **Inputs**: `<title>` (string).
@@ -305,22 +307,23 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Exit code**: `1` if there is any finding, including a file that can't be loaded. While some files can't be loaded, findings about dependencies may be missing.
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every task file must be readable UTF-8 with valid frontmatter and non-blank required fields.
-    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know.
-    * **Missing Tasks Directory** (`missing_tasks_dir`): reports that `tasks-dir` does not exist. `--fix` doesn't create it.
+    * **Unknown Config Keys**: reports keys in the config file that pebble doesn't know.
+    * **Missing Tasks Directory**: reports that `tasks-dir` does not exist. `--fix` doesn't create it.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
+    * **Invalid Tags**: reports each tag that isn't valid per [Tags](schema.md#tags), suggesting a valid spelling if there is one.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.
     * **Dangling References**: reports when a task lists a `needs` ID that does not exist in the graph.
     * **Dependency Cycles**: reports circular dependencies (for example, A needs B, B needs A).
-    * **Actionable Tasks in Archive** (`actionable_in_archive`): reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
-    * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter in place without moving files).
+    * **Actionable Tasks in Archive**: reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
+    * **Misplaced Task Files**: reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter in place without moving files).
 * **Output**: `file` is the task file, config file or directory that the finding is about; see [Output Paths](#output-paths).
     * `pebble check --json`: `{"ok": bool, "detected": N, "parsed": M, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
     * `pebble check --fix --json`: `{"ok": bool, "detected": N, "parsed": M, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
 * **`--fix` semantics**:
     * Refuses to mutate unparseable files or ambiguous duplicate-ID copies.
     * Repairs currently include backfilling missing `created_at`.
-    * Unknown keys are reported as findings and preserved.
+    * Unknown keys and invalid tags are reported as findings and preserved.
     * Dependency edges are never rewritten.
     * Human mode writes repair summary to `stdout` and findings to `stderr`.
     * Exit code is `0` only if no findings remain after repairs.

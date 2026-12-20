@@ -33,6 +33,7 @@ mod integration {
     mod cli_search;
     mod cli_show;
     mod cli_stdin;
+    mod cli_tags;
     mod cli_ux;
     mod cli_version;
     mod support;

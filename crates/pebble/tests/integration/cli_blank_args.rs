@@ -99,9 +99,7 @@ fn test_other_values_are_stored_untrimmed() -> Result<()> {
     let env = setup_test_env();
     let output = env
         .pebble()
-        .args([
-            "add", " Title ", "--tag", " tag ", "--need", " id ", "--json",
-        ])
+        .args(["add", " Title ", "--need", " id ", "--json"])
         .output()?;
     assert!(output.status.success());
     let added: serde_json::Value = serde_json::from_slice(&output.stdout)?;
@@ -112,7 +110,6 @@ fn test_other_values_are_stored_untrimmed() -> Result<()> {
     assert!(output.status.success());
     let task: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(task["title"], " Title ");
-    assert_eq!(task["tags"], serde_json::json!([" tag "]));
     assert_eq!(task["needs"], serde_json::json!([" id "]));
     Ok(())
 }

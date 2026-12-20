@@ -314,3 +314,62 @@ fn test_trim_body_keeps_only_the_indentation_of_the_first_line() {
         assert_eq!(trim_body(text), expected, "{text:?}");
     }
 }
+
+#[test]
+fn test_is_valid_tag() {
+    for valid in ["a", "0", "agent-ux", "rfc006", "2026", "a-1-b", "x-y-z"] {
+        assert!(is_valid_tag(valid), "expected valid tag: {valid:?}");
+    }
+
+    for invalid in [
+        "",
+        " ",
+        "-",
+        "Agent UX",
+        "Agent",
+        "agent_ux",
+        "-agent",
+        "agent-",
+        "agent--ux",
+        "agent/ux",
+        " tag ",
+        "café",
+        "!!!",
+        "a\nb",
+    ] {
+        assert!(!is_valid_tag(invalid), "expected invalid tag: {invalid:?}");
+    }
+}
+
+#[test]
+fn test_suggest_tag() {
+    for (raw, expected) in [
+        ("Agent UX", Some("agent-ux")),
+        ("agent_ux", Some("agent-ux")),
+        ("self_hosted", Some("self-hosted")),
+        ("review_followup", Some("review-followup")),
+        (" tag ", Some("tag")),
+        ("-agent", Some("agent")),
+        ("agent-", Some("agent")),
+        ("agent--ux", Some("agent-ux")),
+        ("agent/ux", Some("agent-ux")),
+        ("RFC 006", Some("rfc-006")),
+        ("café", Some("cafe")),
+        ("über cool", Some("uber-cool")),
+        ("!!!", None),
+        ("---", None),
+        ("___", None),
+        ("   ", None),
+        ("", None),
+        ("\u{0378}\u{0379}", None),
+    ] {
+        let got = suggest_tag(raw);
+        assert_eq!(got.as_deref(), expected, "raw={raw:?}");
+        if let Some(ref suggested) = got {
+            assert!(
+                is_valid_tag(suggested),
+                "suggestion for {raw:?} must be valid: {suggested:?}"
+            );
+        }
+    }
+}

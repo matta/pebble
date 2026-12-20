@@ -2,7 +2,7 @@ use crate::commands::{RunContext, emit_json};
 use crate::config::UnknownConfigKey;
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
-use crate::models::TaskNode;
+use crate::models::{TaskNode, is_valid_tag, suggest_tag};
 use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
 use eyre::{Result, eyre};
@@ -231,7 +231,7 @@ fn sort_diagnostics(errors: &mut [DiagnosticError]) {
     });
 }
 
-/// Validates per-node Stage 1 invariants (location, required `created_at`, and unknown keys).
+/// Validates per-node Stage 1 invariants (location, required `created_at`, tags, and unknown keys).
 fn check_node_stage1_diagnostics(
     node: &TaskNode,
     ctx: &RunContext,
@@ -263,6 +263,21 @@ fn check_node_stage1_diagnostics(
             message: "Missing required frontmatter key: 'created_at'".to_string(),
             code: Some("missing_created_at".to_string()),
         });
+    }
+
+    for tag in &node.frontmatter.tags {
+        if !is_valid_tag(tag) {
+            let message = match suggest_tag(tag) {
+                Some(suggested) => format!("Invalid tag: '{tag}' (try '{suggested}')"),
+                None => format!("Invalid tag: '{tag}'"),
+            };
+            errors.push(DiagnosticError {
+                file: rel_path.clone(),
+                line: None,
+                message,
+                code: Some("invalid_tag".to_string()),
+            });
+        }
     }
 
     for key in node.frontmatter.extra.keys() {

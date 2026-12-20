@@ -387,6 +387,62 @@ impl TaskNode {
     }
 }
 
+/// Returns whether `tag` is one or more lowercase ASCII alphanumeric words joined by single hyphens.
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::models::is_valid_tag;
+/// assert!(is_valid_tag("agent-ux"));
+/// assert!(is_valid_tag("rfc006"));
+/// assert!(is_valid_tag("2026"));
+/// assert!(!is_valid_tag("Agent UX"));
+/// assert!(!is_valid_tag("agent_ux"));
+/// assert!(!is_valid_tag("-agent"));
+/// ```
+pub fn is_valid_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// Suggests a valid tag spelling derived from `raw`, or `None` if no letters or digits remain.
+///
+/// # Examples
+///
+/// ```
+/// # use pebble::models::suggest_tag;
+/// assert_eq!(suggest_tag("Agent UX").as_deref(), Some("agent-ux"));
+/// assert_eq!(suggest_tag("self_hosted").as_deref(), Some("self-hosted"));
+/// assert_eq!(suggest_tag("!!!"), None);
+/// ```
+pub fn suggest_tag(raw: &str) -> Option<String> {
+    let transliterated = deunicode::deunicode(raw);
+    let mut suggested = String::with_capacity(transliterated.len());
+    let mut last_was_dash = false;
+
+    for c in transliterated.chars() {
+        if c.is_ascii_alphanumeric() {
+            suggested.push(c.to_ascii_lowercase());
+            last_was_dash = false;
+        } else if !last_was_dash && !suggested.is_empty() {
+            suggested.push('-');
+            last_was_dash = true;
+        }
+    }
+
+    suggested.truncate(suggested.trim_end_matches('-').len());
+    if suggested.is_empty() {
+        None
+    } else {
+        Some(suggested)
+    }
+}
+
 /// Removes leading blank lines and trailing whitespace.
 ///
 /// The first line with content keeps its indentation, which can make it a Markdown code block.
