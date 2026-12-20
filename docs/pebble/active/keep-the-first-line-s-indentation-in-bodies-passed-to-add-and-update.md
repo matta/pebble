@@ -37,7 +37,6 @@ Found while reviewing PR #361, and reproduced on `3e25d5f`.
 
 - [ ] Keep the first line's indentation in all three flags, and in the text output of `show`
 - [ ] Make the body in `--json` match the file
-- [ ] Update what `docs/cli-contract.md` says about trimming
 
 ## Verify
 

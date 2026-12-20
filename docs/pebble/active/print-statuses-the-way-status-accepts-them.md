@@ -28,4 +28,3 @@ error: invalid value 'InProgress' for '--status <STATUS>'
 ## Checklist
 
 - [ ] Print the `snake_case` names in text output
-- [ ] Update the examples under "Task Lines" in `docs/cli-contract.md`

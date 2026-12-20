@@ -6,23 +6,15 @@ This document specifies the Pebble command-line interface: commands, arguments, 
 
 - `stdout`: Primary command output only. Human-readable by default, machine-readable with `--json`, except `pebble init` in human mode (see [`pebble init`](#pebble-init)).
 - `stderr`: Diagnostics, warnings, progress logs, and error messages. Never emit JSON data to `stderr`.
-- If the reader closes the stream early, as in `pebble show <id> | head`, the command stops without a message, with exit code `1`.
 
 ### Text Output
 
-Task files can hold anything, so text output never passes on characters that control a terminal. This covers both streams, and also applies when the output is piped.
+Task files can hold anything, so text output shows their values safely:
 
-* Control characters appear as symbols, such as `␛` for the escape character. Bidirectional controls, and control characters that have no symbol, appear as `�`. The lists in `show`, and some parse errors, use escapes such as `\u{1b}` instead.
-* Newlines and tabs stay, for example in a body, and so do CRLF line endings. Outside of errors, an ID, title or file name shows them as symbols too, and so does a `check` finding, so a task line or a finding is always one line. [Errors](#errors) indent the extra lines instead.
-* There are three exceptions:
-    * JSON has the real values. It writes these characters as escapes, such as `\u009b`, which a parser turns back into the same character.
-    * `show --path-only` prints the real path, so that scripts can open it.
-    * Help and errors about the arguments themselves come from the argument parser. The only outside text in them is the command line.
-* Color appears only on a terminal, and not if `NO_COLOR` is set. `CLICOLOR_FORCE=1` turns it on for piped output.
-
-### Errors
-
-A runtime error starts with `Error:`. Each underlying cause follows on a line that starts with `Caused by:`, and further lines of a message are indented. With `RUST_BACKTRACE=1`, the error also has the line in pebble's source and a backtrace.
+* Task data can't control the terminal, for example with escape sequences.
+* A task line or a `check` finding is always one line.
+* `show --path-only` prints the real path, so that scripts can open it.
+* JSON has the exact values.
 
 ## Exit Codes
 
@@ -96,10 +88,9 @@ A task file path in command output is relative to the current directory, with `.
 
 ## Versions
 
-`pebble --version` prints `pebble 0.2.0 (62b12ac0369e)`. The part in parentheses is the first 12 digits of the commit that was checked out at build time. It doesn't show whether there were uncommitted changes, and it is left out when the source has no git metadata.
+`pebble --version` shows the version and, if known, the git revision it was built from.
 
-* **When to raise the version**: while the version is 0.x, a change to the on-disk format, the JSON contract or the task ranking raises the minor version, in the same branch as the change. Adding a command or a JSON field doesn't count, because existing scripts keep working.
-* **Use one revision per project**: CI and local installs should use the same revision. Otherwise `pebble check` in CI can reject a task file that a newer local build wrote. Pin both with `cargo install --locked --git https://github.com/matta/pebble --rev <REVISION> pebble`, and compare `pebble --version` when results differ.
+CI and local installs should use the same revision. Otherwise `pebble check` in CI can reject a task file that a newer local build wrote. Pin both with `cargo install --locked --git https://github.com/matta/pebble --rev <REVISION> pebble`, and compare `pebble --version` when results differ.
 
 ## JSON Mode
 
@@ -113,77 +104,7 @@ A task file path in command output is relative to the current directory, with `.
 * `--help` **must describe every option** for the command, including defaults, not just list the argument name.
 * `--help` must include concrete usage examples for the common path.
 * `pebble help-json` gives a machine-readable overview of commands and options.
-* Command-level help text is a normative interface contract and must be kept in sync with behavior.
-* Unrecognized subcommands `ready`, `done [<id>]`, and `fix` exit with status code `2` and suggest `pebble list --is-ready`, `pebble update <id> --status done`, and `pebble check --fix` on `stderr`.
-
-### Required `--help` Content (Must-Have)
-
-For every command, `--help` output **MUST** include all of the following:
-
-* A one-line purpose statement that explains what the command does at a high level.
-* A default behavior summary (for example, what is included/excluded when no flags are supplied).
-* A complete argument/flag table where each entry includes:
-    * semantic behavior (not just type/name),
-    * repeatability and combination semantics (OR/AND/replace),
-    * default values or omission behavior,
-    * valid ranges/enums and validation rules when applicable.
-* Interaction semantics for commonly combined flags (for example, how explicit filters interact with default omission behavior).
-* At least one concrete usage example for the default path and one example that combines non-trivial flags.
-
-If any of the required content above is missing for a command, that command's help is incomplete and non-conformant with this contract.
-
-### Command-Specific Help Minimums (All Commands)
-
-In addition to the general requirements above, each command's `--help` **MUST** include the following command-specific semantics:
-
-* `pebble init`
-    * What project initialization creates (`.pebble/`, config, `tasks-dir` root, `AGENTS.md`; `active/` and `archive/` are created lazily).
-    * `--dir` relative-path requirement and failure behavior for absolute paths.
-    * `--issue-prefix` meaning and default behavior.
-* `pebble guide`
-    * What the guide covers, and that it starts with the key rules that `init` writes.
-    * That it works outside a project, changes no file, and may suggest updating `.pebble/AGENTS.md` or pebble itself.
-* `pebble config get <key>`
-    * Supported keys and behavior for unknown keys.
-    * Output semantics in human mode vs `--json`.
-* `pebble help-json`
-    * Gives a machine-readable overview of commands, flags, and output metadata.
-    * Writes valid JSON to `stdout` only, with no diagnostics mixed into `stdout`.
-* `pebble list` / `pebble ls`
-    * Full filter semantics and combined-flag behavior as defined below in `pebble list --help` must-haves.
-* `pebble next`
-    * That it returns one highest-ranked ready task.
-    * Ranking tuple and equivalence to `pebble list --is-ready --limit 1`.
-    * Behavior when no ready tasks exist.
-* `pebble show <id>`
-    * Full-object vs `--path-only` behavior.
-    * Not-found behavior and stream/exit semantics.
-* `pebble search <query>`
-    * Search surface (title + body), case-insensitive substring semantics, and non-regex behavior.
-    * Result ordering (default list ordering).
-    * That JSON output leaves out bodies unless `--with-body` is passed.
-* `pebble add <title>` / `pebble new` / `pebble create`
-    * Generated fields and defaults (`id`, timestamps, status defaults).
-    * Repeatable flags (`--need`, `--tag`, `--blocks`) and semantics.
-    * Priority validation range (`0..99`).
-    * That `--body -` reads stdin, with a quoted heredoc example.
-* `pebble update <id>`
-    * Mutability surface (what can be changed and what cannot, especially immutable `id`).
-    * Incremental list operations semantics (`--add-*`, `--remove-*`, and any clear/set behavior).
-    * Reverse-link operations semantics (`--blocks`, `--remove-blocks`) and target-ID behavior.
-    * Timestamp transition semantics (`modified_at`, `resolved_at` transitions).
-    * That `--body -` and `--append-body -` read stdin, with a quoted heredoc example.
-    * In-place editing for archived tasks and automatic move to `active/` on reopen (`todo`/`in_progress`).
-* `pebble archive`
-    * Selection criteria (non-archived, terminal status + age threshold).
-    * Destination path behavior (`<tasks-dir>/archive/`), idempotency, and filename collision handling.
-* `pebble check`
-    * Read-only diagnostics scope and non-mutating behavior.
-    * Strict fail-closed behavior (non-zero exit on any parse error, schema violation, duplicate ID, graph issue, or layout finding).
-    * `--fix` behavior: what repairs are allowed, what is explicitly not rewritten (including not moving files or mutating unparseable files), and that findings are reported to `stderr`.
-    * `--fix` exit behavior: non-zero if any findings remain after attempted repairs.
-
-If any command omits its command-specific semantics above, its `--help` output is incomplete.
+* Help text must match the behavior. It doesn't need to cover edge cases.
 
 ## JSON Shape: `TaskObject`
 
@@ -202,16 +123,9 @@ Commands for browsing leave bodies out, and commands for working on a task inclu
 
 ## Task Lines
 
-Without `--json`, `list`, `next` and `search` print one line per task:
+Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. A task is blocked if it is `todo` or `in_progress` but not ready.
 
-```
-proj-1ab Fix login timeout (Todo, priority 5)
-proj-2cd Add rate limiting (Todo, priority 10, blocked)
-proj-3ef Deploy staging environment (InProgress)
-```
-
-* `priority` is left out when the task has none.
-* `blocked` means that the task is `todo` or `in_progress` but not ready. Closed tasks are never shown as blocked.
+The exact format may change, so scripts should use `--json`.
 
 ## `help-json` Output (Guidance, Not Contract)
 
@@ -266,13 +180,12 @@ Bootstraps the project environment.
 * **Outputs**:
     * **Human**: Success message to `stderr`.
     * **JSON (`--json`)**: `{"status": "success", "project_root": "...", "tasks_dir": "...", "issue_prefix": "..."}` to `stdout`.
-* **`.pebble/AGENTS.md`**: names the task directories and holds the key rules, which end with a revision marker such as `<!-- pebble-guidance: 1 -->`. Pebble never edits the file after `init`.
+* **`.pebble/AGENTS.md`**: holds the key rules for agents. Pebble never edits the file after `init`.
 
 ### `pebble guide`
 Prints the workflow guide for agents as Markdown: the key rules from `.pebble/AGENTS.md`, then how to file, split, hand off and close tasks. The guide is part of the binary, so it always matches the installed version.
 * **Inputs**: None. It works outside a project and doesn't read `config.toml`.
-* **Suggestion**: if the project's `.pebble/AGENTS.md` has no revision marker, or a lower number than the binary's, the guide ends with a section that suggests updating it. If the number is higher, the section suggests updating pebble instead, and says to follow the project's file where the two disagree. The exit code is still `0`. There is no suggestion if the file doesn't exist.
-* **Raising the revision**: only when the meaning of the key rules changes. Projects keep their old copy until someone updates it, so rules that may change often belong in the rest of the guide.
+* **Suggestion**: if the key rules in `.pebble/AGENTS.md` are older or newer than the binary's, the guide suggests updating the older one.
 * **Output (`--json`)**: `{"guide": "<markdown>"}`, with the same text.
 
 See [Agent setup](agent-setup.md) for how a project points its agents to these.
@@ -313,22 +226,6 @@ Parses the directory, builds the DAG, and lists tasks. Defaults to omitting `don
 * **Output**: See [Task Lines](#task-lines).
 * **Output (`--json`)**: `{"tasks": [<TaskObject>, ...]}`, without `body` by default. See [Bodies in JSON](#bodies-in-json).
 
-#### `pebble list --help` Must-Have Semantics
-
-The `pebble list --help` output **MUST** explicitly document:
-
-* What `list` does in general (scan, graph build, and task listing behavior).
-* The default omission rule for `done`/`canceled`.
-* `--status` OR semantics, including that explicit closed statuses include closed tasks even without `--all`.
-* `--tag` AND semantics.
-* `--need` OR semantics.
-* `--priority` OR semantics and valid range `0..99`.
-* `--is-ready` absolute readiness criteria summary.
-* `--all` interaction with default omission behavior.
-* `--limit` semantics (applied after ordering/filtering).
-* `--sort` field set and tie-breaker behavior.
-* That JSON output leaves out bodies unless `--with-body` is passed.
-
 ### `pebble next`
 Returns the highest-scoring ready tasks. Since `--is-ready` places all results at the dependency frontier, the effective sort is: `(effective_priority ASC, base_priority ASC, transitive_blocking_count DESC, created_at ASC, id ASC)`, where `effective_priority = min(base_priority, downstream_min_priority)`. Equivalent to `pebble list --is-ready --limit N` under the default sort order.
 * **Inputs**:
@@ -354,7 +251,7 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 
 ## Mutation Commands
 
-`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. Other titles, tags and task IDs are stored as given, without trimming; whitespace around a body is trimmed. To clear a body, edit the task file.
+`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. To clear a body, edit the task file.
 
 ### `pebble add <title>` (aliases: `new`, `create`)
 Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (creating `active/` lazily if needed).
@@ -378,11 +275,10 @@ Creates a new task file with generated boilerplate under `<tasks-dir>/active/` (
 Safely modifies existing frontmatter properties or appends body content. Archived tasks under `<tasks-dir>/archive/` are edited in place unless the command explicitly changes `status` to an actionable state (`todo` or `in_progress`), in which case the file is automatically moved into `<tasks-dir>/active/` (creating `active/` lazily if needed and appending `-2`, `-3`, etc. on filename collision).
 * **Inputs**: `<id>` (string).
     * Flags: `--title <text>`, `--status <status>`, `--priority <N>` (valid range: `0..99`), `--clear-priority`, `--body <text>` (replaces entire body; `-` reads stdin), `--append-body <text>` (appends to body; `-` reads stdin), `--add-tag <tag>`, `--remove-tag <tag>`, `--add-need <id>`, `--remove-need <id>`, `--blocks <id>`, `--remove-blocks <id>`.
-    * `--body -` and `--append-body -` read stdin until end of file, as in `pebble add`. If both are `-`, `--body` gets all of stdin and nothing is appended.
+    * `--body -` and `--append-body -` read stdin until end of file, as in `pebble add`.
     * `--blocks <id>` semantics: add this task's ID to `needs` of each referenced task ID.
     * `--remove-blocks <id>` semantics: remove this task's ID from `needs` of each referenced task ID.
     * Reverse-link flag behavior: referenced IDs are deduplicated; missing or duplicate target IDs cause failure.
-    * If a value is passed both to add and to remove (`--add-tag` and `--remove-tag`, `--add-need` and `--remove-need`, `--blocks` and `--remove-blocks`), the removal wins.
 * **Output (`--json`)**: A single unwrapped `<TaskObject>` representing the modified task.
 
 ### `pebble archive`
@@ -396,11 +292,11 @@ Automated lifecycle manager that sweeps non-archived completed (`done`, `cancele
 Read-only strict verification tool by default. With `--fix`, applies safe deterministic repairs before reporting remaining findings.
 * **Inputs**:
     * `--fix`: apply safe deterministic repairs (for example, backfilling `created_at`) before reporting remaining findings.
-* **Fail-closed two-stage behavior**: exits with status code `1` if any `*.md` file under `tasks-dir` fails to load or parse (`detected != parsed`) or if any contract finding exists. Stage 1 validates every `*.md` file and duplicate IDs; if anything under `tasks-dir` fails to load in Stage 1, including a symlink, Stage 2 (dangling `needs` and cycles) is skipped to avoid cascading false reports.
+* **Exit code**: `1` if there is any finding, including a file that can't be loaded. While some files can't be loaded, findings about dependencies may be missing.
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Symlinks** (`symlink`): reports every symlink under `tasks-dir` (report-only).
-    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know, with their line. If `tasks-dir` doesn't exist, the error on `stderr` lists them after `Note:`, because a misspelled `tasks-dir` is a likely cause.
+    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.
@@ -409,7 +305,6 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
     * **Actionable Tasks in Archive** (`actionable_in_archive`): reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
     * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter in place without moving files).
 * **Output**:
-    * Human success: `Checked <N> task files. No problems found.`
     * `pebble check --json`: `{"ok": bool, "detected": N, "parsed": M, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
     * `pebble check --fix --json`: `{"ok": bool, "detected": N, "parsed": M, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
 * **`--fix` semantics**:
@@ -432,7 +327,5 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 ## Idempotency and Safety
 
 * Commands should be safe to re-run; `archive` is expected to be idempotent.
-* `add`, `update` and `check --fix` write each task file to a temporary file in the same directory, then rename it into place, so a reader never sees a half-written task. (On a filesystem that cannot rename without the risk of overwriting, such as exFAT, a new task's file is briefly empty.)
-* These commands prepare every file they will change before renaming the first one. If a file cannot be written, for example because it is read-only, the command fails and changes no task.
-* There is no rollback. If a command is interrupted between two renames, some files have the new content and the others have the old.
+* Readers never see a half-written task. If a command that changes several tasks is interrupted, only some of them may have changed.
 * When failing due to invalid usage, return exit code `2` with a clear error message on `stderr`.

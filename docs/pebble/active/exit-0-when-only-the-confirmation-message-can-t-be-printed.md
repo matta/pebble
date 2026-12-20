@@ -35,5 +35,4 @@ Suggested by Claude, not decided: ignore errors from writing these confirmations
 
 ## Open questions
 
-- `docs/cli-contract.md` says under Streams that a command stops with exit code 1 if the reader closes the stream early. Should that cover only `stdout`, where the output is the point of the command?
 - `add --json` with a closed `stdout` also creates the task and exits 1. Should that stay, because the caller didn't get the result?

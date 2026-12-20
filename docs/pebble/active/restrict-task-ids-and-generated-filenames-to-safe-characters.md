@@ -38,4 +38,3 @@ Made by the user on 2026-12-19:
 - [ ] Refuse a bad `issue-prefix`
 - [ ] Avoid names that Windows reserves in `slugify`
 - [ ] Specify the rule in `docs/schema.md` and `docs/cli-contract.md`
-- [ ] Raise the version in `crates/pebble/Cargo.toml`, because `check` can now fail on a project that used to pass

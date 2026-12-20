@@ -31,7 +31,7 @@ bounded_integer::bounded_integer! {
     pub struct Priority(0, 99);
 }
 
-/// Represents the exact structure of the YAML 1.2 frontmatter (block YAML on write; any valid YAML 1.2 / JSON mapping on read).
+/// Represents the exact structure of the YAML 1.2 frontmatter (block YAML on write; JSON is valid on read).
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct TaskFrontmatter {
     pub id: String,
@@ -83,7 +83,7 @@ Instead of vague update markers, Pebble relies on specific timestamps for operat
 * **`modified_at`**: Used to indicate when the task was last modified. This provides a clear, deterministic indicator of stale or neglected tasks.
 * **`resolved_at`**: Used purely for archival purposes. Tasks in a terminal state (`done`, `canceled`) whose `resolved_at` passes a certain age threshold can be easily archived. Relying on an explicit frontmatter field rather than file system `mtime` makes archiving deterministic and independent of Git cloning behavior.
 
-Timestamps are RFC 3339 and are written back in UTC. One whose year falls outside `0000`-`9999` once converted to UTC is rejected as invalid frontmatter, because it could not be read again.
+Timestamps are RFC 3339 and are written back in UTC.
 
 ## Priority Range
 

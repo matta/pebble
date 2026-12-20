@@ -34,5 +34,4 @@ Made by the user on 2026-12-19. The survey and the reasons are in `pebl-24e4udrr
 - [ ] Report bad tags in `pebble check`
 - [ ] Store a repeated `--tag` once in `add`
 - [ ] Replace `self_hosted` with `self-hosted` and `review_followup` with `review-followup` in this repository's 28 closed tasks. CI runs `check`, so this has to land with the check.
-- [ ] Remove the "not enforced yet" line from `docs/schema.md`, and update `docs/cli-contract.md`, which says that tags are stored as given
-- [ ] Raise the version in `crates/pebble/Cargo.toml`, because `check` can now fail on a project that used to pass
+- [ ] Remove the "not enforced yet" line from `docs/schema.md`
