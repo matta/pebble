@@ -63,7 +63,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 ### Output Paths
 
-A task file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, `created` in `init --json`, and the human output of `init`, `add` and `show`.
+A file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, `created` in `init --json`, `file` in `check --json`, and the human output of `init`, `add`, `show` and `check`.
 
 * `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`.
 * In the example above, the paths start with `../notes/`.
@@ -309,7 +309,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
     * **Dependency Cycles**: reports circular dependencies (for example, A needs B, B needs A).
     * **Actionable Tasks in Archive** (`actionable_in_archive`): reports `todo` or `in_progress` tasks located under `<tasks-dir>/archive/` (report-only; `--fix` does not move files).
     * **Misplaced Task Files** (`misplaced_task`): reports task files located under `<tasks-dir>/` outside both `active/` and `archive/` (report-only; `--fix` repairs frontmatter in place without moving files).
-* **Output**:
+* **Output**: `file` is the task file, config file or directory that the finding is about; see [Output Paths](#output-paths).
     * `pebble check --json`: `{"ok": bool, "detected": N, "parsed": M, "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
     * `pebble check --fix --json`: `{"ok": bool, "detected": N, "parsed": M, "fixed_tasks": ["<id>", ...], "errors": [{"file": "...", "line": N|null, "message": "...", "code": "<string>"?}]}`
 * **`--fix` semantics**:
