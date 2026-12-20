@@ -15,7 +15,7 @@ Task files can hold anything, so text output never passes on characters that con
 * Control characters appear as symbols, such as `␛` for the escape character. Bidirectional controls, and control characters that have no symbol, appear as `�`. The lists in `show`, and some parse errors, use escapes such as `\u{1b}` instead.
 * Newlines and tabs stay, for example in a body, and so do CRLF line endings. In an ID, title, file name or `check` finding, they also appear as symbols, so a task line or a finding is always one line.
 * There are three exceptions:
-    * JSON has the real values.
+    * JSON has the real values. It writes these characters as escapes, such as `\u009b`, which a parser turns back into the same character.
     * `show --path-only` prints the real path, so that scripts can open it.
     * Help and errors about the arguments themselves come from the argument parser. The only outside text in them is the command line.
 * Color appears only on a terminal, and not if `NO_COLOR` is set. `CLICOLOR_FORCE=1` turns it on for piped output.

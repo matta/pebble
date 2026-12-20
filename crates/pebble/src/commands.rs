@@ -3,7 +3,7 @@ use crate::config::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::output::{TITLE, one_line, stdout};
+use crate::output::{TITLE, TerminalSafeJson, one_line, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use eyre::{Result, WrapErr, eyre};
@@ -43,8 +43,7 @@ pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> Result<Opti
 
 /// Serializes `data` as compact JSON and writes it with a trailing newline to `stdout`.
 ///
-/// Writes directly to a locked `stdout` handle via `serde_json::to_writer` to avoid
-/// allocating an intermediate JSON `String`.
+/// Writes directly to a locked `stdout` handle to avoid allocating an intermediate JSON `String`.
 ///
 /// # Errors
 ///
@@ -54,8 +53,9 @@ pub fn emit_json<T: Serialize>(data: &T) -> Result<()> {
 }
 
 fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> Result<()> {
+    let mut serializer = serde_json::Serializer::with_formatter(&mut *writer, TerminalSafeJson);
     // As an `io::Error`, so that `main` recognizes a broken pipe.
-    serde_json::to_writer(&mut *writer, data).map_err(io::Error::from)?;
+    data.serialize(&mut serializer).map_err(io::Error::from)?;
     writeln!(writer)?;
     Ok(())
 }

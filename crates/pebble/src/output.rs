@@ -3,9 +3,10 @@
 //! Tasks can hold anything, including escape sequences that recolor, hide or forge output. Print
 //! all text with `write!` and `writeln!` to [`stdout`] or [`stderr`], which show control
 //! characters as symbols such as `␛`. Don't escape values yourself, and color them with
-//! [`Output::styled`]. JSON doesn't go through here, because it has its own escaping.
+//! [`Output::styled`]. JSON goes through [`TerminalSafeJson`] instead, which keeps the values.
 
 use anstyle::{AnsiColor, Style};
+use serde_json::ser::Formatter;
 use std::fmt::{self, Display};
 use std::io::{self, Write};
 
@@ -57,6 +58,27 @@ impl<W: Write> Styled<'_, W> {
     }
 }
 
+/// Compact JSON that also escapes what could control a terminal.
+///
+/// JSON allows DEL, C1 and bidirectional controls unescaped, and `serde_json` leaves them so.
+/// As `\u` escapes they can't affect a terminal, and a parser still reads the same string.
+pub struct TerminalSafeJson;
+
+impl Formatter for TerminalSafeJson {
+    fn write_string_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()>
+    where
+        W: ?Sized + Write,
+    {
+        let mut rest = fragment;
+        while let Some((start, c)) = rest.char_indices().find(|&(_, c)| controls_terminal(c)) {
+            writer.write_all(&rest.as_bytes()[..start])?;
+            write!(writer, "\\u{:04x}", u32::from(c))?;
+            rest = &rest[start + c.len_utf8()..];
+        }
+        writer.write_all(rest.as_bytes())
+    }
+}
+
 /// Formats `value` on one line, with newlines and tabs as symbols too.
 ///
 /// Use it for an ID, a title or a path, so that a newline in one can't forge a line of output.
@@ -80,7 +102,7 @@ fn sanitize(text: &str) -> String {
     sanitized
 }
 
-/// Returns a symbol for a control character, and any other character as it is.
+/// Returns a symbol for a character that could control a terminal, and any other as it is.
 fn visible(c: char) -> char {
     match c {
         // The symbols for these are in the same order, starting at U+2400.
@@ -88,16 +110,21 @@ fn visible(c: char) -> char {
             char::from_u32(0x2400 + u32::from(c)).unwrap_or(char::REPLACEMENT_CHARACTER)
         }
         '\u{7f}' => '␡',
-        // Some terminals accept these as one-character escape sequences.
-        '\u{80}'..='\u{9f}' => char::REPLACEMENT_CHARACTER,
-        // Bidirectional controls, which can reorder the text on a line.
-        '\u{061c}'
-        | '\u{200e}'
-        | '\u{200f}'
-        | '\u{202a}'..='\u{202e}'
-        | '\u{2066}'..='\u{2069}' => char::REPLACEMENT_CHARACTER,
+        _ if controls_terminal(c) => char::REPLACEMENT_CHARACTER,
         _ => c,
     }
+}
+
+/// Returns whether `c` is a control character, or could reorder the text on a line.
+fn controls_terminal(c: char) -> bool {
+    // This includes C1, which some terminals accept as one-character escape sequences.
+    c.is_control()
+        || matches!(c,
+            '\u{061c}'
+            | '\u{200e}'
+            | '\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2066}'..='\u{2069}')
 }
 
 #[cfg(test)]

@@ -189,6 +189,63 @@ fn test_show_path_only_prints_the_raw_path() -> Result<()> {
 }
 
 #[test]
+fn test_json_escapes_hostile_text_but_keeps_its_value() -> Result<()> {
+    // JSON encoders don't have to escape these, but they can control a terminal.
+    let id = "x\u{9b}31m\u{7f}\u{202e}";
+    // YAML doesn't allow them unescaped either.
+    let yaml_id = r"x\u009b31m\u007f\u202e";
+    for args in [
+        &["list", "--json"][..],
+        &["next", "--json"],
+        &["search", "x", "--json"],
+        &["show", id, "--json"],
+        &["show", id, "--path-only", "--json"],
+        &["update", id, "--priority", "1", "--json"],
+        &["check", "--json"],
+    ] {
+        let env = setup_test_env();
+        for (name, yaml) in [
+            (
+                id,
+                format!("id: \"{yaml_id}\"\ntitle: \"{yaml_id}\"\nstatus: todo"),
+            ),
+            (
+                "T-2",
+                format!("id: T-2\ntitle: x\nstatus: todo\nneeds: [\"no{yaml_id}\"]"),
+            ),
+        ] {
+            let path = env.tasks_dir.join(format!("{name}.md"));
+            fs::write(path, format!("---\n{yaml}\n---\n{id}\n"))?;
+        }
+
+        let output = env.pebble().args(args).output()?;
+
+        let stdout = String::from_utf8(output.stdout)?;
+        assert!(
+            !stdout
+                .trim_end()
+                .contains(|c: char| c.is_control() || c == '\u{202e}'),
+            "{args:?} printed a control character: {stdout:?}"
+        );
+        let json: serde_json::Value = serde_json::from_str(&stdout)?;
+        assert!(contains_text(&json, id), "{args:?} lost {id:?}: {json}");
+    }
+    Ok(())
+}
+
+/// Returns whether a string in `json` contains `text`.
+fn contains_text(json: &serde_json::Value, text: &str) -> bool {
+    match json {
+        serde_json::Value::String(string) => string.contains(text),
+        serde_json::Value::Array(values) => values.iter().any(|value| contains_text(value, text)),
+        serde_json::Value::Object(fields) => {
+            fields.values().any(|value| contains_text(value, text))
+        }
+        _ => false,
+    }
+}
+
+#[test]
 fn test_hostile_issue_prefix_is_sanitized() -> Result<()> {
     let env = setup_test_env();
     let config = format!(

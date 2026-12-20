@@ -37,7 +37,8 @@ The table is what was tested, not a full audit. `check --fix` and the other erro
 
 Made by the user on 2026-12-19:
 
-- Because Pebble accepts and works on invalid tasks, it must escape their values when it prints them in any form other than JSON. JSON already escapes control characters.
+- Because Pebble accepts and works on invalid tasks, it must escape their values when it prints them in any form other than JSON.
+- JSON escapes DEL, C1 and bidirectional controls too, always and not only on a terminal. See [Research: JSON](#research-json).
 - Text goes through a writer that sanitizes it, as in jj. Commands use plain `write!` and `writeln!`, and ask the writer for color. Errors go through it too.
 - Plain `eyre` replaces `color-eyre` in the `pebble` crate. Errors start with `Error:`. The source line and backtrace show only with `RUST_BACKTRACE` set. Panics use Rust's default message, which isn't sanitized.
 - Clippy's `print_stdout` and `print_stderr` enforce it.
@@ -52,6 +53,7 @@ Made by the user on 2026-12-19:
 - The writer uses `anstream`, as clap does, to decide when to drop color.
 - A newline could still forge a line in an error, so `main.rs` indents every line after the first.
 - The Clippy lints are attributes in `lib.rs` and `main.rs`, not workspace lints, because `xtask` prints too. `xtask` also keeps `color-eyre`.
+- `TerminalSafeJson`, in the same file, is the `serde_json` formatter that `emit_json` uses. It shares the list of characters with the text writer.
 
 ## Research
 
@@ -141,6 +143,51 @@ Filed as `pebl-hyctcnemr48`. The same habit of pasting values into text, on the 
 
 `pebble list` then fails with a TOML parse error. Escaping output doesn't fix this. Writing the file with a TOML serializer would.
 
+## Research: JSON
+
+By Claude on 2026-12-19, at 8058ba1. The user decided on the escaping after reading this.
+
+### The gap
+
+This task first assumed that JSON escapes all control characters. It doesn't. RFC 8259 requires escapes only for quotes, backslashes and U+0000 to U+001F, and `serde_json` does exactly that. So `--json` printed these raw:
+
+| Character | What it can do in a terminal |
+|---|---|
+| U+0080 to U+009F (C1) | U+009B is a one-character form of `ESC [`, in terminals that obey it |
+| Bidirectional controls, such as U+202E | Reorder the text on a line |
+| U+007F (DEL) | Usually nothing visible |
+
+It isn't a bug in `serde_json`, and it matters only when someone displays the JSON in a terminal. [Most terminals don't obey C1](https://dgl.cx/2023/09/ansi-terminal-security). As of 2023, Kitty, WezTerm and the VTE-based ones did.
+
+### Why escaping is safe for data
+
+- RFC 8259 lets any character in a string be written as `\uXXXX`, with the same meaning. Python's `json`, `jq` and Node read the raw and the escaped form as the same string.
+- Only something that reads the JSON as bytes can notice, such as `grep` for a raw U+202E, or a checksum.
+- U+200E and U+200F, which Arabic and Hebrew text can use, are escaped too. Other text is unchanged.
+- It is the same on a terminal and in a pipe, so that the output doesn't depend on where it goes.
+
+It covers only JSON that is displayed as Pebble wrote it. `jq` writes C1 and bidirectional controls raw again, so `pebble list --json | jq .` isn't covered.
+
+### What others do
+
+Encoders, tested with the same string:
+
+| Encoder | DEL | C1 | Bidirectional |
+|---|---|---|---|
+| Python, by default | escaped | escaped | escaped |
+| `jq` 1.8.2 | escaped | raw | raw |
+| Go, Node, Ruby, `serde_json` | raw | raw | raw |
+
+- **Text output** that passes on escape sequences is widely treated as a vulnerability (CWE-150), as in [GitHub CLI](https://github.com/cli/cli/security/advisories/GHSA-3m3g-3wcr-px46), [kubectl](https://github.com/kubernetes/kubernetes/issues/101695) and [Git](https://github.com/git/git/security/advisories/GHSA-7jjc-gg6m-3329). [curl](https://github.com/curl/curl/blob/master/docs/VULN-DISCLOSURE-POLICY.md) disagrees, and calls it working as designed.
+- **JSON output** is mostly taken to be safe. The [kubectl fix](https://github.com/kubernetes/kubernetes/pull/112553) left it alone, because it does its own escaping. No CVE for this gap in JSON turned up in a short search, so this change is hardening and not a vulnerability fix.
+- **Replacing** the characters, instead of escaping them, changes the data. GitHub CLI does that in JSON, and [it alters ordinary text](https://github.com/cli/cli/issues/14929) that contains a literal `\u001b`.
+
+### Why the JSON standard doesn't require it
+
+[Erratum 7673](https://www.rfc-editor.org/errata/eid7673) asked for DEL and C1 to be added to the characters that must be escaped. It was rejected in May 2026, without a stated reason. In the [2023 thread](https://mailarchive.ietf.org/arch/msg/json/vD1gJfV9TntZ1svvnC2ibuCNgNY/), the arguments were that the RFC's grammar clearly allows them, that it was far too late to change, and that software copes. Tim Bray, the RFC's editor, [said](https://mailarchive.ietf.org/arch/msg/json/duK-6y1yEPRrLTgj5t5uROiHqhM/) that DEL should have been included. Nobody mentioned terminals, or argued against a program choosing to escape more.
+
+[RFC 9839](https://www.rfc-editor.org/rfc/rfc9839.txt), which Bray's later draft became, says that these control characters "can be used in attacks based on attempting to display text that includes them".
+
 ## Checklist
 
 - [x] Research the options
@@ -151,3 +198,4 @@ Filed as `pebl-hyctcnemr48`. The same habit of pasting values into text, on the 
 - [x] Make `check --json` report unknown keys without double escaping
 - [x] Turn on the Clippy lints
 - [x] Specify the escaping in `docs/cli-contract.md`
+- [x] Escape DEL, C1 and bidirectional controls in JSON
