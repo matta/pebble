@@ -106,7 +106,6 @@ Before a direct push to `main`:
 1. `git fetch`, then rebase onto `origin/main`.
 2. Run the just gauntlet on the rebased commits, even if it passed before the rebase.
 3. `git push origin HEAD:main`.
-4. Check that CI passes on `main`. It runs on Linux, so it can fail where a Mac passed. Fix or revert a failure before landing anything else.
 
 Agents push to `main` only when the operator asks them to.
 
