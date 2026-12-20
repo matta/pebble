@@ -1,9 +1,10 @@
 ---
 id: pebl-z5qhkimoq6e
 title: Escape control characters in task data that text output prints
-status: in_progress
+status: done
 created_at: 2026-12-19T22:54:27.383491+00:00
-modified_at: 2026-12-20T00:09:14.273030+00:00
+modified_at: 2026-12-20T00:17:05.457411+00:00
+resolved_at: 2026-12-20T00:17:05.457398+00:00
 tags:
   - bug
 ---
@@ -43,6 +44,14 @@ Made by the user on 2026-12-19:
 - `show --path-only` stays raw, because scripts open that path.
 - clap keeps printing its own errors and help.
 - Control characters show as symbols such as `␛`, and bidirectional controls as `�`. Newlines and tabs stay in bodies, but not in IDs, titles and file names. This applies to piped output too.
+
+## Result
+
+`crates/pebble/src/output.rs` has the writer, and `docs/cli-contract.md` specifies the behavior under Text Output and Errors. Found while building it:
+
+- The writer uses `anstream`, as clap does, to decide when to drop color.
+- A newline could still forge a line in an error, so `main.rs` indents every line after the first.
+- The Clippy lints are attributes in `lib.rs` and `main.rs`, not workspace lints, because `xtask` prints too. `xtask` also keeps `color-eyre`.
 
 ## Research
 
@@ -126,7 +135,7 @@ Either way, a newline in a value can still add a line to the report. `display_lo
 
 ### Related: `init` writes invalid TOML
 
-The same habit of pasting values into text, on the input side. Not filed as a task of its own. `run_init` in `commands_write.rs` builds `config.toml` with `format!`, so `pebble init --issue-prefix 'a"b'` exits 0 and writes:
+Filed as `pebl-hyctcnemr48`. The same habit of pasting values into text, on the input side. `run_init` in `commands_write.rs` builds `config.toml` with `format!`, so `pebble init --issue-prefix 'a"b'` exits 0 and writes:
 
     issue-prefix = "a"b"
 
@@ -141,4 +150,4 @@ The same habit of pasting values into text, on the input side. Not filed as a ta
 - [x] Print errors through it, and replace `color-eyre`
 - [x] Make `check --json` report unknown keys without double escaping
 - [x] Turn on the Clippy lints
-- [ ] Specify the escaping in `docs/cli-contract.md`
+- [x] Specify the escaping in `docs/cli-contract.md`

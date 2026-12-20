@@ -6,6 +6,23 @@ This document defines the strict specification for the Pebble Command Line Inter
 
 - `stdout`: Primary command output only. Human-readable by default, machine-readable with `--json`, except `pebble init` in human mode (see [`pebble init`](#pebble-init)).
 - `stderr`: Diagnostics, warnings, progress logs, and error messages. Never emit JSON data to `stderr`.
+- If the reader closes the stream early, as in `pebble show <id> | head`, the command stops without a message, with exit code `1`.
+
+### Text Output
+
+Task files can hold anything, so text output never passes on characters that control a terminal. This covers both streams, and also applies when the output is piped.
+
+* Control characters appear as symbols, such as `␛` for the escape character. Bidirectional controls, and control characters that have no symbol, appear as `�`. The lists in `show`, and some parse errors, use escapes such as `\u{1b}` instead.
+* Newlines and tabs stay, for example in a body, and so do CRLF line endings. In an ID, title, file name or `check` finding, they also appear as symbols, so a task line or a finding is always one line.
+* There are three exceptions:
+    * JSON has the real values.
+    * `show --path-only` prints the real path, so that scripts can open it.
+    * Help and errors about the arguments themselves come from the argument parser. The only outside text in them is the command line.
+* Color appears only on a terminal, and not if `NO_COLOR` is set. `CLICOLOR_FORCE=1` turns it on for piped output.
+
+### Errors
+
+A runtime error starts with `Error:`. Each underlying cause follows on a line that starts with `Caused by:`, and further lines of a message are indented. With `RUST_BACKTRACE=1`, the error also has the line in pebble's source and a backtrace.
 
 ## Exit Codes
 
@@ -383,7 +400,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every `*.md` file (case-insensitive, no exempt filenames) must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Symlinks** (`symlink`): reports every symlink under `tasks-dir` (report-only).
-    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know, with their line. If `tasks-dir` doesn't exist, the error on `stderr` lists them as notes, because a misspelled `tasks-dir` is a likely cause.
+    * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know, with their line. If `tasks-dir` doesn't exist, the error on `stderr` lists them after `Note:`, because a misspelled `tasks-dir` is a likely cause.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.

@@ -21,7 +21,7 @@ Made by the user on 2026-12-19. The survey and the reasons are in `pebl-24e4udrr
 
 ## Notes for the implementation
 
-- The per-file checks are in `check_node_stage1_diagnostics` in `commands_diagnostics.rs`. `unknown_key` there is the closest example, including how it escapes what it prints.
+- The per-file checks are in `check_node_stage1_diagnostics` in `commands_diagnostics.rs`. `unknown_key` there is the closest example. Put the real tag in the message: text output sanitizes it, and JSON needs it as it is.
 - `--tag` and `--add-tag` use the `non_blank` value parser in `cli.rs`. Clap turns a value parser's error into exit code 2.
 - `list --tag` and `update --remove-tag` must keep accepting any text, so that bad tags can be found and removed.
 - `slugify` in `commands_add.rs` is close to what the suggestion needs, but it keeps `_` and returns `task` when nothing is left. A tag such as `!!!` should get no suggestion.
