@@ -15,7 +15,7 @@
   ],
   "tags": [
     "bootstrap",
-    "self_hosted"
+    "self-hosted"
   ]
 }
 ---

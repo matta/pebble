@@ -7,8 +7,8 @@
   "modified_at": "2026-02-24T16:25:55.086038+00:00",
   "resolved_at": "2026-02-24T16:25:55.086011+00:00",
   "tags": [
-    "self_hosted",
-    "review_followup"
+    "self-hosted",
+    "review-followup"
   ]
 }
 ---

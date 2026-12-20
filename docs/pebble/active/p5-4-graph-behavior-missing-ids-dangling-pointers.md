@@ -7,7 +7,7 @@
   "resolved_at": "2026-03-02T01:29:36.133993048+00:00",
   "tags": [
     "bootstrap",
-    "self_hosted"
+    "self-hosted"
   ]
 }
 ---

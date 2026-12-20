@@ -5,8 +5,8 @@
   "status": "done",
   "created_at": "2026-02-24T04:10:08.104092+00:00",
   "tags": [
-    "self_hosted",
-    "review_followup"
+    "self-hosted",
+    "review-followup"
   ]
 }
 ---
