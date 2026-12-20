@@ -2,7 +2,7 @@ use crate::commands::{RunContext, emit_json};
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
 use crate::output::{one_line, stderr};
-use crate::task_io::{archive_dir, display_path_from, is_archived_path};
+use crate::task_io::{archive_dir, create_task_dir, display_path_from, is_archived_path};
 use eyre::{Result, eyre};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind};
@@ -42,7 +42,7 @@ pub fn run_archive(ctx: &RunContext) -> Result<()> {
 
     for node in eligible {
         if !created_archive_dir {
-            fs::create_dir_all(&archive_dir)?;
+            create_task_dir(&archive_dir)?;
             created_archive_dir = true;
         }
 

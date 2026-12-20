@@ -174,3 +174,42 @@ fn test_remove_blocks_wins_over_blocks_for_the_same_target() -> Result<()> {
     assert_eq!(after[&unlinked], before[&unlinked]);
     Ok(())
 }
+
+/// A scan doesn't follow symlinks, so a task written through one would be lost.
+#[cfg(unix)]
+#[test]
+fn test_commands_refuse_to_write_through_symlinked_directories() -> Result<()> {
+    use std::os::unix::fs::symlink;
+
+    let cases: [(&str, &[&str]); 3] = [
+        ("active", &["add", "New", "--blocks", "PROJ-A"]),
+        ("active", &["update", "PROJ-OLD", "--status", "todo"]),
+        ("archive", &["archive"]),
+    ];
+    for (linked, args) in cases {
+        let env = setup_test_env();
+        let real = if linked == "active" {
+            "archive"
+        } else {
+            "active"
+        };
+        fs::create_dir(env.root.join("elsewhere"))?;
+        fs::create_dir(env.tasks_dir.join(real))?;
+        symlink("../elsewhere", env.tasks_dir.join(linked))?;
+        TaskBuilder::new("PROJ-A").write(&env.tasks_dir);
+        fs::write(
+            env.tasks_dir.join(real).join("old.md"),
+            "---\nid: PROJ-OLD\ntitle: Old\nstatus: done\ncreated_at: 2020-01-01T00:00:00Z\nresolved_at: 2020-01-01T00:00:00Z\n---\n",
+        )?;
+
+        assert_fails_without_changes(&env, args)?;
+
+        let output = env.pebble().args(args).output()?;
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(
+            stderr.contains(&format!("tasks/{linked}")) && stderr.contains("symlink"),
+            "{args:?}: {stderr}"
+        );
+    }
+    Ok(())
+}

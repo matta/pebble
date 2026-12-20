@@ -1,7 +1,7 @@
 //! Writes task files. Commands describe their changes as [`TaskEdit`]s, and [`apply`] carries them out.
 
 use crate::models::TaskNode;
-use crate::task_io::numbered_paths;
+use crate::task_io::{create_task_dir, numbered_paths};
 use eyre::{Report, Result, WrapErr, eyre};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions, Permissions};
@@ -91,7 +91,7 @@ impl StagedEdit {
             TaskEdit::Create { node } => stage_new(node)?,
             TaskEdit::Replace { node } => stage_existing(node)?,
             TaskEdit::Move { node, to_dir } => {
-                fs::create_dir_all(to_dir)?;
+                create_task_dir(to_dir)?;
                 stage_existing(node)?
             }
         };
@@ -122,7 +122,7 @@ impl StagedEdit {
 /// Stages a file that doesn't exist yet, creating its directory if needed.
 fn stage_new(node: &TaskNode) -> Result<TempPath> {
     let dir = parent_dir(&node.path);
-    fs::create_dir_all(dir)?;
+    create_task_dir(dir)?;
     write_temp_file(dir, node, None)
         .wrap_err_with(|| format!("Cannot write a task file in {}", dir.display()))
 }

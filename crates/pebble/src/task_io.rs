@@ -1,4 +1,6 @@
 use chrono::{DateTime, Utc};
+use eyre::{Result, WrapErr, eyre};
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 
 /// Directory name under `tasks-dir` that holds active task files.
@@ -31,6 +33,22 @@ pub fn active_dir(tasks_dir: &Path) -> PathBuf {
 /// Returns the path to the archive tasks subdirectory (`<tasks-dir>/archive`).
 pub fn archive_dir(tasks_dir: &Path) -> PathBuf {
     tasks_dir.join(ARCHIVE_DIR_NAME)
+}
+
+/// Creates `dir`, the `active/` or `archive/` directory, unless it exists.
+///
+/// # Errors
+///
+/// Returns an error if `dir` is a symlink. Scans don't follow those, so a task written there would
+/// be lost.
+pub(crate) fn create_task_dir(dir: &Path) -> Result<()> {
+    if dir.is_symlink() {
+        return Err(eyre!(
+            "Cannot write tasks to {}, because it is a symlink and pebble doesn't follow those",
+            dir.display()
+        ));
+    }
+    fs::create_dir_all(dir).wrap_err_with(|| format!("Cannot create {}", dir.display()))
 }
 
 /// Classifies a task file path relative to `tasks_dir` based on its first path component.
