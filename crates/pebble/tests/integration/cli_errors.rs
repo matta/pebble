@@ -297,11 +297,7 @@ fn test_runtime_error_prints_its_causes() -> Result<()> {
     let env = setup_test_env();
     fs::write(env.root.join(".pebble/config.toml"), "tasks-dir = [\n")?;
 
-    let output = env
-        .pebble()
-        .env_remove("RUST_BACKTRACE")
-        .arg("list")
-        .output()?;
+    let output = env.pebble().arg("list").output()?;
 
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
