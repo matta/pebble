@@ -69,7 +69,7 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
     }
     if !has_tasks {
         let mut node = new_task(&tasks_dir, &config, 0, FIRST_TASK_TITLE, TaskStatus::done());
-        node.body = FIRST_TASK_BODY.to_string();
+        node.set_body(FIRST_TASK_BODY);
         let written = apply(vec![TaskEdit::Create { node }])?;
         created.extend(written.into_iter().map(|node| node.path));
     }

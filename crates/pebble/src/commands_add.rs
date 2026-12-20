@@ -121,7 +121,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     node.frontmatter.priority = priority;
     node.frontmatter.needs = needs;
     node.frontmatter.tags = tags;
-    node.body = body.unwrap_or_default();
+    node.set_body(&body.unwrap_or_default());
     let new_id = node.frontmatter.id.clone();
     let mut edits = vec![TaskEdit::Create { node }];
     edits.extend(edit_blocked_tasks(

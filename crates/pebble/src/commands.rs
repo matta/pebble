@@ -192,7 +192,7 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         }
         writeln!(out, "Blocked by: {:?}", obj.blocked_by)?;
         writeln!(out, "Blocking: {:?}", obj.blocking)?;
-        writeln!(out, "\n{}", node.body.trim())?;
+        writeln!(out, "\n{}", node.body)?;
     }
     Ok(())
 }

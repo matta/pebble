@@ -60,7 +60,8 @@ pub struct TaskFrontmatter {
 pub struct TaskNode {
     pub path: PathBuf,
     pub frontmatter: TaskFrontmatter,
-    /// Raw Markdown content after the frontmatter delimiter. Free-form; no structural requirements.
+    /// Markdown content after the frontmatter delimiter, without leading blank lines or trailing
+    /// whitespace. Free-form; no structural requirements.
     pub body: String,
 }
 ```

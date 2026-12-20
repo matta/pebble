@@ -4,6 +4,7 @@ mod integration {
     mod cli_atomic_writes;
     mod cli_blank_args;
     mod cli_blocking;
+    mod cli_body_whitespace;
     mod cli_check;
     mod cli_check_contract;
     mod cli_check_fix_normalization;

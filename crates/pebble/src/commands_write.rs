@@ -79,18 +79,11 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
     }
 
     if let Some(b) = mutations.body {
-        node.body = b;
-        node.raw_body_suffix = None;
+        node.set_body(&b);
     }
     if let Some(a) = mutations.append_body {
-        if node.body.trim().is_empty() {
-            node.body = a;
-        } else {
-            node.body = node.body.trim_end().to_string();
-            node.body.push_str("\n\n");
-            node.body.push_str(&a);
-        }
-        node.raw_body_suffix = None;
+        // `set_body` drops the separator if the body was empty.
+        node.set_body(&format!("{}\n\n{a}", node.body));
     }
 
     Ok(())

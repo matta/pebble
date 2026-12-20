@@ -122,6 +122,8 @@ Commands for browsing leave bodies out, and commands for working on a task inclu
 * `list` and `search` leave out the `body` key, unless `--with-body` is passed. The key is absent rather than `null` or empty, so it can't be mistaken for an empty body.
 * `next`, `show`, `add` and `update` always include `body`.
 
+`body` leaves out blank lines at the start and whitespace at the end, but keeps the indentation of the first line, which can make it a code block. `add` and `update` write a new body to the file in the same form.
+
 ## Task Lines
 
 Without `--json`, `list`, `next` and `search` print one line per task, with its ID, title, status and priority, and whether it is blocked. A task is blocked if it is `todo` or `in_progress` but not ready.
