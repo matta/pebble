@@ -99,14 +99,15 @@ Where to work:
 - **Short-lived branch (or `git worktree`)**: for multi-commit work or anything to review as a unit before it touches `main`. Keep branches short-lived, since Pebble task state (`docs/pebble/`) stays invisible to `main` until merged.
 
 Syncing a long-lived branch:
-- Back-merge `main` (`git merge main`) only when the branch actually needs changes from `main`.
+- Back-merge `main` (`git merge main`) only when the branch actually needs changes from `main`, or to resolve conflicts when landing.
 - Prefer finishing a review pass before a back-merge; review the whole branch with `git diff main...HEAD` and audit conflict resolutions with `git show --remerge-diff <merge>`.
 
 Landing onto `main`:
 - Run `just land` (from `main` or from the branch; or `just land <branch>` from `main` when the branch lives in another worktree).
-- `just land` requires a clean working tree, fast-forwards `main` to `origin/main`, merges `<branch>` into `main` with `git merge --no-ff` (if landing a branch), runs `just gauntlet` on the result, and pushes `origin main`.
+- `just land` merges the branch into `origin/main` with `git merge --no-ff`, runs `just gauntlet` on the result, and pushes it. Local `main` moves only after the push succeeds. If anything fails, nothing has landed: fix the cause and run the same command again.
+- It stops if there is uncommitted work, or if local `main` has unpushed commits. Land those first by running `just land` on `main`.
 - Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).
-- If a merge hits conflicts, resolve them on `main`, commit the merge, and re-run `just land` from `main`.
+- If the merge conflicts, run `git merge origin/main` on the branch, resolve and commit, then run `just land` again.
 
 Agents merge into `main`, push to `origin/main`, or run `just land` only when the operator asks them to.
 
