@@ -167,6 +167,9 @@ fn commit_new(mut temp: TempPath, path: &Path) -> Result<PathBuf> {
 /// Returns an error if either directory isn't writable, or if they are on different filesystems.
 pub(crate) fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
     let wanted = to_dir.join(from.file_name().unwrap_or_default());
+    // Check for a free name, then rename, although a file created there in between is overwritten.
+    // That takes two commands within microseconds. Linking and then deleting would prevent it, but
+    // if the delete failed, the task would be in both places and no command could load the tasks.
     let to = numbered_paths(&wanted)
         .find(|path| !path.exists())
         .ok_or_else(|| no_free_name(&wanted))?;

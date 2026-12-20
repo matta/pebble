@@ -27,8 +27,8 @@ Tasks archived before the failure stay archived, but with `--json` nothing is pr
 - `archive` moves files with `move_file` in `crates/pebble/src/task_write.rs`, as `update` does when it reopens a task. It is a single rename, so a failure leaves the file where it was. The code that linked or copied is gone.
 - `archive` stops at the first task that it can't move and exits 1. It still prints the ones that moved, also with `--json`.
 
-Settled by the agent, not yet reviewed by the user:
+Approved by the user on 2026-12-20:
 
-- This drops a protection that 4629659 added. `move_file` looks for a free name and then renames, so a file created under that name in between would be overwritten. `update` already accepts that. The hard link prevented it, but needed the second step that could leave duplicates.
+- This drops a protection that 4629659 added. `move_file` looks for a free name and then renames, so a file created under that name in between would be overwritten. `update` already accepts that. The hard link prevented it, but needed the second step that could leave duplicates. The security bot that reported the race (#285, #345) called it a vulnerability, but exploiting it takes write access to the tasks, which is already enough to change or delete them. A comment on `move_file` explains the choice.
 - It also drops the copy that was used if `archive/` is on another filesystem. `archive` now fails there, and changes nothing.
 - `docs/cli-contract.md` doesn't promise the output after a failure, because new promises need the user's approval.
