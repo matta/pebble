@@ -4,7 +4,7 @@ How to make coding agents use pebble in your project.
 
 ## Point agents to the rules
 
-`pebble init` writes a few key rules to `.pebble/AGENTS.md`. They tell agents to run `pebble guide` for the rest of the workflow. Agents may not look in `.pebble/` by themselves, so add a line to the file that yours read at startup, such as `AGENTS.md` or `CLAUDE.md` in the project root:
+`pebble init` writes a few key rules to `.pebble/AGENTS.md`. They tell agents to run `pebble guide` for the rest of the workflow, and to follow your project's own instructions where the two disagree. Agents may not look in `.pebble/` by themselves, so add a line to the file that yours read at startup, such as `AGENTS.md` or `CLAUDE.md` in the project root:
 
 ```markdown
 Read .pebble/AGENTS.md before you work on tasks.

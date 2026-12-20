@@ -22,7 +22,7 @@ EOF
 - Include the evidence now: the command, its output, the file and line, and the commit. Later sessions can't see yours.
 - Pass `--need <id>` only if the new task can't start before that one is finished, and `--blocks <id>` if that one has to wait for the new task.
 - Priorities run from 0 to 99, and lower goes first. Tasks without a priority go last.
-- Commit the new file. The task exists only on your branch until that merges.
+- The task is a new file. Others see it only once it is committed and merged. When to commit is up to the project.
 
 Save research and plans the same way, so that the next session doesn't repeat the work.
 
@@ -57,8 +57,8 @@ The next session should be able to continue from the task ID alone.
 
 1. Tick the finished steps, and rewrite the current state instead of adding to a log.
 2. Write down what exists only in your conversation: decisions, failed attempts and open questions.
-3. Leave the task `in_progress` and commit it with the work.
-4. Pass on the task ID and the branch.
+3. Leave the task `in_progress`.
+4. Pass on the task ID and the branch, and say what isn't committed yet.
 
 ## Close a task
 

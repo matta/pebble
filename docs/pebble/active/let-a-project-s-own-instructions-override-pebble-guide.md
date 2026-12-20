@@ -1,9 +1,11 @@
 ---
 id: pebl-lxke8n59m03
 title: Let a project's own instructions override pebble guide
-status: todo
+status: done
 priority: 12
 created_at: 2026-12-20T03:29:04.537366+00:00
+modified_at: 2026-12-20T03:51:50.810584+00:00
+resolved_at: 2026-12-20T03:51:50.810576+00:00
 tags:
   - agent-ux
 ---
@@ -32,5 +34,14 @@ Keep the rule that the commit which finishes a task also marks it `done`. The us
 
 ## Checklist
 
-- [ ] Write a failing test for the precedence
-- [ ] Change `rules.md`, `guide.md` and `.pebble/AGENTS.md`
+- [x] Change `rules.md`, `guide.md` and `.pebble/AGENTS.md`
+
+## Outcome
+
+- The last key rule now says to follow the project's instructions where they disagree with the guide. The marker is at revision 2, so projects with revision 1 get the suggestion to update.
+- The guide no longer says to commit a new task or a handoff. A handoff says instead what isn't committed yet.
+- `docs/agent-setup.md` mentions the precedence.
+
+This replaces the opposite rule from `pebl-nv6xovqnvv`.
+
+The user decided that this change needs no new test.
