@@ -84,6 +84,57 @@ proptest! {
                 prop_assert!(slice_keys.windows(2).all(|w| w[0] < w[1]));
             }
         }
+
+        let mut emitted_sccs: Vec<usize> = Vec::with_capacity(scc_data.sccs.len());
+        for id in &ordered_ids {
+            let scc_idx = scc_data.index[*id];
+            if emitted_sccs.last() != Some(&scc_idx) {
+                emitted_sccs.push(scc_idx);
+            }
+        }
+        prop_assert_eq!(emitted_sccs.len(), scc_data.sccs.len());
+
+        let mut scc_preds: Vec<HashSet<usize>> = vec![HashSet::new(); scc_data.sccs.len()];
+        for node in &subset_nodes {
+            let to_scc = scc_data.index[node.frontmatter.id.as_str()];
+            for dep in &node.frontmatter.needs {
+                if let Some(&from_scc) = scc_data.index.get(dep.as_str())
+                    && from_scc != to_scc
+                {
+                    scc_preds[to_scc].insert(from_scc);
+                }
+            }
+        }
+
+        let expected_scc_keys: Vec<_> = scc_data
+            .sccs
+            .iter()
+            .map(|scc| {
+                scc.iter()
+                    .map(|id| {
+                        let node = &graph.nodes[id];
+                        (
+                            graph.effective_priority_for_task(id),
+                            PriorityRank::for_node(node),
+                            Reverse(graph.count_blocking(id)),
+                            node.frontmatter.created_at.unwrap_or_else(default_datetime),
+                            id.as_str(),
+                        )
+                    })
+                    .min()
+            })
+            .collect();
+
+        let mut emitted_so_far: HashSet<usize> = HashSet::new();
+        for (t, &u) in emitted_sccs.iter().enumerate() {
+            prop_assert!(expected_scc_keys[u].is_some());
+            for &v in &emitted_sccs[t + 1..] {
+                if scc_preds[v].is_subset(&emitted_so_far) {
+                    prop_assert!(expected_scc_keys[u] < expected_scc_keys[v]);
+                }
+            }
+            emitted_so_far.insert(u);
+        }
     }
 
     #[test]

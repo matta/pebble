@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 mod blocking;
 mod load;
+mod ordering;
 mod properties;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
@@ -184,94 +185,6 @@ fn test_count_blocking_cycle_excludes_self() {
 
     // A should only count B (self excluded despite the cycle).
     assert_eq!(graph.count_blocking("A"), 1);
-}
-
-#[test]
-fn test_default_order_respects_needs_and_priority() {
-    let mut nodes = BTreeMap::new();
-
-    let mut a = make_test_node("A", TaskStatus::todo(), vec![]);
-    a.frontmatter.priority = Some(Priority::try_from(5).expect("Valid priority"));
-
-    let mut b = make_test_node("B", TaskStatus::todo(), vec![]);
-    b.frontmatter.priority = Some(Priority::try_from(1).expect("Valid priority"));
-
-    let c = make_test_node("C", TaskStatus::todo(), vec!["A", "B"]);
-
-    nodes.insert("A".to_string(), a);
-    nodes.insert("B".to_string(), b);
-    nodes.insert("C".to_string(), c);
-
-    let graph = TaskGraph::new(nodes);
-    let tasks: Vec<&TaskNode> = graph.nodes.values().collect();
-    let ordered = graph
-        .default_order(tasks)
-        .expect("default_order should succeed");
-    let ids: Vec<&str> = ordered
-        .iter()
-        .map(|node| node.frontmatter.id.as_str())
-        .collect();
-
-    assert_eq!(ids, vec!["B", "A", "C"]);
-}
-
-#[test]
-fn test_default_order_cycle_grouping_created_at() {
-    let mut nodes = BTreeMap::new();
-
-    let mut a = make_test_node("A", TaskStatus::todo(), vec!["B"]);
-    let mut b = make_test_node("B", TaskStatus::todo(), vec!["A"]);
-    let c = make_test_node("C", TaskStatus::todo(), vec!["A"]);
-
-    a.frontmatter.created_at = Some(
-        DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")
-            .expect("Failed to parse datetime")
-            .with_timezone(&Utc),
-    );
-    b.frontmatter.created_at = Some(
-        DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .expect("Failed to parse datetime")
-            .with_timezone(&Utc),
-    );
-
-    nodes.insert("A".to_string(), a);
-    nodes.insert("B".to_string(), b);
-    nodes.insert("C".to_string(), c);
-
-    let graph = TaskGraph::new(nodes);
-    let tasks: Vec<&TaskNode> = graph.nodes.values().collect();
-    let ordered = graph
-        .default_order(tasks)
-        .expect("default_order should succeed");
-    let ids: Vec<&str> = ordered
-        .iter()
-        .map(|node| node.frontmatter.id.as_str())
-        .collect();
-
-    assert_eq!(ids, vec!["B", "A", "C"]);
-}
-
-#[test]
-fn test_default_order_id_tiebreaker() {
-    let mut nodes = BTreeMap::new();
-
-    let a = make_test_node("A", TaskStatus::todo(), vec![]);
-    let b = make_test_node("B", TaskStatus::todo(), vec![]);
-
-    nodes.insert("B".to_string(), b);
-    nodes.insert("A".to_string(), a);
-
-    let graph = TaskGraph::new(nodes);
-    let tasks: Vec<&TaskNode> = graph.nodes.values().collect();
-    let ordered = graph
-        .default_order(tasks)
-        .expect("default_order should succeed");
-    let ids: Vec<&str> = ordered
-        .iter()
-        .map(|node| node.frontmatter.id.as_str())
-        .collect();
-
-    assert_eq!(ids, vec!["A", "B"]);
 }
 
 #[test]
