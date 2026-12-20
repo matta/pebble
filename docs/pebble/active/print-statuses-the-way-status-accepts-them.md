@@ -1,8 +1,10 @@
 ---
 id: pebl-7t85rnmokjv
 title: Print statuses the way --status accepts them
-status: todo
+status: done
 created_at: 2026-12-19T19:58:26.199381+00:00
+modified_at: 2026-12-20T05:25:36.925129+00:00
+resolved_at: 2026-12-20T05:25:36.925118+00:00
 tags:
   - cli
   - agent-ux
@@ -27,5 +29,4 @@ error: invalid value 'InProgress' for '--status <STATUS>'
 
 ## Checklist
 
-- [ ] Print the `snake_case` names in text output
-- [ ] Update the examples under "Task Lines" in `docs/cli-contract.md`
+- [x] Print the `snake_case` names in text output

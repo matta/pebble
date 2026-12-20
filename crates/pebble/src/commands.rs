@@ -1,16 +1,19 @@
-use crate::config::{Config, find_project_root, parse_config};
+use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
+use crate::output::{TITLE, TerminalSafeJson, one_line, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+mod context;
 mod listing;
+pub use context::RunContext;
+pub(crate) use context::load_config;
 pub use listing::{ListOptions, run_list, run_search};
 
 /// Replaces a `-` value with the contents of standard input. Other values pass through.
@@ -40,8 +43,7 @@ pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> Result<Opti
 
 /// Serializes `data` as compact JSON and writes it with a trailing newline to `stdout`.
 ///
-/// Writes directly to a locked `stdout` handle via `serde_json::to_writer` to avoid
-/// allocating an intermediate JSON `String`.
+/// Writes directly to a locked `stdout` handle to avoid allocating an intermediate JSON `String`.
 ///
 /// # Errors
 ///
@@ -51,7 +53,9 @@ pub fn emit_json<T: Serialize>(data: &T) -> Result<()> {
 }
 
 fn emit_json_to<W: Write, T: Serialize>(writer: &mut W, data: &T) -> Result<()> {
-    serde_json::to_writer(&mut *writer, data)?;
+    let mut serializer = serde_json::Serializer::with_formatter(&mut *writer, TerminalSafeJson);
+    // As an `io::Error`, so that `main` recognizes a broken pipe.
+    data.serialize(&mut serializer).map_err(io::Error::from)?;
     writeln!(writer)?;
     Ok(())
 }
@@ -115,74 +119,6 @@ impl<'a> TaskObject<'a> {
     }
 }
 
-/// Resolved runtime configuration and paths for command execution.
-pub struct RunContext {
-    /// The directory that pebble runs in, after `-C`. Output paths are relative to this.
-    pub current_dir: PathBuf,
-    pub project_root: Option<PathBuf>,
-    pub config: Config,
-    pub tasks_dir: PathBuf,
-    pub json: bool,
-}
-
-impl RunContext {
-    /// Load configuration and resolve paths based on CLI overrides and the current directory.
-    pub fn load(
-        current_dir: PathBuf,
-        cli_dir_override: Option<PathBuf>,
-        cli_config_override: Option<PathBuf>,
-        json: bool,
-    ) -> Result<Self> {
-        let project_root = find_project_root(&current_dir);
-
-        let config_path = cli_config_override.unwrap_or_else(|| {
-            project_root
-                .as_ref()
-                .map(|r| r.join(".pebble").join("config.toml"))
-                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"))
-        });
-
-        let config = if config_path.exists() {
-            let toml_str = fs::read_to_string(&config_path)?;
-            parse_config(&toml_str)?
-        } else {
-            Config::default()
-        };
-
-        // Resolve tasks_dir
-        let tasks_dir = if let Some(dir_override) = cli_dir_override {
-            if dir_override.is_absolute() {
-                dir_override
-            } else {
-                current_dir.join(dir_override)
-            }
-        } else if let Some(root) = &project_root {
-            root.join(&config.tasks_dir)
-        } else {
-            current_dir.join(&config.tasks_dir)
-        };
-
-        Ok(Self {
-            current_dir,
-            project_root,
-            config,
-            tasks_dir,
-            json,
-        })
-    }
-
-    /// Ensure that we are in a valid project context (root exists or tasks dir exists).
-    pub fn ensure_project(&self) -> Result<()> {
-        if self.project_root.is_some() || self.tasks_dir.exists() {
-            Ok(())
-        } else {
-            Err(eyre!(
-                "No pebble project found. Run 'pebble init' to create one, or use '--dir' to specify a tasks directory."
-            ))
-        }
-    }
-}
-
 /// Emit the highest-scoring ready tasks according to the default ranking.
 pub fn run_next(ctx: &RunContext, limit: usize) -> Result<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
@@ -209,22 +145,26 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> Result<()> {
         if ctx.json {
             emit_json(&serde_json::json!({ "path": path }))?;
         } else {
-            println!("{path}");
+            // Not sanitized, because scripts open this path.
+            writeln!(io::stdout(), "{path}")?;
         }
     } else if ctx.json {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
         emit_json(&obj)?;
     } else {
         let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
-        println!("Task: {} ({})", obj.title, obj.id);
-        println!("Status: {}", obj.status);
-        println!("Path: {}", obj.path);
+        let mut out = stdout();
+        write!(out, "Task: ")?;
+        write!(out.styled(TITLE), "{}", one_line(obj.title))?;
+        writeln!(out, " ({})", one_line(obj.id))?;
+        writeln!(out, "Status: {}", obj.status)?;
+        writeln!(out, "Path: {}", one_line(&obj.path))?;
         if !obj.tags.is_empty() {
-            println!("Tags: {:?}", obj.tags);
+            writeln!(out, "Tags: {:?}", obj.tags)?;
         }
-        println!("Blocked by: {:?}", obj.blocked_by);
-        println!("Blocking: {:?}", obj.blocking);
-        println!("\n{}", node.body.trim());
+        writeln!(out, "Blocked by: {:?}", obj.blocked_by)?;
+        writeln!(out, "Blocking: {:?}", obj.blocking)?;
+        writeln!(out, "\n{}", node.body)?;
     }
     Ok(())
 }
@@ -243,7 +183,7 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> Result<()> {
     if ctx.json {
         emit_json(&serde_json::json!({ "key": key, "value": value }))?;
     } else {
-        println!("{value}");
+        writeln!(stdout(), "{value}")?;
     }
 
     Ok(())

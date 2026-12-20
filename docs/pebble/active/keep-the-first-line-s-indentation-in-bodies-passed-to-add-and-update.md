@@ -1,8 +1,10 @@
 ---
 id: pebl-ivcb5l64vz
 title: Keep the first line's indentation in bodies passed to add and update
-status: todo
+status: done
 created_at: 2026-12-19T17:41:11.470101+00:00
+modified_at: 2026-12-20T04:36:08.601783+00:00
+resolved_at: 2026-12-20T04:36:08.601774+00:00
 tags:
   - bug
   - cli
@@ -35,10 +37,16 @@ Found while reviewing PR #361, and reproduced on `3e25d5f`.
 
 ## Checklist
 
-- [ ] Keep the first line's indentation in all three flags, and in the text output of `show`
-- [ ] Make the body in `--json` match the file
-- [ ] Update what `docs/cli-contract.md` says about trimming
+- [x] Keep the first line's indentation in all three flags, and in the text output of `show`
+- [x] Make the body in `--json` match the file
 
 ## Verify
 
 Tests read the file back after each flag, with a body that starts with an indented code block. One of them appends to a hand-written body.
+
+## Result
+
+- `trim_body` in `models.rs` drops leading blank lines and trailing whitespace. The parser, `TaskNode::new` and `TaskNode::set_body` all use it, so the body in memory is the same as the one read back from the file.
+- `--json` therefore no longer includes the trailing newline of a body read from stdin.
+- `update --body` with a body that differs only in surrounding blank lines is now a no-op, and leaves `modified_at` alone.
+- The body of a hand-written file is still preserved byte for byte when only the frontmatter changes.

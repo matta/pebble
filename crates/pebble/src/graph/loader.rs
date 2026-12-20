@@ -1,6 +1,8 @@
 use crate::models::TaskNode;
+use crate::output::one_line;
 use crate::parser::parse_task_file_detailed;
-use color_eyre::eyre::{Report, Result, eyre};
+use crate::task_io::is_missing;
+use eyre::{Report, Result, eyre};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,13 +21,13 @@ pub(crate) struct TaskLoadError {
 }
 
 /// Complete scan result of `tasks-dir`, preserving both parsed tasks and load errors.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct TaskDirScan {
     /// Number of task files found, whether or not they parsed. `check` reports this as the number
     /// of files it checked.
     ///
-    /// A task file has a `.md` extension in any letter case. Symlinks and directories don't count,
-    /// whatever their name. Each task file that didn't parse has an entry in `errors`.
+    /// A task file has a `.md` extension in any letter case, and a name that doesn't start with a
+    /// dot. Directories don't count, whatever their name. Each task file that didn't parse has an entry in `errors`.
     pub detected: usize,
     /// Number of `detected` task files that parsed cleanly (including duplicate-ID copies).
     pub parsed: usize,
@@ -51,6 +53,12 @@ fn is_markdown_task_path(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+}
+
+/// Returns `true` when the last component of `path` starts with a dot.
+fn is_hidden(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
 }
 
 /// Loads and parses a single detected `.md` file, updating `parsed_nodes` or `errors`.
@@ -82,14 +90,19 @@ fn load_markdown_file(
 ///
 /// Adds one to `detected` for each task file, as [`TaskDirScan::detected`] defines it.
 ///
-/// Any symlink is an error. Following them could load a task twice, or never finish.
+/// Symlinks are never followed, so a scan can't loop. One that is named like a task file is an
+/// error, because a task would be missing. Anything else that isn't a task file is ignored.
 fn visit_dir_entry(
     path: PathBuf,
     detected: &mut usize,
     parsed_nodes: &mut Vec<TaskNode>,
     errors: &mut Vec<TaskLoadError>,
 ) {
-    let symlink_meta = match fs::symlink_metadata(&path) {
+    if is_hidden(&path) {
+        return;
+    }
+
+    let meta = match fs::symlink_metadata(&path) {
         Ok(meta) => meta,
         Err(err) => {
             if is_markdown_task_path(&path) {
@@ -105,26 +118,26 @@ fn visit_dir_entry(
         }
     };
 
-    let file_type = symlink_meta.file_type();
-    if file_type.is_dir() {
+    if meta.is_dir() {
         scan_dir_recursive(&path, detected, parsed_nodes, errors);
         return;
     }
 
-    if file_type.is_symlink() {
+    if !is_markdown_task_path(&path) {
+        return;
+    }
+
+    *detected += 1;
+    if meta.is_symlink() {
         errors.push(TaskLoadError {
             path,
             line: None,
-            message: "Symlinks are not allowed in the tasks directory".to_string(),
+            message: "A task file can't be a symlink".to_string(),
             code: "symlink".to_string(),
         });
         return;
     }
-
-    if is_markdown_task_path(&path) {
-        *detected += 1;
-        load_markdown_file(path, parsed_nodes, errors);
-    }
+    load_markdown_file(path, parsed_nodes, errors);
 }
 
 /// Recursively scans `dir` in deterministic path order, collecting all task files and errors.
@@ -168,19 +181,17 @@ fn scan_dir_recursive(
 
 /// Scans `tasks_dir` recursively and parses every `*.md` file without silently skipping failures.
 ///
-/// `tasks_dir` may itself be a symlink, but nothing in it may be.
+/// A missing `tasks_dir` holds no tasks, because git doesn't keep empty directories.
+///
+/// `tasks_dir` may itself be hidden or a symlink. The rules for those cover only what is in it.
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks_dir` does not exist (with guidance to run `pebble init`) or is not
-/// a directory. Per-file and subdirectory read/parse failures are returned inside
-/// [`TaskDirScan::errors`].
+/// Returns an error if `tasks_dir` is something other than a directory. Per-file and subdirectory
+/// read/parse failures are returned inside [`TaskDirScan::errors`].
 pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
-    if !tasks_dir.exists() {
-        return Err(eyre!(
-            "Tasks directory '{}' does not exist. Run 'pebble init' to initialize this project.",
-            tasks_dir.display()
-        ));
+    if is_missing(tasks_dir) {
+        return Ok(TaskDirScan::default());
     }
     if !tasks_dir.is_dir() {
         return Err(eyre!(
@@ -245,5 +256,6 @@ pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Report {
             paths.join(", ")
         ));
     }
+    let lines: Vec<String> = lines.iter().map(one_line).collect();
     eyre!("Failed to load task files:\n{}", lines.join("\n"))
 }

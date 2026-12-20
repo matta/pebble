@@ -1,10 +1,11 @@
-use crate::commands::RunContext;
+use crate::commands::{RunContext, emit_json};
 use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr};
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
+use crate::output::stdout;
 use crate::task_io::current_task_time;
 use crate::task_write::{TaskEdit, apply};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 
 /// Executes repair behavior for `pebble check --fix`.
 ///
@@ -13,7 +14,7 @@ use color_eyre::eyre::{Result, eyre};
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is missing or not a directory, writing a repaired file fails,
+/// Returns an error if `tasks-dir` is something other than a directory, writing a repaired file fails,
 /// or any unresolved diagnostic findings remain after repairs.
 pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let scan = scan_tasks_dir(&ctx.tasks_dir)?;
@@ -33,24 +34,21 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if !ok {
-        print_diagnostics_stderr(&report.errors);
+        print_diagnostics_stderr(&report.errors)?;
     }
 
     if ctx.json {
-        println!(
-            "{}",
-            serde_json::to_string(&serde_json::json!({
-                "ok": ok,
-                "detected": report.detected,
-                "parsed": report.parsed,
-                "fixed_tasks": modified_ids,
-                "errors": report.errors,
-            }))?
-        );
+        emit_json(&serde_json::json!({
+            "ok": ok,
+            "detected": report.detected,
+            "parsed": report.parsed,
+            "fixed_tasks": modified_ids,
+            "errors": report.errors,
+        }))?;
     } else if modified_ids.is_empty() {
-        println!("No repairs needed.");
+        writeln!(stdout(), "No repairs needed.")?;
     } else {
-        println!("Fixed {} task(s).", modified_ids.len());
+        writeln!(stdout(), "Fixed {} task(s).", modified_ids.len())?;
     }
 
     if ok {

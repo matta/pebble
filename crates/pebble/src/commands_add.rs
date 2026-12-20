@@ -2,12 +2,15 @@ use crate::commands::{
     RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
     validate_task_references,
 };
+use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
+use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 const ID_ALPHABET: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -66,6 +69,34 @@ pub struct RunAddInput {
     pub blocks: Vec<String>,
 }
 
+/// Returns a new task in `active/` with a generated ID, for the caller to fill in and write.
+///
+/// `task_count` is the number of tasks there are already, which sets the length of the ID.
+pub(crate) fn new_task(
+    tasks_dir: &Path,
+    config: &Config,
+    task_count: usize,
+    title: &str,
+    status: TaskStatus,
+) -> TaskNode {
+    let suffix = nanoid::nanoid!(required_random_id_length(task_count), ID_ALPHABET);
+    let created_at = current_task_time();
+    let frontmatter = TaskFrontmatter {
+        id: format!("{}-{suffix}", config.issue_prefix),
+        title: title.to_string(),
+        status,
+        priority: None,
+        created_at: Some(created_at),
+        modified_at: None,
+        resolved_at: status.is_closed().then_some(created_at),
+        needs: Vec::new(),
+        tags: Vec::new(),
+        extra: BTreeMap::new(),
+    };
+    let path = active_dir(tasks_dir).join(format!("{}.md", slugify(title)));
+    TaskNode::new(path, frontmatter, String::new())
+}
+
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     let RunAddInput {
         title,
@@ -80,32 +111,18 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let deduped_blocks = validate_task_references(&graph, blocks, "--blocks")?;
 
-    let random_length = required_random_id_length(graph.nodes.len());
-    let id_str = nanoid::nanoid!(random_length, ID_ALPHABET);
-    let new_id = format!("{}-{}", ctx.config.issue_prefix, id_str);
-    let status = status.unwrap_or(TaskStatus::todo());
-    let created_at = current_task_time();
-    let resolved_at = if status.is_closed() {
-        Some(created_at)
-    } else {
-        None
-    };
-
-    let frontmatter = TaskFrontmatter {
-        id: new_id.clone(),
-        title: title.clone(),
-        status,
-        priority,
-        created_at: Some(created_at),
-        modified_at: None,
-        resolved_at,
-        needs,
-        tags,
-        extra: BTreeMap::new(),
-    };
-
-    let path = active_dir(&ctx.tasks_dir).join(format!("{}.md", slugify(&title)));
-    let node = TaskNode::new(path, frontmatter, body.unwrap_or_default());
+    let mut node = new_task(
+        &ctx.tasks_dir,
+        &ctx.config,
+        graph.nodes.len(),
+        &title,
+        status.unwrap_or(TaskStatus::todo()),
+    );
+    node.frontmatter.priority = priority;
+    node.frontmatter.needs = needs;
+    node.frontmatter.tags = tags;
+    node.set_body(&body.unwrap_or_default());
+    let new_id = node.frontmatter.id.clone();
     let mut edits = vec![TaskEdit::Create { node }];
     edits.extend(edit_blocked_tasks(
         &mut graph.nodes,
@@ -124,7 +141,12 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         ))?;
     } else {
         let path = display_path_from(&ctx.current_dir, &node.path);
-        eprintln!("Created task {new_id} at {path}");
+        writeln!(
+            stderr(),
+            "Created task {} at {}",
+            one_line(&new_id),
+            one_line(path)
+        )?;
     }
 
     Ok(())

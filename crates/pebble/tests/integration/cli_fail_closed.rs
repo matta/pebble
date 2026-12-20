@@ -158,15 +158,15 @@ fn test_check_reports_unreadable_file_with_filename_in_json() {
 
 #[cfg(unix)]
 #[test]
-fn test_symlink_loop_is_reported_by_path() {
+fn test_symlinked_task_is_reported_by_path() {
     let env = setup_test_env();
-    // The dangling need isn't reported, because a symlink could be hiding the task.
+    // The dangling need isn't reported, because the symlink could be the missing task.
     write_active(
         &env,
         "needs.md",
         "---\nid: N-1\ntitle: Needs\nstatus: todo\ncreated_at: 2026-02-21T17:00:00Z\nneeds: [GONE]\n---\n",
     );
-    assert!(symlink("..", env.tasks_dir.join("active/loop")).is_ok());
+    assert!(symlink("gone.txt", env.tasks_dir.join("active/link.md")).is_ok());
 
     let out = run_cmd(&env, &["check", "--json"]);
     assert_eq!(out.status.code(), Some(1));
@@ -178,12 +178,12 @@ fn test_symlink_loop_is_reported_by_path() {
     assert!(
         error["file"]
             .as_str()
-            .is_some_and(|f| f.ends_with("active/loop"))
+            .is_some_and(|f| f.ends_with("active/link.md"))
     );
 
     let out = run_cmd(&env, &["list"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("active/loop"));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("active/link.md"));
 }
 
 #[test]

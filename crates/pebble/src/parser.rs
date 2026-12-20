@@ -1,6 +1,6 @@
-use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
+use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus, trim_body};
 use chrono::{DateTime, Datelike, Utc};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy};
@@ -199,7 +199,7 @@ fn extract_body_and_suffix(content: &str, end_idx: usize) -> (&str, &str) {
         let line_start = offset;
         offset += segment.len();
         if i == end_idx {
-            let trimmed_body = content[offset..].trim();
+            let trimmed_body = trim_body(&content[offset..]);
             let raw_suffix = &content[line_start + 3..];
             return (trimmed_body, raw_suffix);
         }
@@ -330,7 +330,7 @@ pub fn parse_task_file_detailed(path: &Path, content: &str) -> StdResult<TaskNod
 ///
 /// let node = parse_task_file(Path::new("issue-1.md"), content)?;
 /// assert_eq!(node.frontmatter.title, "Fix bug");
-/// assert_eq!(node.body.trim(), "Description of the bug.");
+/// assert_eq!(node.body, "Description of the bug.");
 /// # Ok(())
 /// # }
 /// ```

@@ -1,6 +1,6 @@
 use crate::models::{TaskNode, default_datetime};
 use chrono::{DateTime, Utc};
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -92,7 +92,7 @@ impl TaskGraph {
     ///
     /// # Errors
     ///
-    /// Returns an error if `tasks_dir` does not exist or is not a directory, if any `*.md` file
+    /// Returns an error if `tasks_dir` is something other than a directory, if any `*.md` file
     /// cannot be read or parsed, or if duplicate task IDs are found across files.
     pub fn load_from_dir(tasks_dir: &Path) -> Result<Self> {
         let scan = scan_tasks_dir(tasks_dir)?;

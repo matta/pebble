@@ -31,7 +31,7 @@ bounded_integer::bounded_integer! {
     pub struct Priority(0, 99);
 }
 
-/// Represents the exact structure of the YAML 1.2 frontmatter (block YAML on write; any valid YAML 1.2 / JSON mapping on read).
+/// Represents the exact structure of the YAML 1.2 frontmatter (block YAML on write; JSON is valid on read).
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct TaskFrontmatter {
     pub id: String,
@@ -60,7 +60,8 @@ pub struct TaskFrontmatter {
 pub struct TaskNode {
     pub path: PathBuf,
     pub frontmatter: TaskFrontmatter,
-    /// Raw Markdown content after the frontmatter delimiter. Free-form; no structural requirements.
+    /// Markdown content after the frontmatter delimiter, without leading blank lines or trailing
+    /// whitespace. Free-form; no structural requirements.
     pub body: String,
 }
 ```
@@ -80,14 +81,24 @@ Pebble intentionally omits traditional issue tracker audit fields from the schem
 
 Instead of vague update markers, Pebble relies on specific timestamps for operations:
 * **`created_at`**: Required for a valid task. Missing values are reported by `pebble check` and can be backfilled by `pebble check --fix`.
-* **`modified_at`**: Used to indicate when the task was last modified. This provides a clear, deterministic indicator of stale or neglected tasks.
+* **`modified_at`**: When `pebble update` last changed the task, or when `--blocks` or `--remove-blocks` on another task last changed its `needs`. Unset until then. Other changes to the file don't set it, such as editing it by hand, so it can be older than the file's last commit.
 * **`resolved_at`**: Used purely for archival purposes. Tasks in a terminal state (`done`, `canceled`) whose `resolved_at` passes a certain age threshold can be easily archived. Relying on an explicit frontmatter field rather than file system `mtime` makes archiving deterministic and independent of Git cloning behavior.
 
-Timestamps are RFC 3339 and are written back in UTC. One whose year falls outside `0000`-`9999` once converted to UTC is rejected as invalid frontmatter, because it could not be read again.
+Timestamps are RFC 3339 and are written back in UTC.
 
 ## Priority Range
 
 Valid values for `priority` are `0..99` (lower number = higher priority). Values outside this range are rejected as schema errors by the CLI. Tasks with no `priority` sort after all prioritized tasks in sort operations.
+
+## Tags
+
+A tag is one or more words joined by single hyphens, where a word is lowercase ASCII letters and digits (`a-z`, `0-9`). `agent-ux`, `rfc006` and `2026` are tags. `Agent UX`, `agent_ux` and `-agent` are not. Each tag has one spelling, so tags are compared exactly.
+
+* **`pebble check`** reports any other tag as a finding and exits non-zero.
+* **Commands that add a tag** reject any other tag with a usage error, and write nothing. The error suggests a valid spelling if there is one.
+* **Other commands** still read a task with an invalid tag, so that it can be found and fixed. A blank tag is the exception: it makes the file invalid.
+
+Not enforced yet, except for blank tags: see `pebl-n4rgzy0laoc`.
 
 ## Unknown Frontmatter Fields
 

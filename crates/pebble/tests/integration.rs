@@ -4,6 +4,7 @@ mod integration {
     mod cli_atomic_writes;
     mod cli_blank_args;
     mod cli_blocking;
+    mod cli_body_whitespace;
     mod cli_check;
     mod cli_check_contract;
     mod cli_check_fix_normalization;
@@ -21,10 +22,12 @@ mod integration {
     mod cli_layout;
     mod cli_list_filters;
     mod cli_list_sort;
+    mod cli_missing_tasks_dir;
     mod cli_mutation_semantics;
     mod cli_next;
     mod cli_paths;
     mod cli_renaming;
+    mod cli_sanitized_output;
     mod cli_scan_duplicates;
     mod cli_search;
     mod cli_show;

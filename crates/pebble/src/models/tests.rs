@@ -300,3 +300,17 @@ fn test_task_node_disk_content_formats_block_yaml_lists_and_round_trips() {
         "---\nid: issue-123\ntitle: YAML writer\nstatus: todo\npriority: 5\ncreated_at: 2026-03-01T00:00:00+00:00\nneeds:\n  - dep-1\ntags:\n  - tag-1\na_code: \"0123\"\nz_flag: no\n---\n"
     );
 }
+
+#[test]
+fn test_trim_body_keeps_only_the_indentation_of_the_first_line() {
+    for (text, expected) in [
+        ("", ""),
+        (" \n\t\n ", ""),
+        ("text", "text"),
+        ("  text  ", "  text"),
+        ("\n \n\ttext\n\n  more\n\n", "\ttext\n\n  more"),
+        ("\r\n    text\r\n", "    text"),
+    ] {
+        assert_eq!(trim_body(text), expected, "{text:?}");
+    }
+}

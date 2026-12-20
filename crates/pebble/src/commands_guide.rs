@@ -2,8 +2,9 @@
 
 use crate::commands::emit_json;
 use crate::config::find_project_root;
+use crate::output::stdout;
 use crate::task_io::display_path_from;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -31,7 +32,7 @@ pub fn run_guide(current_dir: &Path, json: bool) -> Result<()> {
     if json {
         emit_json(&serde_json::json!({ "guide": guide }))
     } else {
-        print!("{guide}");
+        write!(stdout(), "{guide}")?;
         Ok(())
     }
 }

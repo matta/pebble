@@ -133,7 +133,7 @@ fuzz_target!(|task: Task| -> Corpus {
         .unwrap_or_else(|err| panic!("could not reparse: {err}\n{disk:?}"));
 
     assert_eq!(back.frontmatter, node.frontmatter, "file: {disk:?}");
-    assert_eq!(back.body, node.body.trim(), "file: {disk:?}");
+    assert_eq!(back.body, node.body, "file: {disk:?}");
     let again = back.get_content_for_disk().expect("render again");
     assert_eq!(again, disk, "a second write changed the file");
     Corpus::Keep

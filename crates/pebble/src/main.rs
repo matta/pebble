@@ -1,6 +1,9 @@
+// Print through `pebble::output` instead, which sanitizes the text.
+#![warn(clippy::print_stdout, clippy::print_stderr)]
+
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use color_eyre::eyre::Result;
+use eyre::{Report, Result};
 use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
 use pebble::commands::{
     ListOptions, RunContext, emit_json, run_config_get, run_list, run_next, run_search, run_show,
@@ -10,10 +13,14 @@ use pebble::commands_archive::run_archive;
 use pebble::commands_diagnostics;
 use pebble::commands_fix::run_fix;
 use pebble::commands_guide::run_guide;
-use pebble::commands_write::{RunUpdateInput, run_init, run_update};
+use pebble::commands_init::{RunInitInput, run_init};
+use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::help_json::help_json_schema;
 use pebble::models::{NotFoundError, UsageError};
+use pebble::output::{ERROR, stderr};
 use std::env;
+use std::fmt::Display;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -42,6 +49,7 @@ fn prepare_dispatch_command(
     current_dir: &Path,
     command: Commands,
     global_dir: Option<PathBuf>,
+    config_file: Option<&PathBuf>,
     json: bool,
 ) -> Result<Option<DispatchCommand>> {
     match command {
@@ -54,12 +62,12 @@ fn prepare_dispatch_command(
             Ok(None)
         }
         Commands::Init { issue_prefix, dir } => {
-            run_init(
-                current_dir.to_path_buf(),
-                global_dir.or(dir),
+            let input = RunInitInput {
                 issue_prefix,
-                json,
-            )?;
+                dir: global_dir.or(dir),
+                config_file: config_file.cloned(),
+            };
+            run_init(current_dir, input, json)?;
             Ok(None)
         }
         cmd => Ok(Some(to_dispatch_command(cmd))),
@@ -150,51 +158,88 @@ fn to_dispatch_command(command: Commands) -> DispatchCommand {
 }
 
 fn main() -> ExitCode {
-    if let Err(err) = run() {
-        if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
-            if clap_err.kind() == ErrorKind::DisplayHelp
-                || clap_err.kind() == ErrorKind::DisplayVersion
-            {
-                let _ = clap_err.print();
-                return ExitCode::SUCCESS;
-            }
-            if clap_err.kind() == ErrorKind::InvalidSubcommand
-                && let Some(ContextValue::String(invalid)) =
-                    clap_err.get(ContextKind::InvalidSubcommand)
-            {
-                let args: Vec<String> = env::args_os()
-                    .skip(1)
-                    .map(|a| a.to_string_lossy().into_owned())
-                    .collect();
-                if let Some(suggestion) = suggested_command(&args, invalid) {
-                    eprintln!(
-                        "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
-                    );
-                    return ExitCode::from(2);
-                }
-            }
-            let _ = clap_err.print();
-            return ExitCode::from(2);
-        }
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => report_error(&err),
+    }
+}
 
-        if err.is::<UsageError>() {
-            eprintln!("Usage error: {}", err);
-            return ExitCode::from(2);
-        }
-
-        if err.is::<NotFoundError>() {
-            eprintln!("{}", err);
-        } else {
-            eprintln!("Runtime error: {:?}", err);
-        }
+/// Prints `err` and returns its exit code.
+///
+/// If standard error can't be written to, the exit code has to be enough.
+fn report_error(err: &Report) -> ExitCode {
+    if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
+        return report_clap_error(clap_err);
+    }
+    if is_broken_pipe(err) {
+        // Whatever was reading the output, such as `head`, has seen enough.
         return ExitCode::from(1);
     }
-    ExitCode::SUCCESS
+    if err.is::<UsageError>() {
+        let _ = writeln!(stderr(), "Usage error: {}", indent_after_first(err, "  "));
+        return ExitCode::from(2);
+    }
+
+    let _ = if err.is::<NotFoundError>() {
+        writeln!(stderr(), "{}", indent_after_first(err, "  "))
+    } else {
+        print_runtime_error(err)
+    };
+    ExitCode::from(1)
+}
+
+/// Prints `err` and its causes, or eyre's full report if `RUST_BACKTRACE` is set.
+fn print_runtime_error(err: &Report) -> io::Result<()> {
+    let mut out = stderr();
+    write!(out.styled(ERROR), "Error:")?;
+    if env::var_os("RUST_BACKTRACE").is_some_and(|value| value != "0") {
+        let report = format!("{err:?}");
+        return writeln!(out, " {}", indent_after_first(report, "  "));
+    }
+    writeln!(out, " {}", indent_after_first(err, "  "))?;
+    for cause in err.chain().skip(1) {
+        writeln!(out, "  Caused by: {}", indent_after_first(cause, "    "))?;
+    }
+    Ok(())
+}
+
+/// Indents every line of `message` but the first, so that none of them looks like a new message.
+fn indent_after_first(message: impl Display, indent: &str) -> String {
+    let message = message.to_string();
+    message.trim_end().replace('\n', &format!("\n{indent}"))
+}
+
+fn is_broken_pipe(err: &Report) -> bool {
+    err.downcast_ref::<io::Error>()
+        .is_some_and(|err| err.kind() == io::ErrorKind::BrokenPipe)
+}
+
+/// Lets clap print its own error or help text, except to suggest a command that it doesn't know.
+fn report_clap_error(err: &clap::Error) -> ExitCode {
+    if err.kind() == ErrorKind::DisplayHelp || err.kind() == ErrorKind::DisplayVersion {
+        let _ = err.print();
+        return ExitCode::SUCCESS;
+    }
+    if err.kind() == ErrorKind::InvalidSubcommand
+        && let Some(ContextValue::String(invalid)) = err.get(ContextKind::InvalidSubcommand)
+    {
+        let args: Vec<String> = env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        if let Some(suggestion) = suggested_command(&args, invalid) {
+            let _ = writeln!(
+                stderr(),
+                "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
+            );
+            return ExitCode::from(2);
+        }
+    }
+    let _ = err.print();
+    ExitCode::from(2)
 }
 
 fn run() -> Result<()> {
-    color_eyre::install()?;
-
     let cli = Cli::try_parse()?;
 
     if let Some(ref dir) = cli.directory {
@@ -203,9 +248,13 @@ fn run() -> Result<()> {
 
     let current_dir = env::current_dir()?;
 
-    if let Some(command) =
-        prepare_dispatch_command(&current_dir, cli.command, cli.dir.clone(), cli.json)?
-    {
+    if let Some(command) = prepare_dispatch_command(
+        &current_dir,
+        cli.command,
+        cli.dir.clone(),
+        cli.config.as_ref(),
+        cli.json,
+    )? {
         let ctx = RunContext::load(current_dir, cli.dir.clone(), cli.config, cli.json)?;
         dispatch_command(&ctx, command)
     } else {
@@ -221,8 +270,12 @@ fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> Result<()> {
         | DispatchCommand::Search { .. }
         | DispatchCommand::Update(_)
         | DispatchCommand::Archive
-        | DispatchCommand::Show { .. }
-        | DispatchCommand::Check { .. } => {
+        | DispatchCommand::Show { .. } => {
+            ctx.ensure_project()?;
+            ctx.warn_if_tasks_dir_is_missing();
+        }
+        DispatchCommand::Check { .. } => {
+            // Reports a missing tasks directory as a finding instead.
             ctx.ensure_project()?;
         }
         DispatchCommand::ConfigGet { .. } => {

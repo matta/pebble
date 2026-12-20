@@ -1,6 +1,6 @@
 use super::{NodeKey, PriorityRank, TaskGraph};
 use crate::models::{TaskNode, default_datetime};
-use color_eyre::eyre::{Result, eyre};
+use eyre::{Result, eyre};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 

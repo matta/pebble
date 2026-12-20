@@ -65,22 +65,8 @@ fn test_check_empty_tasks_dir_passes_with_zero_counts() {
 }
 
 #[test]
-fn test_check_missing_tasks_dir_and_file_dir_fail_with_guidance() {
+fn test_check_fails_if_dir_is_a_file() {
     let env = setup_test_env();
-    assert!(fs::remove_dir_all(&env.tasks_dir).is_ok());
-
-    let out = run_cmd(&env, &["check"]);
-    assert_eq!(out.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("pebble init"),
-        "expected pebble init guidance, got: {stderr}"
-    );
-
-    let list_out = run_cmd(&env, &["list"]);
-    assert_eq!(list_out.status.code(), Some(1));
-
-    // --dir pointing to a regular file must also fail.
     let file_path = env.root.join("not-a-dir.txt");
     assert!(fs::write(&file_path, "hello").is_ok());
     let file_dir_out = run_cmd(&env, &["--dir", "not-a-dir.txt", "check"]);

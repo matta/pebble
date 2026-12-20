@@ -70,8 +70,15 @@ pub struct Cli {
     #[arg(short = 'C', long, value_name = "PATH")]
     pub directory: Option<PathBuf>,
 
-    /// Path to configuration file
-    #[arg(short, long, env = "PEBBLE_CONFIG", value_name = "PATH")]
+    /// Path to configuration file, which must exist [default: .pebble/config.toml if there is one]
+    #[arg(
+        short,
+        long,
+        global = true,
+        env = "PEBBLE_CONFIG",
+        hide_env_values = true,
+        value_name = "PATH"
+    )]
     pub config: Option<PathBuf>,
 
     /// Output in JSON format
@@ -236,7 +243,7 @@ pub enum Commands {
     Archive,
     #[command(
         about = "Perform a strict health check on the graph.",
-        long_about = "Performs a read-only strict health check across every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinks, blank/invalid required fields, missing created_at, unknown frontmatter keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
+        long_about = "Performs a read-only strict health check of the config file and every *.md task file under tasks-dir. Reports findings to stderr and exits with status code 1 if any file fails to load or any contract issue is found (unreadable/unparseable files, symlinked task files, blank/invalid required fields, missing created_at, unknown frontmatter or config keys, duplicate IDs, dangling dependencies, dependency cycles, actionable tasks in archive/, or task files outside active/ and archive/). With --fix, backfills missing created_at on unambiguous valid files without moving files, rewriting dependency edges, removing unknown keys, or mutating unparseable files; still reports remaining findings to stderr and exits with status code 1 if any findings remain.",
         after_help = "Examples:\n  pebble check\n  pebble check --fix\n  pebble check --json"
     )]
     /// Perform a health check on the graph.
@@ -261,15 +268,15 @@ pub enum Commands {
     },
     #[command(
         about = "Initialize a Pebble project.",
-        long_about = "Bootstrap .pebble config and tasks root directory in the current directory (`active/` and `archive/` are created lazily on demand). Also writes the key workflow rules to .pebble/AGENTS.md; `pebble guide` has the rest. All paths in config must be relative to project root.",
+        long_about = "Create a project in the current directory: .pebble/config.toml, the key workflow rules in .pebble/AGENTS.md (`pebble guide` has the rest), and a first task. In an existing project, create only what is missing, such as a tasks directory that git dropped for being empty, and never change what is there.",
         after_help = "Examples:\n  pebble init\n  pebble init --issue-prefix PROJ --dir tasks"
     )]
     /// Initialize a new Pebble project.
     Init {
-        /// Initial issue-prefix for generated IDs.
+        /// Initial issue-prefix for generated IDs. Ignored if there is a config file.
         #[arg(long, value_name = "PREFIX")]
         issue_prefix: Option<String>,
-        /// Initial tasks-dir relative to project root.
+        /// Initial tasks-dir relative to project root. Ignored if there is a config file.
         #[arg(long, value_name = "RELATIVE_PATH")]
         dir: Option<PathBuf>,
     },

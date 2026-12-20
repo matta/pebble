@@ -1,12 +1,15 @@
-use crate::commands::RunContext;
+use crate::commands::{RunContext, emit_json};
+use crate::config::UnknownConfigKey;
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
-use crate::task_io::{TaskLocation, classify_task_location};
-use color_eyre::eyre::{Result, eyre};
+use crate::output::{one_line, stderr, stdout};
+use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
+use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
-use std::path::Path;
+use std::fmt;
+use std::io;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
 /// Contains a human-readable message, an identifier for the file (if applicable),
@@ -18,6 +21,15 @@ pub struct DiagnosticError {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+}
+
+impl fmt::Display for DiagnosticError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.line {
+            Some(line) => write!(f, "{}:{}: {}", self.file, line, self.message),
+            None => write!(f, "{}: {}", self.file, self.message),
+        }
+    }
 }
 
 /// Represents the JSON payload containing diagnostics results.
@@ -40,24 +52,14 @@ pub(crate) struct DiagnosticsReport {
     pub errors: Vec<DiagnosticError>,
 }
 
-/// Formats `path` relative to `current_dir` when possible.
-fn display_rel_path(current_dir: &Path, path: &Path) -> String {
-    path.strip_prefix(current_dir)
-        .unwrap_or(path)
-        .display()
-        .to_string()
-}
-
 /// Prints diagnostic findings to stderr in human-readable form.
-pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
-    eprintln!("Graph is unhealthy.");
+pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) -> io::Result<()> {
+    let mut out = stderr();
+    writeln!(out, "Graph is unhealthy.")?;
     for err in errors {
-        match err.line {
-            Some(line) => eprintln!("{}:{}: {}", err.file, line, err.message),
-            None => eprintln!("{}: {}", err.file, err.message),
-        }
+        writeln!(out, "{}", one_line(err))?;
     }
-    eprintln!("\nFound {} issue(s).", errors.len());
+    writeln!(out, "\nFound {} issue(s).", errors.len())
 }
 
 /// Executes a strict health check for `pebble check`.
@@ -66,7 +68,7 @@ pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is missing or not a directory, JSON serialization fails,
+/// Returns an error if `tasks-dir` is something other than a directory, JSON serialization fails,
 /// or any diagnostic finding is present.
 pub fn run_check(ctx: &RunContext) -> Result<()> {
     let report = collect_diagnostics(ctx)?;
@@ -90,17 +92,32 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
             parsed: report.parsed,
             errors: report.errors,
         };
-        println!("{}", serde_json::to_string(&out)?);
+        emit_json(&out)?;
     } else if ok {
-        println!("Checked {} task files. No problems found.", report.detected);
+        writeln!(
+            stdout(),
+            "Checked {} task files. No problems found.",
+            report.detected
+        )?;
     } else {
-        print_diagnostics_stderr(&report.errors);
+        print_diagnostics_stderr(&report.errors)?;
     }
 
     Ok(ok)
 }
 
-/// Collects two-stage diagnostic findings across `tasks-dir`.
+fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -> DiagnosticError {
+    // A path from `--config` may be relative.
+    let file = ctx.current_dir.join(&unknown.file);
+    DiagnosticError {
+        file: display_path_from(&ctx.current_dir, &file),
+        line: Some(unknown.line),
+        message: format!("Unknown config key: '{}'", unknown.key),
+        code: Some("unknown_config_key".to_string()),
+    }
+}
+
+/// Collects diagnostic findings for the config file, a missing `tasks-dir` and, in two stages, across `tasks-dir`.
 ///
 /// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
 /// duplicate-ID invariants. If any file fails to load or parse in Stage 1, Stage 2 (dangling
@@ -108,12 +125,24 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` does not exist or is not a directory.
+/// Returns an error if `tasks-dir` is something other than a directory.
 pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
     let scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let detected = scan.detected;
     let parsed = scan.parsed;
-    let mut errors = Vec::new();
+    let mut errors: Vec<DiagnosticError> = ctx
+        .unknown_config_keys
+        .iter()
+        .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
+        .collect();
+    if is_missing(&ctx.tasks_dir) {
+        errors.push(DiagnosticError {
+            file: display_path_from(&ctx.current_dir, &ctx.tasks_dir),
+            line: None,
+            message: format!("Tasks directory does not exist. {}", ctx.init_hint()),
+            code: Some("missing_tasks_dir".to_string()),
+        });
+    }
 
     collect_stage1_diagnostics(&scan, ctx, &mut errors);
 
@@ -138,7 +167,7 @@ fn collect_stage1_diagnostics(
 ) {
     for err in &scan.errors {
         errors.push(DiagnosticError {
-            file: display_rel_path(&ctx.current_dir, &err.path),
+            file: display_path_from(&ctx.current_dir, &err.path),
             line: err.line,
             message: err.message.clone(),
             code: Some(err.code.clone()),
@@ -148,7 +177,7 @@ fn collect_stage1_diagnostics(
     for (id, copies) in &scan.duplicates {
         for copy in copies {
             errors.push(DiagnosticError {
-                file: display_rel_path(&ctx.current_dir, &copy.path),
+                file: display_path_from(&ctx.current_dir, &copy.path),
                 line: None,
                 message: format!("Duplicate task ID found: '{id}'"),
                 code: Some("duplicate_id".to_string()),
@@ -175,7 +204,7 @@ fn collect_stage2_diagnostics(
         .collect();
 
     for node in scan.all_parsed_nodes() {
-        let rel_path = display_rel_path(&ctx.current_dir, &node.path);
+        let rel_path = display_path_from(&ctx.current_dir, &node.path);
         for need in &node.frontmatter.needs {
             if !known_ids.contains(need) {
                 errors.push(DiagnosticError {
@@ -208,7 +237,7 @@ fn check_node_stage1_diagnostics(
     ctx: &RunContext,
     errors: &mut Vec<DiagnosticError>,
 ) {
-    let rel_path = display_rel_path(&ctx.current_dir, &node.path);
+    let rel_path = display_path_from(&ctx.current_dir, &node.path);
 
     let location = classify_task_location(&ctx.tasks_dir, &node.path);
     if location == TaskLocation::Archive && node.frontmatter.status.is_actionable() {
@@ -262,7 +291,7 @@ fn check_dependency_cycles(
             for id in scc {
                 if let Some(node) = scan.unique_nodes.get(id) {
                     errors.push(DiagnosticError {
-                        file: display_rel_path(&ctx.current_dir, &node.path),
+                        file: display_path_from(&ctx.current_dir, &node.path),
                         line: None,
                         message: message.clone(),
                         code: Some("dependency_cycle".to_string()),
@@ -271,7 +300,7 @@ fn check_dependency_cycles(
                 if let Some(copies) = scan.duplicates.get(id) {
                     for copy in copies {
                         errors.push(DiagnosticError {
-                            file: display_rel_path(&ctx.current_dir, &copy.path),
+                            file: display_path_from(&ctx.current_dir, &copy.path),
                             line: None,
                             message: message.clone(),
                             code: Some("dependency_cycle".to_string()),

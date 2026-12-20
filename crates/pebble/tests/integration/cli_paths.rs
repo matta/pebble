@@ -173,3 +173,100 @@ fn test_path_with_absolute_dir_flag_opens() -> Result<()> {
     assert!(cwd.join(path).is_file(), "{path} does not open");
     Ok(())
 }
+
+/// Runs `pebble check`, with and without `--fix`, and checks which files the findings name.
+///
+/// The files must open from `cwd`, which is under the project root.
+fn assert_check_files(
+    env: &TestEnv,
+    cwd: &str,
+    global_args: &[&str],
+    expected: &[&str],
+) -> Result<()> {
+    let cwd = env.root.join(cwd);
+    for args in [&["check", "--json"][..], &["check", "--fix", "--json"]] {
+        let assert = env
+            .pebble()
+            .current_dir(&cwd)
+            .args(global_args)
+            .args(args)
+            .assert()
+            .code(1);
+        let json: Value = serde_json::from_slice(&assert.get_output().stdout)?;
+        let files: Vec<&str> = json["errors"]
+            .as_array()
+            .context("no errors")?
+            .iter()
+            .filter_map(|error| error["file"].as_str())
+            .collect();
+        assert_eq!(files, expected, "{args:?}");
+        for file in files {
+            assert!(cwd.join(file).is_file(), "{args:?}: {file} does not open");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn test_check_files_are_relative_to_current_directory() -> Result<()> {
+    let env = setup()?;
+    // A file that doesn't load, one in the wrong place, and a config file with an unknown key.
+    fs::write(env.tasks_dir.join("active/bad.md"), "no frontmatter")?;
+    TaskBuilder::new("PROJ-2").write(&env.tasks_dir);
+    fs::write(
+        env.root.join(".pebble/config.toml"),
+        "tasks-dir = \"tasks\"\ntask-dir = \"x\"\n",
+    )?;
+
+    assert_check_files(
+        &env,
+        "",
+        &[],
+        &[
+            ".pebble/config.toml",
+            "tasks/PROJ-2.md",
+            "tasks/active/bad.md",
+        ],
+    )?;
+    assert_check_files(
+        &env,
+        "src/deep",
+        &[],
+        &[
+            "../../.pebble/config.toml",
+            "../../tasks/PROJ-2.md",
+            "../../tasks/active/bad.md",
+        ],
+    )?;
+    assert_check_files(
+        &env,
+        "tasks",
+        &[],
+        &["../.pebble/config.toml", "PROJ-2.md", "active/bad.md"],
+    )
+}
+
+#[test]
+fn test_check_files_with_config_flag() -> Result<()> {
+    let env = setup()?;
+    fs::write(
+        env.root.join("src/other.toml"),
+        "tasks-dir = \"tasks\"\ntask-dir = \"x\"\n",
+    )?;
+    let absolute = env.root.join("src/other.toml").canonicalize()?;
+    let absolute = absolute.display().to_string();
+
+    assert_check_files(&env, "src", &["--config", "other.toml"], &["other.toml"])?;
+    assert_check_files(
+        &env,
+        "src/deep",
+        &["--config", "../other.toml"],
+        &["../other.toml"],
+    )?;
+    assert_check_files(
+        &env,
+        "src/deep",
+        &["--config", &absolute],
+        &["../other.toml"],
+    )
+}

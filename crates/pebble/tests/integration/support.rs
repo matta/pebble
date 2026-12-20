@@ -16,10 +16,13 @@ pub struct TestEnv {
 }
 
 impl TestEnv {
-    /// Returns a pre-configured `assert_cmd::Command` for the pebble CLI.
+    /// Returns a command that runs pebble in the workspace, without color or backtraces.
     pub fn pebble(&self) -> Command {
         let mut cmd = Command::new(cargo_bin!());
         cmd.current_dir(&self.root);
+        for name in ["CLICOLOR_FORCE", "NO_COLOR", "RUST_BACKTRACE"] {
+            cmd.env_remove(name);
+        }
         cmd
     }
 }

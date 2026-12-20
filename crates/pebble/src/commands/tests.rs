@@ -94,6 +94,36 @@ fn test_emit_json_to_writes_compact_json_with_trailing_newline() -> Result<()> {
 }
 
 #[test]
+fn test_emit_json_to_escapes_what_could_control_a_terminal() -> Result<()> {
+    let text = "a\u{1b}b\u{7f}c\u{9b}d\u{202e}e\u{2069}";
+    let value = serde_json::json!({ text: [text] });
+    let mut buf = Vec::new();
+    emit_json_to(&mut buf, &value)?;
+
+    let escaped = r#""a\u001bb\u007fc\u009bd\u202ee\u2069""#;
+    assert_eq!(
+        String::from_utf8(buf.clone())?,
+        format!("{{{escaped}:[{escaped}]}}\n")
+    );
+    assert_eq!(serde_json::from_slice::<serde_json::Value>(&buf)?, value);
+    Ok(())
+}
+
+#[test]
+fn test_emit_json_to_keeps_other_text_as_it_is() -> Result<()> {
+    // The last one is a literal backslash, not an escape.
+    for text in ["naïve 日本語 👩‍💻 ␛ \u{a0}", "\"quoted\"\n\ttab", r"\u009b"] {
+        let mut buf = Vec::new();
+        emit_json_to(&mut buf, &text)?;
+        assert_eq!(
+            String::from_utf8(buf)?,
+            format!("{}\n", serde_json::to_string(text)?)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn test_emit_json_to_propagates_write_errors() {
     let value = serde_json::json!({ "ok": true });
     let mut writer = FailingWriter;

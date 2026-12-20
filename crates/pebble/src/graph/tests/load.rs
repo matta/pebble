@@ -1,5 +1,5 @@
 use super::*;
-use color_eyre::eyre::Result;
+use eyre::Result;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;
@@ -58,18 +58,14 @@ fn test_scan_empty_tasks_dir_succeeds_with_zero_counts() -> Result<()> {
 }
 
 #[test]
-fn test_scan_missing_tasks_dir_fails_with_init_guidance() -> Result<()> {
+fn test_scan_missing_tasks_dir_is_empty() -> Result<()> {
     let temp = tempdir()?;
     let missing = temp.path().join("does-not-exist");
 
-    let Err(err) = scan_tasks_dir(&missing) else {
-        panic!("Missing tasks-dir must fail");
-    };
-    assert!(
-        err.to_string().contains("pebble init"),
-        "Error should mention pebble init, got: {err}"
-    );
-    assert!(TaskGraph::load_from_dir(&missing).is_err());
+    let scan = scan_tasks_dir(&missing)?;
+    assert_eq!((scan.detected, scan.parsed), (0, 0));
+    assert!(scan.errors.is_empty());
+    assert!(TaskGraph::load_from_dir(&missing)?.nodes.is_empty());
     Ok(())
 }
 
@@ -116,23 +112,18 @@ fn test_scan_collects_errors_for_stray_md_toml_non_utf8_and_agents_md() -> Resul
 
 #[cfg(unix)]
 #[test]
-fn test_scan_rejects_every_symlink() -> Result<()> {
+fn test_scan_rejects_symlinks_named_as_tasks() -> Result<()> {
     let temp = tempdir()?;
     let outside = temp.path().join("outside");
     let tasks = temp.path().join("tasks");
-    let active = tasks.join("active");
     fs::create_dir_all(&outside)?;
-    fs::create_dir_all(&active)?;
+    fs::create_dir_all(&tasks)?;
     fs::write(outside.join("task.md"), valid_json_task("OUT-1", "Outside"))?;
-    fs::write(outside.join("notes.txt"), "plain text")?;
-    fs::write(active.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
+    fs::write(tasks.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
 
-    symlink(outside.join("missing.md"), active.join("broken.md"))?;
-    symlink(outside.join("missing.txt"), active.join("broken.txt"))?;
-    symlink(&outside, active.join("dir"))?;
-    symlink(outside.join("notes.txt"), active.join("file.txt"))?;
-    symlink("..", active.join("loop"))?;
-    symlink(outside.join("task.md"), active.join("task.md"))?;
+    symlink(outside.join("missing.md"), tasks.join("broken.md"))?;
+    symlink(&outside, tasks.join("dir.MD"))?;
+    symlink(outside.join("task.md"), tasks.join("task.md"))?;
 
     let scan = scan_tasks_dir(&tasks)?;
     let found: Vec<_> = scan
@@ -140,18 +131,59 @@ fn test_scan_rejects_every_symlink() -> Result<()> {
         .iter()
         .map(|err| (err.path.clone(), err.code.as_str()))
         .collect();
-    let expected = [
-        "broken.md",
-        "broken.txt",
-        "dir",
-        "file.txt",
-        "loop",
-        "task.md",
-    ]
-    .map(|name| (active.join(name), "symlink"));
+    let expected = ["broken.md", "dir.MD", "task.md"].map(|name| (tasks.join(name), "symlink"));
     assert_eq!(found, expected);
-    assert_eq!((scan.detected, scan.parsed), (1, 1));
+    assert_eq!((scan.detected, scan.parsed), (4, 1));
     assert!(TaskGraph::load_from_dir(&tasks).is_err());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn test_scan_ignores_other_symlinks() -> Result<()> {
+    let temp = tempdir()?;
+    let outside = temp.path().join("outside");
+    let tasks = temp.path().join("tasks");
+    fs::create_dir_all(&outside)?;
+    fs::create_dir_all(&tasks)?;
+    fs::write(outside.join("task.md"), valid_json_task("OUT-1", "Outside"))?;
+    fs::write(tasks.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
+
+    symlink(outside.join("missing.png"), tasks.join("broken.png"))?;
+    symlink(&outside, tasks.join("dir"))?;
+    symlink(".", tasks.join("loop"))?;
+    symlink(outside.join("task.md"), tasks.join("task.txt"))?;
+
+    let scan = scan_tasks_dir(&tasks)?;
+    assert_eq!(scan.errors, []);
+    assert_eq!((scan.detected, scan.parsed), (1, 1));
+    assert!(scan.unique_nodes.contains_key("OK-1"));
+    Ok(())
+}
+
+#[test]
+fn test_scan_ignores_hidden_files_and_directories() -> Result<()> {
+    let temp = tempdir()?;
+    // The rule must not apply to the tasks directory itself, or to the ones above it.
+    let tasks = temp.path().join(".hidden/.tasks");
+    let active = tasks.join("active");
+    fs::create_dir_all(active.join(".obsidian"))?;
+    fs::write(active.join("ok.md"), valid_json_task("OK-1", "Regular"))?;
+
+    fs::write(active.join("._ok.md"), [0x00, 0x05, 0x16, 0x07])?;
+    fs::write(active.join(".md"), "not a task")?;
+    fs::write(active.join(".foo.md"), valid_json_task("HID-1", "Hidden"))?;
+    fs::write(active.join(".obsidian/note.md"), "not a task")?;
+    #[cfg(unix)]
+    {
+        symlink("me@host.123:456", active.join(".#ok.md"))?;
+        symlink("..", active.join(".loop"))?;
+    }
+
+    let scan = scan_tasks_dir(&tasks)?;
+    assert_eq!(scan.errors, []);
+    assert_eq!((scan.detected, scan.parsed), (1, 1));
+    assert!(scan.unique_nodes.contains_key("OK-1"));
     Ok(())
 }
 

@@ -295,12 +295,13 @@ proptest! {
     /// Task to file to task: whatever Pebble writes, it can read back.
     #[test]
     fn written_task_reads_back_unchanged(fm in valid_frontmatter(), body in text()) {
-        let node = TaskNode::new(PathBuf::from("t.md"), fm, body);
+        let node = TaskNode::new(PathBuf::from("t.md"), fm, &body);
         let disk = render(&node)?;
         let back = reparse(&disk)?;
 
         prop_assert_eq!(&back.frontmatter, &node.frontmatter, "file: {:?}", disk);
-        prop_assert_eq!(&back.body, node.body.trim(), "file: {:?}", disk);
+        prop_assert_eq!(&back.body, &node.body, "file: {:?}", disk);
+        prop_assert_eq!(back.body.trim(), body.trim(), "file: {:?}", disk);
         prop_assert_eq!(render(&back)?, disk, "a second write changed the file");
     }
 

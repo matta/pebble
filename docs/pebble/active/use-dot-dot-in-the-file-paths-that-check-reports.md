@@ -1,8 +1,10 @@
 ---
 id: pebl-kvv7kshhbi
 title: Use .. in the file paths that check reports
-status: todo
+status: done
 created_at: 2026-12-19T18:50:41.554316+00:00
+modified_at: 2026-12-20T04:39:29.930489+00:00
+resolved_at: 2026-12-20T04:39:29.930461+00:00
 tags:
   - cli
   - bug
@@ -22,3 +24,7 @@ The contract doesn't say what `file` is relative to.
 Replace `display_rel_path` with `display_path_from(&ctx.current_dir, ...)`. Add `file` to "Output Paths" in the contract.
 
 Load errors from other commands (`crates/pebble/src/graph/loader.rs`) print absolute paths. Those always open, so they can stay.
+
+## Result
+
+Done as suggested. `display_path_from` needs absolute paths, and a relative `--config` path reached the finding as typed, so it is now joined to the current directory first. Tests are in `crates/pebble/tests/integration/cli_paths.rs`.

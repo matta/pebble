@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use clap::{ValueEnum, builder::PossibleValue};
-use color_eyre::eyre::Result;
+use eyre::Result;
 use serde::de::Error as SerdeDeError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
@@ -181,13 +181,7 @@ impl ValueEnum for TaskStatus {
 
 impl fmt::Display for TaskStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let label = match self {
-            TaskStatus::Live(LiveStatus::Todo) => "Todo",
-            TaskStatus::Live(LiveStatus::InProgress) => "InProgress",
-            TaskStatus::Closed(ClosedStatus::Done) => "Done",
-            TaskStatus::Closed(ClosedStatus::Canceled) => "Canceled",
-        };
-        write!(f, "{label}")
+        f.write_str((*self).as_str())
     }
 }
 
@@ -283,7 +277,8 @@ pub struct TaskNode {
     pub path: PathBuf,
     /// Parsed task frontmatter for this task.
     pub frontmatter: TaskFrontmatter,
-    /// Trimmed Markdown content after the frontmatter delimiter. Free-form; no structural requirements.
+    /// Markdown content after the frontmatter delimiter, without leading blank lines or trailing
+    /// whitespace. Free-form; no structural requirements. Change it with `set_body`.
     pub body: String,
     /// Raw byte suffix starting immediately after the closing `---` delimiter, preserved on
     /// frontmatter-only writes so untouched Markdown bodies remain byte-identical.
@@ -320,13 +315,19 @@ struct YamlTaskFrontmatter {
 
 impl TaskNode {
     /// Constructs a new [`TaskNode`] without a preserved raw body suffix.
-    pub fn new(path: PathBuf, frontmatter: TaskFrontmatter, body: impl Into<String>) -> Self {
+    pub fn new(path: PathBuf, frontmatter: TaskFrontmatter, body: impl AsRef<str>) -> Self {
         Self {
             path,
             frontmatter,
-            body: body.into(),
+            body: trim_body(body.as_ref()).to_string(),
             raw_body_suffix: None,
         }
+    }
+
+    /// Replaces the body, dropping the blank lines around it.
+    pub(crate) fn set_body(&mut self, body: &str) {
+        self.body = trim_body(body).to_string();
+        self.raw_body_suffix = None;
     }
 
     /// Renders this task to its on-disk Markdown representation with block YAML frontmatter.
@@ -371,13 +372,22 @@ impl TaskNode {
             return Ok(format!("---\n{yaml_payload}---{raw_suffix}"));
         }
 
-        let body = self.body.trim();
-        if body.is_empty() {
+        if self.body.is_empty() {
             Ok(format!("---\n{yaml_payload}---\n"))
         } else {
-            Ok(format!("---\n{yaml_payload}---\n\n{body}\n"))
+            Ok(format!("---\n{yaml_payload}---\n\n{}\n", self.body))
         }
     }
+}
+
+/// Removes leading blank lines and trailing whitespace.
+///
+/// The first line with content keeps its indentation, which can make it a Markdown code block.
+pub(crate) fn trim_body(text: &str) -> &str {
+    let text = text.trim_end();
+    let indented_at = text.len() - text.trim_start().len();
+    let line_start = text[..indented_at].rfind('\n').map_or(0, |i| i + 1);
+    &text[line_start..]
 }
 
 pub fn default_datetime() -> DateTime<Utc> {
