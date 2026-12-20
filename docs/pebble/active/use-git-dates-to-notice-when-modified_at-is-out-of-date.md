@@ -57,6 +57,8 @@ Pebble would need the same: a list of commits to ignore, and a rule for shallow 
 
 ## Considered: a content hash in the frontmatter
 
+A later version of this idea was discussed and rejected in `pebl-m68v61qratp`, for different reasons.
+
 - It shows that a file changed, not when.
 - Something has to act on a mismatch. If `check` fails, every hand edit breaks CI until someone runs a fix. If `check` only warns, it gets ignored. If read commands repair it, `pebble list` writes files.
 - Branches that update different parts of one task would conflict on the hash line, and a clean merge of two body edits leaves a wrong hash.
