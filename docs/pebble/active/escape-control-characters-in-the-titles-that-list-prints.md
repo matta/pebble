@@ -1,9 +1,9 @@
 ---
 id: pebl-z5qhkimoq6e
 title: Escape control characters in task data that text output prints
-status: todo
+status: in_progress
 created_at: 2026-12-19T22:54:27.383491+00:00
-modified_at: 2026-12-19T23:33:19.648876+00:00
+modified_at: 2026-12-20T00:09:14.273030+00:00
 tags:
   - bug
 ---
@@ -37,21 +37,16 @@ The table is what was tested, not a full audit. `check --fix` and the other erro
 Made by the user on 2026-12-19:
 
 - Because Pebble accepts and works on invalid tasks, it must escape their values when it prints them in any form other than JSON. JSON already escapes control characters.
-
-## Open questions
-
-All for the user. The research below feeds the first two.
-
-- Which approach should text output use? None of the options is decided.
-- Should Clippy's `print_stdout` and `print_stderr` lints enforce it? Changing the Clippy configuration needs the user's approval.
-- Which characters are escaped, and how are they shown? See "What to escape".
-- Should `show --path-only` escape? The contract says that it prints a raw path, and scripts pass that path to other commands, so an escaped one would not open. Suggestion: leave it raw.
-- Should Pebble keep `color-eyre`? Without it, errors can go through the same writer as everything else. With it, its colors can stay or go, and both can be made safe. See "Boundaries with code that colors".
-- Should clap keep printing its own errors, trusting the command line?
+- Text goes through a writer that sanitizes it, as in jj. Commands use plain `write!` and `writeln!`, and ask the writer for color. Errors go through it too.
+- Plain `eyre` replaces `color-eyre` in the `pebble` crate. Errors start with `Error:`. The source line and backtrace show only with `RUST_BACKTRACE` set. Panics use Rust's default message, which isn't sanitized.
+- Clippy's `print_stdout` and `print_stderr` enforce it.
+- `show --path-only` stays raw, because scripts open that path.
+- clap keeps printing its own errors and help.
+- Control characters show as symbols such as `␛`, and bidirectional controls as `�`. Newlines and tabs stay in bodies, but not in IDs, titles and file names. This applies to piped output too.
 
 ## Research
 
-By Claude on 2026-12-19, at 42b755e. Open: these are findings and options, not decisions.
+By Claude on 2026-12-19, at 42b755e. Written before the decisions above.
 
 ### Why the current code invites mistakes
 
@@ -140,9 +135,10 @@ The same habit of pasting values into text, on the input side. Not filed as a ta
 ## Checklist
 
 - [x] Research the options
-- [ ] Get the user's decisions on the open questions
-- [ ] Write the failing tests first, covering each row of the table
-- [ ] Find the remaining places that print task data or command-line values as text, including errors
-- [ ] Escape all of them, using the chosen approach
+- [x] Get the user's decisions on the open questions
+- [x] Add the writer, in `output.rs`
+- [ ] Print all text from commands through it
+- [ ] Print errors through it, and replace `color-eyre`
 - [ ] Make `check --json` report unknown keys without double escaping
+- [ ] Turn on the Clippy lints
 - [ ] Specify the escaping in `docs/cli-contract.md`
