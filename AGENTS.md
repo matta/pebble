@@ -105,6 +105,7 @@ Syncing a long-lived branch:
 Landing onto `main`:
 - Run `just land` on the branch you want to land (works on `main`, on a feature branch, or inside a secondary `git worktree`).
 - `just land` merges the current branch into `origin/main` with `git merge --no-ff`, runs `just gauntlet` on the result, and pushes it. Local `main` moves only after the push succeeds. If anything fails, nothing has landed: fix the cause and run `just land` again.
+- After landing, it deletes the branch, both locally and on `origin`. A branch stays if it has commits that did not land, or if you land from a second worktree while `main` is checked out elsewhere.
 - It stops if there is uncommitted work, or if local `main` has unpushed commits. Land those first by running `just land` on `main`.
 - Never fast-forward `main` onto a branch that back-merged `main`, and never push `HEAD:main` directly from a feature branch (both invert `git log --first-parent main`).
 - If the merge conflicts, run `git merge origin/main` on the branch, resolve and commit, then run `just land` again.

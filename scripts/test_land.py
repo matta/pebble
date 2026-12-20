@@ -20,6 +20,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAND_SCRIPT = REPO_ROOT / "scripts" / "land.py"
@@ -28,8 +29,8 @@ LAND_SCRIPT = REPO_ROOT / "scripts" / "land.py"
 # any GIT_DIR that a hook sets, which would point these tests at the real repo.
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 ENV |= {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-# On macOS, /usr/bin/git is a launcher that more than doubles the time of each
-# call. Put the directory of the real git first.
+# Put the directory of the real git first in PATH, to make the tests faster. On
+# macOS, /usr/bin/git is a launcher that more than doubles the time of each call.
 GIT_BIN = subprocess.run(
     ("git", "--exec-path"), check=True, text=True, capture_output=True
 ).stdout.strip()
@@ -129,6 +130,13 @@ class TempRepo:
 
     def origin_subjects(self, *args: str) -> list[str]:
         return git("log", "--format=%s", *args, "main", cwd=self.origin).stdout.splitlines()
+
+    def has_branch(self, branch: str, repo: Path | None = None) -> bool:
+        ref = f"refs/heads/{branch}"
+        return (
+            git("show-ref", "--verify", "--quiet", ref, cwd=repo or self.work, check=False).returncode
+            == 0
+        )
 
     def run_land(
         self,
@@ -469,11 +477,13 @@ class LandTest(unittest.TestCase):
         wt = self.tmp / "wt-feat"
         git("worktree", "add", "-b", "wt-feat", str(wt), "main", cwd=repo.work)
         repo.commit_file("wt.txt", "wt\n", "wt commit", repo=wt)
+        git("push", "origin", "wt-feat", cwd=wt)
 
         res = repo.run_land(cwd=wt, script=wt / "scripts" / "land.py")
         self.assertEqual(res.returncode, 0, res.stderr)
         # Secondary worktree returned to wt-feat; primary main worktree untouched.
         self.assertEqual(repo.current_branch(wt), "wt-feat")
+        self.assertTrue(repo.has_branch("wt-feat", repo=repo.origin))
         self.assertEqual(repo.rev_parse("refs/heads/main", repo=repo.work), main_before)
         self.assertIn("git pull --ff-only", res.stdout)
         origin_head = run("git", "rev-parse", "refs/heads/main", cwd=repo.origin).stdout.strip()
@@ -599,7 +609,8 @@ class LandTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("HEAD moved", res.stderr)
         self.assertEqual(repo.origin_main(), origin_before)
-        # Leaving would drop the commit, since it is on no branch.
+        # land.py must stay on the new commit: it is on no branch, so switching
+        # back to feat would lose it.
         self.assertEqual(
             git("log", "-1", "--format=%s", cwd=repo.work).stdout.strip(), "untested"
         )
@@ -635,6 +646,144 @@ class LandTest(unittest.TestCase):
         res = repo.run_land()
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("newest commit", repo.origin_subjects())
+        self.assertFalse(repo.has_branch("feat"))
+        self.assertEqual(git("tag", cwd=repo.work).stdout.strip(), "feat")
+
+    def test_cleanup_deletes_branch_that_was_never_pushed(self) -> None:
+        """The branch tracks origin/main, so following its upstream would delete main."""
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", "--track", "origin/main", cwd=repo.work)
+        repo.commit_file("feat.txt", "f\n", "feat commit")
+        # land.py must not take this for feat on origin, although ls-remote lists
+        # it when asked for refs/heads/feat.
+        git("push", "origin", "HEAD:refs/original/refs/heads/feat", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(repo.has_branch("feat"))
+        self.assertNotIn("Kept", res.stdout)
+        self.assertIn("feat commit", repo.origin_subjects())
+        config = git("config", "--get-regexp", r"^branch\.feat\.", cwd=repo.work, check=False)
+        self.assertEqual(config.stdout, "")
+
+    def test_cleanup_deletes_pushed_branch_on_origin(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.commit_file("feat.txt", "f\n", "feat commit")
+        git("push", "-u", "origin", "feat", cwd=repo.work)
+        # The copy on origin may be behind, as long as everything on it landed.
+        repo.commit_file("feat.txt", "f2\n", "not pushed to feat")
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(repo.has_branch("feat"))
+        self.assertFalse(repo.has_branch("feat", repo=repo.origin))
+        self.assertTrue(repo.has_branch("main", repo=repo.origin))
+
+    def test_cleanup_keeps_origin_branch_with_work_that_did_not_land(self) -> None:
+        for fetched in (False, True):
+            with self.subTest(fetched=fetched), tempfile.TemporaryDirectory() as tmp:
+                repo = TempRepo(Path(tmp))
+                git("switch", "-c", "feat", cwd=repo.work)
+                repo.commit_file("feat.txt", "f\n", "feat commit")
+                git("push", "origin", "feat", cwd=repo.work)
+                other = Path(tmp) / "other"
+                run("git", "clone", "-b", "feat", str(repo.origin), str(other), cwd=repo.tmp)
+                repo.configure_identity(other)
+                newer = repo.commit_file("more.txt", "m\n", "more work", repo=other)
+                git("push", "origin", "feat", cwd=other)
+                if fetched:
+                    git("fetch", "origin", cwd=repo.work)
+
+                res = repo.run_land()
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertIn("Kept 'feat' on origin", res.stdout)
+                self.assertEqual(repo.rev_parse("refs/heads/feat", repo=repo.origin), newer)
+
+    def test_cleanup_keeps_origin_branch_that_moves_at_the_last_moment(self) -> None:
+        """Someone pushes to the branch after land.py has checked what is on it."""
+        for moment in ("before the delete starts", "during the delete"):
+            with self.subTest(moment), tempfile.TemporaryDirectory() as tmp:
+                repo = TempRepo(Path(tmp))
+                git("switch", "-c", "feat", cwd=repo.work)
+                repo.commit_file("feat.txt", "f\n", "feat commit")
+                git("push", "origin", "feat", cwd=repo.work)
+                other = Path(tmp) / "other"
+                run("git", "clone", "-b", "feat", str(repo.origin), str(other), cwd=repo.tmp)
+                repo.configure_identity(other)
+                newer = repo.commit_file("more.txt", "m\n", "more work", repo=other)
+                push_newer = f"(cd {other} && env -u GIT_DIR {GIT_BIN}/git push origin feat)"
+
+                bin_dir = Path(tmp) / "bin"
+                bin_dir.mkdir()
+                if moment == "during the delete":
+                    # Git runs this hook once it has read the branch from origin.
+                    script = repo.work / ".git" / "hooks" / "pre-push"
+                    script.parent.mkdir(exist_ok=True)
+                    body = f"if grep -q '^(delete)'; then {push_newer}; fi\n"
+                else:
+                    # A fake git, which pushes just before it runs the delete. It also
+                    # fetches, as an editor might, which updates origin/feat here.
+                    script = bin_dir / "git"
+                    body = (
+                        f'case "$*" in *" :refs/heads/feat") {push_newer}; {GIT_BIN}/git fetch origin ;; esac\n'
+                        f'exec {GIT_BIN}/git "$@"\n'
+                    )
+                script.write_text(f"#!/bin/sh\n{body}", encoding="utf-8")
+                script.chmod(0o755)
+
+                with mock.patch.dict(ENV, PATH=f"{bin_dir}{os.pathsep}{ENV['PATH']}"):
+                    res = repo.run_land()
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertIn("Kept 'feat' on origin", res.stdout)
+                self.assertEqual(repo.rev_parse("refs/heads/feat", repo=repo.origin), newer)
+
+    def test_cleanup_keeps_local_branch_that_moved_during_gauntlet(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.set_gauntlet(
+            "git update-ref refs/heads/feat $(git commit-tree -p feat -m newer feat:)"
+        )
+        git("commit", "-am", "feat commit", cwd=repo.work)
+        git("push", "origin", "feat", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("Kept local branch 'feat'", res.stdout)
+        self.assertEqual(
+            git("log", "-1", "--format=%s", "feat", cwd=repo.work).stdout.strip(), "newer"
+        )
+        self.assertNotIn("newer", repo.origin_subjects())
+        self.assertTrue(repo.has_branch("feat", repo=repo.origin))
+
+    def test_cleanup_keeps_branch_in_use_by_another_worktree(self) -> None:
+        repo = TempRepo(self.tmp)
+        git("switch", "-c", "feat", cwd=repo.work)
+        repo.set_gauntlet(f"git worktree add {self.tmp / 'wt'} feat")
+        git("commit", "-am", "feat commit", cwd=repo.work)
+
+        res = repo.run_land()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("Kept local branch 'feat'", res.stdout)
+        self.assertTrue(repo.has_branch("feat"))
+
+    def test_cleanup_failure_on_origin_does_not_fail_the_landing(self) -> None:
+        for name, gauntlet in (
+            ("delete refused", "git -C {origin} config receive.denyDeletes true"),
+            ("lookup fails", "git remote set-url --push origin {origin} && git remote set-url origin /missing"),
+        ):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                repo = TempRepo(Path(tmp))
+                git("switch", "-c", "feat", cwd=repo.work)
+                repo.set_gauntlet(gauntlet.format(origin=repo.origin))
+                git("commit", "-am", "feat commit", cwd=repo.work)
+                git("push", "origin", "feat", cwd=repo.work)
+
+                res = repo.run_land()
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertIn("Kept 'feat' on origin", res.stdout)
+                self.assertIn("feat commit", repo.origin_subjects())
+                self.assertTrue(repo.has_branch("feat", repo=repo.origin))
 
     def test_land_branch_fetch_failure_stays_on_branch(self) -> None:
         repo = TempRepo(self.tmp)
@@ -686,7 +835,8 @@ class LandTest(unittest.TestCase):
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     start_new_session=True,
-                    # A test run in the background can inherit an ignored SIGINT.
+                    # Make sure the signal isn't ignored, because land.py would then
+                    # ignore it too. Background jobs can start with SIGINT ignored.
                     preexec_fn=lambda: signal.signal(sig, signal.SIG_DFL),
                 )
                 deadline = time.monotonic() + 20
