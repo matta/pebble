@@ -298,6 +298,7 @@ fn test_color_is_added_after_sanitizing() -> Result<()> {
     assert!(stdout.starts_with(&first_line), "{stdout:?}");
     assert_eq!(stdout.matches('\u{1b}').count(), 2, "{stdout:?}");
 
+    fs::write(env.root.join(HOSTILE), "not a directory")?;
     let output = env
         .pebble()
         .env("CLICOLOR_FORCE", "1")

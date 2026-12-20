@@ -27,7 +27,7 @@ print(subprocess.run(["pebble", "add", "New"], stderr=w).returncode)
 | `init` | 1 | `.pebble/` was created |
 | `add New --json` | 0 | Nothing is printed to stderr |
 
-The writes are at the end of `run_add` in `crates/pebble/src/commands_add.rs`, and of `run_update` and `run_init` in `crates/pebble/src/commands_write.rs`. This is older than the sanitizing writer: the `eprintln!` it replaced panicked instead.
+The writes are at the end of `run_add` in `crates/pebble/src/commands_add.rs`, and of `run_update` in `crates/pebble/src/commands_write.rs`, and of `run_init` in `crates/pebble/src/commands_init.rs`. This is older than the sanitizing writer: the `eprintln!` it replaced panicked instead.
 
 ## Suggested fix
 

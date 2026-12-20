@@ -2,21 +2,13 @@ use crate::commands::{
     RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
     validate_task_references,
 };
-use crate::commands_guide::KEY_RULES;
-use crate::config::{Config, validate_tasks_dir};
 use crate::graph::TaskGraph;
-use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
+use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus};
 use crate::output::{one_line, stderr};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
-use eyre::{Result, eyre};
+use eyre::Result;
 use std::collections::HashSet;
-use std::fs;
-use std::path::{Path, PathBuf};
-
-fn path_to_lossy_json_string(path: &Path) -> String {
-    path.as_os_str().to_string_lossy().into_owned()
-}
 
 struct UpdateMutations {
     title: Option<String>,
@@ -99,84 +91,6 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
             node.body.push_str(&a);
         }
         node.raw_body_suffix = None;
-    }
-
-    Ok(())
-}
-
-pub fn run_init(
-    current_dir: PathBuf,
-    cli_dir_override: Option<PathBuf>,
-    issue_prefix: Option<String>,
-    json: bool,
-) -> Result<()> {
-    let pebble_dir = current_dir.join(".pebble");
-
-    if pebble_dir.exists() {
-        return Err(eyre!(
-            "Project already initialized at {}",
-            current_dir.display()
-        ));
-    }
-
-    fs::create_dir_all(&pebble_dir)?;
-
-    let prefix = issue_prefix.unwrap_or_else(|| Config::default().issue_prefix);
-    let tasks_dir_path = if let Some(dir) = cli_dir_override {
-        if let Err(e) = validate_tasks_dir(&dir) {
-            return Err(UsageError(e.to_string()).into());
-        }
-        dir
-    } else {
-        Config::default().tasks_dir
-    };
-
-    let config_toml = format!(
-        r#"issue-prefix = "{prefix}"
-tasks-dir = "{tasks_dir_path}"
-"#,
-        tasks_dir_path = tasks_dir_path.display()
-    );
-    fs::write(pebble_dir.join("config.toml"), config_toml)?;
-
-    let tasks_dir_display = tasks_dir_path.display().to_string();
-    let tasks_dir_base = tasks_dir_display.trim_end_matches('/');
-    let (active_display, archive_display) = if tasks_dir_base.is_empty() {
-        ("active/".to_string(), "archive/".to_string())
-    } else {
-        (
-            format!("{tasks_dir_base}/active/"),
-            format!("{tasks_dir_base}/archive/"),
-        )
-    };
-
-    let agents_md = format!(
-        "# Pebble Task Tracker
-
-This project uses `pebble` for task tracking.
-Tasks are stored as Markdown files under `{tasks_dir_display}`:
-- Active tasks (safe to grep directly): `{active_display}`
-- Archived tasks: `{archive_display}`
-
-{KEY_RULES}"
-    );
-    fs::write(pebble_dir.join("AGENTS.md"), agents_md)?;
-
-    fs::create_dir_all(current_dir.join(&tasks_dir_path))?;
-
-    if json {
-        emit_json(&serde_json::json!({
-            "status": "success",
-            "project_root": path_to_lossy_json_string(current_dir.as_path()),
-            "tasks_dir": path_to_lossy_json_string(tasks_dir_path.as_path()),
-            "issue_prefix": prefix,
-        }))?;
-    } else {
-        writeln!(
-            stderr(),
-            "Initialized Pebble repository in {}",
-            one_line(current_dir.display())
-        )?;
     }
 
     Ok(())
@@ -277,31 +191,4 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
     }
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #[cfg(unix)]
-    use std::ffi::OsString;
-    use std::path::Path;
-    #[cfg(unix)]
-    use std::path::PathBuf;
-
-    #[cfg(unix)]
-    #[test]
-    fn path_to_json_string_lossy_replaces_invalid_utf8() {
-        use std::os::unix::ffi::OsStringExt;
-
-        let path = PathBuf::from(OsString::from_vec(vec![b'd', b'i', b'r', b'-', 0xFF]));
-        assert_eq!(
-            super::path_to_lossy_json_string(path.as_path()),
-            "dir-\u{FFFD}"
-        );
-    }
-
-    #[test]
-    fn path_to_json_string_lossy_preserves_utf8() {
-        let path = Path::new("docs/pebble");
-        assert_eq!(super::path_to_lossy_json_string(path), "docs/pebble");
-    }
 }

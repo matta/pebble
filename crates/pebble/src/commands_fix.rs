@@ -1,5 +1,6 @@
 use crate::commands::{RunContext, emit_json};
-use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr, scan_for_check};
+use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr};
+use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
 use crate::output::stdout;
 use crate::task_io::current_task_time;
@@ -13,10 +14,10 @@ use eyre::{Result, eyre};
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is missing or not a directory, writing a repaired file fails,
+/// Returns an error if `tasks-dir` is something other than a directory, writing a repaired file fails,
 /// or any unresolved diagnostic findings remain after repairs.
 pub fn run_fix(ctx: &RunContext) -> Result<()> {
-    let scan = scan_for_check(ctx)?;
+    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let edits = scan
         .unique_nodes
         .into_values()

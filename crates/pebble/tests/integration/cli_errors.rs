@@ -324,12 +324,12 @@ fn test_rust_backtrace_adds_the_source_line() -> Result<()> {
     let output = env
         .pebble()
         .env("RUST_BACKTRACE", "1")
-        .args(["--dir", "missing", "list"])
+        .args(["--dir", ".pebble/config.toml", "list"])
         .output()?;
 
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.starts_with("Error: Tasks directory"), "{stderr}");
+    assert!(stderr.starts_with("Error: Tasks path"), "{stderr}");
     assert!(stderr.contains("loader.rs:"), "{stderr}");
     Ok(())
 }

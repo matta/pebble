@@ -1,19 +1,19 @@
-use crate::config::{
-    Config, UnknownConfigKey, find_project_root, find_unknown_config_keys, parse_config,
-};
+use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
 use crate::output::{TITLE, TerminalSafeJson, one_line, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use eyre::{Result, WrapErr, eyre};
+use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs;
-use std::io::{self, ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io::{self, Read, Write};
+use std::path::Path;
 
+mod context;
 mod listing;
+pub use context::RunContext;
+pub(crate) use context::load_config;
 pub use listing::{ListOptions, run_list, run_search};
 
 /// Replaces a `-` value with the contents of standard input. Other values pass through.
@@ -143,88 +143,6 @@ impl<'a> TaskObject<'a> {
             blocking,
             body: Some(&node.body),
             path: display_path_from(current_dir, &node.path),
-        }
-    }
-}
-
-/// Resolved runtime configuration and paths for command execution.
-pub struct RunContext {
-    /// The directory that pebble runs in, after `-C`. Output paths are relative to this.
-    pub current_dir: PathBuf,
-    pub project_root: Option<PathBuf>,
-    pub config: Config,
-    /// Keys in the config file that were ignored. Only `pebble check` reports them.
-    pub unknown_config_keys: Vec<UnknownConfigKey>,
-    pub tasks_dir: PathBuf,
-    pub json: bool,
-}
-
-impl RunContext {
-    /// Load configuration and resolve paths based on CLI overrides and the current directory.
-    pub fn load(
-        current_dir: PathBuf,
-        cli_dir_override: Option<PathBuf>,
-        cli_config_override: Option<PathBuf>,
-        json: bool,
-    ) -> Result<Self> {
-        let project_root = find_project_root(&current_dir);
-
-        let is_explicit = cli_config_override.is_some();
-        let config_path = cli_config_override.unwrap_or_else(|| {
-            project_root
-                .as_ref()
-                .map(|r| r.join(".pebble").join("config.toml"))
-                .unwrap_or_else(|| PathBuf::from(".pebble/config.toml"))
-        });
-        let load_error = || format!("Can't load config file '{}'", config_path.display());
-
-        let toml_str = match fs::read_to_string(&config_path) {
-            Ok(toml_str) => toml_str,
-            Err(e) if is_explicit => {
-                return Err(UsageError(format!(
-                    "{} (from --config or PEBBLE_CONFIG): {e}",
-                    load_error()
-                ))
-                .into());
-            }
-            // An empty config has the defaults.
-            Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e).wrap_err_with(load_error),
-        };
-        let config = parse_config(&toml_str).wrap_err_with(load_error)?;
-        let unknown_config_keys = find_unknown_config_keys(&config_path, &toml_str)?;
-
-        // Resolve tasks_dir
-        let tasks_dir = if let Some(dir_override) = cli_dir_override {
-            if dir_override.is_absolute() {
-                dir_override
-            } else {
-                current_dir.join(dir_override)
-            }
-        } else if let Some(root) = &project_root {
-            root.join(&config.tasks_dir)
-        } else {
-            current_dir.join(&config.tasks_dir)
-        };
-
-        Ok(Self {
-            current_dir,
-            project_root,
-            config,
-            unknown_config_keys,
-            tasks_dir,
-            json,
-        })
-    }
-
-    /// Ensure that we are in a valid project context (root exists or tasks dir exists).
-    pub fn ensure_project(&self) -> Result<()> {
-        if self.project_root.is_some() || self.tasks_dir.exists() {
-            Ok(())
-        } else {
-            Err(eyre!(
-                "No pebble project found. Run 'pebble init' to create one, or use '--dir' to specify a tasks directory."
-            ))
         }
     }
 }

@@ -49,6 +49,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 * **`--dir` Flag Resolution**: The `--dir <PATH>` flag can be used on any command to override `tasks-dir`.
     * If an absolute path is provided, it is used as-is.
     * If a relative path is provided, it is strictly resolved relative to the **user's current working directory (cwd)**.
+    * If nothing exists at the path, commands that use tasks fail with a usage error. For `pebble init`, the flag sets `tasks-dir` instead.
 * **Precedence**: `--dir` flag > `tasks-dir` in config > default `docs/pebble/`.
 
 > [!WARNING]
@@ -62,7 +63,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 ### Output Paths
 
-A task file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, and the human output of `add` and `show`.
+A task file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, `created` in `init --json`, and the human output of `init`, `add` and `show`.
 
 * `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`.
 * In the example above, the paths start with `../notes/`.
@@ -71,8 +72,8 @@ A task file path in command output is relative to the current directory, with `.
 
 * Every `*.md` file under `tasks-dir`, at any depth, is a task file and must load. Everything else is ignored, including files and directories whose name starts with a dot.
 * Symlinks under `tasks-dir` are never followed, so one named `*.md` is a task file that fails to load. `tasks-dir` itself, and the directories above it, may be symlinks.
-* Within `tasks-dir`, active tasks live in the `active/` peer subdirectory and archived tasks live in the `archive/` peer subdirectory. Both subdirectories are created lazily on first write (`pebble add`, reopening via `pebble update`, or `pebble archive`), while `pebble init` creates only `tasks-dir`.
-* If `tasks-dir` does not exist, commands fail with guidance to run `pebble init`. An existing empty `tasks-dir` succeeds with zero tasks.
+* Within `tasks-dir`, active tasks live in the `active/` peer subdirectory and archived tasks live in the `archive/` peer subdirectory. Both subdirectories are created lazily on first write (`pebble init`, `pebble add`, reopening via `pebble update`, or `pebble archive`).
+* If `tasks-dir` from the config does not exist, it holds no tasks, because Git doesn't keep empty directories. Commands that use tasks warn and carry on, `pebble add` creates it, and `pebble check` fails. Anything else at that path, such as a file or a dangling symlink, is an error.
 * Commands fail closed on any unreadable/non-UTF-8/unparseable `*.md` file, bad known-field data, or duplicate task `id` in files they load.
 * Tasks missing `created_at` remain loadable for normal commands and repair workflows; `pebble check` reports them as schema issues and `pebble check --fix` backfills `created_at`.
 * Unknown frontmatter keys are ignored and preserved by non-`check` commands (no warnings). `pebble check` reports them as findings and exits non-zero. `pebble check --fix` reports them as findings without removing them.
@@ -173,13 +174,15 @@ Field shape, presence, ordering, and naming in `help-json` output **may change b
 ## Repository Management
 
 ### `pebble init`
-Bootstraps the project environment.
+Creates a project in the current directory, or whatever an existing project there is missing: the config file, `.pebble/AGENTS.md` and a first task. It never changes what is there, so it is safe to run again.
 * **Inputs**:
     * `--issue-prefix <PREFIX>` (sets initial prefix)
     * `--dir <PATH>` (sets initial tasks-dir; must be a relative path, otherwise fails)
+    * If the project already has a config file, `init` uses its settings and ignores these flags with a warning. The same goes for a file named with `--config` or `PEBBLE_CONFIG`, in which case `init` doesn't create `.pebble/config.toml`.
+* **First task**: if the project has no tasks yet, `init` adds one titled "Initialize pebble" that is already `done`, so that `tasks-dir` isn't empty and Git keeps it.
 * **Outputs**:
-    * **Human**: Success message to `stderr`.
-    * **JSON (`--json`)**: `{"status": "success", "project_root": "...", "tasks_dir": "...", "issue_prefix": "..."}` to `stdout`.
+    * **Human**: What happened and each created file, to `stderr`.
+    * **JSON (`--json`)**: `{"status": "success", "project_root": "...", "tasks_dir": "...", "issue_prefix": "...", "created": ["<path>", ...]}` to `stdout`. See [Output Paths](#output-paths).
 * **`.pebble/AGENTS.md`**: holds the key rules for agents. Pebble never edits the file after `init`.
 
 ### `pebble guide`
@@ -296,6 +299,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 * **Checks Performed**:
     * **File & Frontmatter Loading**: every task file must be readable UTF-8 with valid frontmatter and non-blank required fields.
     * **Unknown Config Keys** (`unknown_config_key`): reports keys in the config file that pebble doesn't know.
+    * **Missing Tasks Directory** (`missing_tasks_dir`): reports that `tasks-dir` does not exist. `--fix` doesn't create it.
     * **Missing Required Keys**: reports tasks missing required schema keys such as `created_at`.
     * **Unknown Frontmatter Keys**: reports keys not recognized by the schema.
     * **Duplicate Task IDs**: reports every file declaring a duplicated `id` without hiding other findings in those files or triggering false dangling-need findings in dependents.
@@ -317,6 +321,7 @@ Read-only strict verification tool by default. With `--fix`, applies safe determ
 ## Output Semantics
 
 * Human output should be readable and may emit diagnostics to `stderr`.
+* A warning goes to `stderr`, also with `--json`, and doesn't change the exit code. Problems that CI should notice are `pebble check` findings, with or without a warning.
 * Structured output must never be mixed with diagnostics.
 * Commands that return structured data:
     * `list`, `next`, `search` => `{"tasks": [<TaskObject>, ...]}`

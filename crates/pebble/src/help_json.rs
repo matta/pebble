@@ -104,7 +104,8 @@ fn help_json_output_schema(command_name: &str, subcommand_name: Option<&str>) ->
             "status": "string",
             "project_root": "string",
             "tasks_dir": "string",
-            "issue_prefix": "string"
+            "issue_prefix": "string",
+            "created": ["string"]
         }),
         ("config", Some("get")) => json!({ "key": "string", "value": "string" }),
         ("list" | "search", None) => {

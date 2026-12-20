@@ -54,7 +54,7 @@ impl TaskGraph {
     ///
     /// # Errors
     ///
-    /// Returns an error if `tasks_dir` does not exist or is not a directory, if any `*.md` file
+    /// Returns an error if `tasks_dir` is something other than a directory, if any `*.md` file
     /// cannot be read or parsed, or if duplicate task IDs are found across files.
     pub fn load_from_dir(tasks_dir: &Path) -> Result<Self> {
         let scan = scan_tasks_dir(tasks_dir)?;

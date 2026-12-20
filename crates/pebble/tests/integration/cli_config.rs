@@ -211,14 +211,12 @@ fn test_check_names_unknown_config_key_when_tasks_dir_is_missing() {
         let output = run(&env, args);
         assert_eq!(output.status.code(), Some(1), "{args:?}");
         let stderr = stderr(&output);
-        let (error, notes) = stderr
-            .split_once("does not exist")
-            .expect("stderr should say that the tasks directory is missing");
-        assert!(!error.contains("task-dir"), "{args:?}: {stderr}");
-        assert!(
-            notes.contains(".pebble/config.toml:1: Unknown config key: 'task-dir'"),
-            "{args:?}: {stderr}"
-        );
+        for expected in [
+            ".pebble/config.toml:1: Unknown config key: 'task-dir'",
+            "docs/pebble: Tasks directory does not exist",
+        ] {
+            assert!(stderr.contains(expected), "{args:?}: {stderr}");
+        }
     }
 }
 

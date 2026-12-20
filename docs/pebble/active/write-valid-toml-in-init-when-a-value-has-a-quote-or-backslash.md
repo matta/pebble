@@ -9,7 +9,7 @@ tags:
 
 ## Problem
 
-`run_init` in `crates/pebble/src/commands_write.rs` builds `config.toml` with `format!`, so a quote in `--issue-prefix` or `--dir` makes a file that pebble can't read. Seen at 6e28134:
+`config_toml` in `crates/pebble/src/commands_init.rs` builds `config.toml` with `format!`, so a quote in `--issue-prefix` or `--dir` makes a file that pebble can't read. Seen at 6e28134:
 
     $ pebble init --issue-prefix 'a"b'
     Initialized Pebble repository in /tmp/x

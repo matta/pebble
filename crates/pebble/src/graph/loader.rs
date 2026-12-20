@@ -1,6 +1,7 @@
 use crate::models::TaskNode;
 use crate::output::one_line;
 use crate::parser::parse_task_file_detailed;
+use crate::task_io::is_missing;
 use eyre::{Report, Result, eyre};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -20,7 +21,7 @@ pub(crate) struct TaskLoadError {
 }
 
 /// Complete scan result of `tasks-dir`, preserving both parsed tasks and load errors.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct TaskDirScan {
     /// Number of task files found, whether or not they parsed. `check` reports this as the number
     /// of files it checked.
@@ -180,19 +181,17 @@ fn scan_dir_recursive(
 
 /// Scans `tasks_dir` recursively and parses every `*.md` file without silently skipping failures.
 ///
+/// A missing `tasks_dir` holds no tasks, because git doesn't keep empty directories.
+///
 /// `tasks_dir` may itself be hidden or a symlink. The rules for those cover only what is in it.
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks_dir` does not exist (with guidance to run `pebble init`) or is not
-/// a directory. Per-file and subdirectory read/parse failures are returned inside
-/// [`TaskDirScan::errors`].
+/// Returns an error if `tasks_dir` is something other than a directory. Per-file and subdirectory
+/// read/parse failures are returned inside [`TaskDirScan::errors`].
 pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
-    if !tasks_dir.exists() {
-        return Err(eyre!(
-            "Tasks directory '{}' does not exist. Run 'pebble init' to initialize this project.",
-            tasks_dir.display()
-        ));
+    if is_missing(tasks_dir) {
+        return Ok(TaskDirScan::default());
     }
     if !tasks_dir.is_dir() {
         return Err(eyre!(

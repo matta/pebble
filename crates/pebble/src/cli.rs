@@ -268,15 +268,15 @@ pub enum Commands {
     },
     #[command(
         about = "Initialize a Pebble project.",
-        long_about = "Bootstrap .pebble config and tasks root directory in the current directory (`active/` and `archive/` are created lazily on demand). Also writes the key workflow rules to .pebble/AGENTS.md; `pebble guide` has the rest. All paths in config must be relative to project root.",
+        long_about = "Create a project in the current directory: .pebble/config.toml, the key workflow rules in .pebble/AGENTS.md (`pebble guide` has the rest), and a first task. In an existing project, create only what is missing, such as a tasks directory that git dropped for being empty, and never change what is there.",
         after_help = "Examples:\n  pebble init\n  pebble init --issue-prefix PROJ --dir tasks"
     )]
     /// Initialize a new Pebble project.
     Init {
-        /// Initial issue-prefix for generated IDs.
+        /// Initial issue-prefix for generated IDs. Ignored if there is a config file.
         #[arg(long, value_name = "PREFIX")]
         issue_prefix: Option<String>,
-        /// Initial tasks-dir relative to project root.
+        /// Initial tasks-dir relative to project root. Ignored if there is a config file.
         #[arg(long, value_name = "RELATIVE_PATH")]
         dir: Option<PathBuf>,
     },

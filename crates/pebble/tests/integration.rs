@@ -21,6 +21,7 @@ mod integration {
     mod cli_layout;
     mod cli_list_filters;
     mod cli_list_sort;
+    mod cli_missing_tasks_dir;
     mod cli_mutation_semantics;
     mod cli_next;
     mod cli_paths;

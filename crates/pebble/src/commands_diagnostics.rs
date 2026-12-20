@@ -4,7 +4,7 @@ use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::TaskNode;
 use crate::output::{one_line, stderr, stdout};
-use crate::task_io::{TaskLocation, classify_task_location};
+use crate::task_io::{TaskLocation, classify_task_location, is_missing};
 use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -77,7 +77,7 @@ pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) -> io::Result
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is missing or not a directory, JSON serialization fails,
+/// Returns an error if `tasks-dir` is something other than a directory, JSON serialization fails,
 /// or any diagnostic finding is present.
 pub fn run_check(ctx: &RunContext) -> Result<()> {
     let report = collect_diagnostics(ctx)?;
@@ -115,21 +115,6 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
     Ok(ok)
 }
 
-/// Scans `tasks-dir` for `pebble check`.
-///
-/// # Errors
-///
-/// Returns an error if `tasks-dir` does not exist or is not a directory. It also names any
-/// unknown config keys, because a misspelled `tasks-dir` is a likely cause.
-pub(crate) fn scan_for_check(ctx: &RunContext) -> Result<TaskDirScan> {
-    scan_tasks_dir(&ctx.tasks_dir).map_err(|err| {
-        ctx.unknown_config_keys.iter().fold(err, |err, unknown| {
-            let note = one_line(unknown_config_key_diagnostic(ctx, unknown));
-            eyre!("{err}\nNote: {note}")
-        })
-    })
-}
-
 fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -> DiagnosticError {
     DiagnosticError {
         file: display_rel_path(&ctx.current_dir, &unknown.file),
@@ -139,7 +124,7 @@ fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -
     }
 }
 
-/// Collects diagnostic findings for the config file and, in two stages, across `tasks-dir`.
+/// Collects diagnostic findings for the config file, a missing `tasks-dir` and, in two stages, across `tasks-dir`.
 ///
 /// Stage 1 scans and parses every `*.md` file and validates per-file schema, location, and
 /// duplicate-ID invariants. If any file fails to load or parse in Stage 1, Stage 2 (dangling
@@ -147,9 +132,9 @@ fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` does not exist or is not a directory.
+/// Returns an error if `tasks-dir` is something other than a directory.
 pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
-    let scan = scan_for_check(ctx)?;
+    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
     let detected = scan.detected;
     let parsed = scan.parsed;
     let mut errors: Vec<DiagnosticError> = ctx
@@ -157,6 +142,14 @@ pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport>
         .iter()
         .map(|unknown| unknown_config_key_diagnostic(ctx, unknown))
         .collect();
+    if is_missing(&ctx.tasks_dir) {
+        errors.push(DiagnosticError {
+            file: display_rel_path(&ctx.current_dir, &ctx.tasks_dir),
+            line: None,
+            message: format!("Tasks directory does not exist. {}", ctx.init_hint()),
+            code: Some("missing_tasks_dir".to_string()),
+        });
+    }
 
     collect_stage1_diagnostics(&scan, ctx, &mut errors);
 

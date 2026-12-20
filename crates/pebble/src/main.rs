@@ -13,7 +13,8 @@ use pebble::commands_archive::run_archive;
 use pebble::commands_diagnostics;
 use pebble::commands_fix::run_fix;
 use pebble::commands_guide::run_guide;
-use pebble::commands_write::{RunUpdateInput, run_init, run_update};
+use pebble::commands_init::{RunInitInput, run_init};
+use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::help_json::help_json_schema;
 use pebble::models::{NotFoundError, UsageError};
 use pebble::output::{ERROR, stderr};
@@ -48,6 +49,7 @@ fn prepare_dispatch_command(
     current_dir: &Path,
     command: Commands,
     global_dir: Option<PathBuf>,
+    config_file: Option<&PathBuf>,
     json: bool,
 ) -> Result<Option<DispatchCommand>> {
     match command {
@@ -60,12 +62,12 @@ fn prepare_dispatch_command(
             Ok(None)
         }
         Commands::Init { issue_prefix, dir } => {
-            run_init(
-                current_dir.to_path_buf(),
-                global_dir.or(dir),
+            let input = RunInitInput {
                 issue_prefix,
-                json,
-            )?;
+                dir: global_dir.or(dir),
+                config_file: config_file.cloned(),
+            };
+            run_init(current_dir, input, json)?;
             Ok(None)
         }
         cmd => Ok(Some(to_dispatch_command(cmd))),
@@ -246,9 +248,13 @@ fn run() -> Result<()> {
 
     let current_dir = env::current_dir()?;
 
-    if let Some(command) =
-        prepare_dispatch_command(&current_dir, cli.command, cli.dir.clone(), cli.json)?
-    {
+    if let Some(command) = prepare_dispatch_command(
+        &current_dir,
+        cli.command,
+        cli.dir.clone(),
+        cli.config.as_ref(),
+        cli.json,
+    )? {
         let ctx = RunContext::load(current_dir, cli.dir.clone(), cli.config, cli.json)?;
         dispatch_command(&ctx, command)
     } else {
@@ -264,8 +270,12 @@ fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> Result<()> {
         | DispatchCommand::Search { .. }
         | DispatchCommand::Update(_)
         | DispatchCommand::Archive
-        | DispatchCommand::Show { .. }
-        | DispatchCommand::Check { .. } => {
+        | DispatchCommand::Show { .. } => {
+            ctx.ensure_project()?;
+            ctx.warn_if_tasks_dir_is_missing();
+        }
+        DispatchCommand::Check { .. } => {
+            // Reports a missing tasks directory as a finding instead.
             ctx.ensure_project()?;
         }
         DispatchCommand::ConfigGet { .. } => {

@@ -58,18 +58,14 @@ fn test_scan_empty_tasks_dir_succeeds_with_zero_counts() -> Result<()> {
 }
 
 #[test]
-fn test_scan_missing_tasks_dir_fails_with_init_guidance() -> Result<()> {
+fn test_scan_missing_tasks_dir_is_empty() -> Result<()> {
     let temp = tempdir()?;
     let missing = temp.path().join("does-not-exist");
 
-    let Err(err) = scan_tasks_dir(&missing) else {
-        panic!("Missing tasks-dir must fail");
-    };
-    assert!(
-        err.to_string().contains("pebble init"),
-        "Error should mention pebble init, got: {err}"
-    );
-    assert!(TaskGraph::load_from_dir(&missing).is_err());
+    let scan = scan_tasks_dir(&missing)?;
+    assert_eq!((scan.detected, scan.parsed), (0, 0));
+    assert!(scan.errors.is_empty());
+    assert!(TaskGraph::load_from_dir(&missing)?.nodes.is_empty());
     Ok(())
 }
 

@@ -28,6 +28,13 @@ pub fn stderr() -> Output<anstream::Stderr> {
     Output(anstream::stderr())
 }
 
+/// Prints a warning on one line.
+///
+/// If standard error can't be written to, the command still goes on.
+pub fn warn(message: impl Display) {
+    let _ = writeln!(stderr(), "Warning: {}", one_line(message));
+}
+
 impl<W: Write> Output<W> {
     /// Makes `write!` and `writeln!` work on this type.
     pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {

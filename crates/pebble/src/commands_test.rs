@@ -72,6 +72,7 @@ fn test_init_and_add() {
         },
         unknown_config_keys: Vec::new(),
         tasks_dir: current_dir.join("docs/pebble"),
+        is_tasks_dir_from_flag: false,
         json: false,
     };
 
@@ -155,6 +156,7 @@ fn test_add_slug_filename() {
         },
         unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
+        is_tasks_dir_from_flag: false,
         json: false,
     };
 
@@ -226,6 +228,7 @@ fn test_add_writes_yaml_frontmatter() {
         },
         unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
+        is_tasks_dir_from_flag: false,
         json: false,
     };
 
@@ -259,6 +262,7 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
         },
         unknown_config_keys: Vec::new(),
         tasks_dir: tasks_dir.clone(),
+        is_tasks_dir_from_flag: false,
         json: false,
     };
 
