@@ -134,7 +134,7 @@ fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -
     DiagnosticError {
         file: display_rel_path(&ctx.current_dir, &unknown.file),
         line: Some(unknown.line),
-        message: format!("Unknown config key: '{}'", unknown.key.escape_debug()),
+        message: format!("Unknown config key: '{}'", unknown.key),
         code: Some("unknown_config_key".to_string()),
     }
 }
@@ -283,7 +283,7 @@ fn check_node_stage1_diagnostics(
         errors.push(DiagnosticError {
             file: rel_path.clone(),
             line: None,
-            message: format!("Unknown frontmatter key: '{}'", key.escape_debug()),
+            message: format!("Unknown frontmatter key: '{key}'"),
             code: Some("unknown_key".to_string()),
         });
     }

@@ -238,13 +238,30 @@ fn test_check_escapes_control_characters_in_unknown_keys() {
 
     let stderr = stderr(&output);
     assert!(
-        stderr.contains(r"Unknown config key: 'a\u{1b}[2K\nfake line'"),
+        stderr.contains("Unknown config key: 'a␛[2K␊fake line'"),
         "{stderr:?}"
     );
     assert!(
-        stderr.contains(r"Unknown frontmatter key: 'b\u{1b}[2K\nfake line'"),
+        stderr.contains("Unknown frontmatter key: 'b␛[2K␊fake line'"),
         "{stderr:?}"
     );
+
+    // JSON has the real keys.
+    let output = run(&env, &["check", "--json"]);
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("output should be JSON");
+    let messages: Vec<&str> = json["errors"]
+        .as_array()
+        .expect("errors should be an array")
+        .iter()
+        .filter_map(|error| error["message"].as_str())
+        .collect();
+    for expected in [
+        "Unknown config key: 'a\u{1b}[2K\nfake line'",
+        "Unknown frontmatter key: 'b\u{1b}[2K\nfake line'",
+    ] {
+        assert!(messages.contains(&expected), "{expected:?}: {messages:?}");
+    }
 }
 
 #[test]

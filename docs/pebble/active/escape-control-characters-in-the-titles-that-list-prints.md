@@ -139,6 +139,6 @@ The same habit of pasting values into text, on the input side. Not filed as a ta
 - [x] Add the writer, in `output.rs`
 - [x] Print all text from commands through it
 - [x] Print errors through it, and replace `color-eyre`
-- [ ] Make `check --json` report unknown keys without double escaping
+- [x] Make `check --json` report unknown keys without double escaping
 - [ ] Turn on the Clippy lints
 - [ ] Specify the escaping in `docs/cli-contract.md`
