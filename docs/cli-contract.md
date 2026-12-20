@@ -111,7 +111,7 @@ CI and local installs should use the same revision. Otherwise `pebble check` in 
 
 Most commands emitting JSON will return either a single `TaskObject` or a list of them.
 A `TaskObject` includes:
-* **Basic Fields**: `id`, `title`, `status`, `priority` (optional), `created_at`, `modified_at` (optional), `resolved_at` (optional), `needs` (array), `tags` (array).
+* **Basic Fields**: `id`, `title`, `status`, `priority`, `created_at`, `modified_at`, `resolved_at`, `needs` (array), `tags` (array). A priority or date that isn't set is `null`.
 * **Computed Fields**: `is_ready` (boolean), `blocked_by` (array of ID strings), `blocking` (array of ID strings — direct non-terminal dependents whose `needs` include this task).
 * **Content & Location**: `body` (raw Markdown content string; see [Bodies in JSON](#bodies-in-json)), `path` (file path; see [Output Paths](#output-paths)).
 

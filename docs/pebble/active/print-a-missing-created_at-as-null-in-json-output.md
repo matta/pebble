@@ -1,8 +1,10 @@
 ---
 id: pebl-2lw3ak5m8gu
 title: Print a missing created_at as null in JSON output
-status: todo
+status: done
 created_at: 2026-12-20T10:56:13.368640+00:00
+modified_at: 2026-12-20T13:10:06.177284+00:00
+resolved_at: 2026-12-20T13:10:06.177258+00:00
 tags:
   - cli
   - bug
@@ -18,11 +20,9 @@ Reproduced at `b17e122`, and older than that, on a file with only `id`, `title` 
 
 `TaskObject::from_node` in `crates/pebble/src/commands.rs` calls `unwrap_or_default()` on the formatted date. Every command that prints a `TaskObject` is affected.
 
-## Suggested fix
+## Decision
 
-Suggested by Claude, not decided: make `TaskObject::created_at` an `Option<String>`, like `modified_at`, and say in `docs/cli-contract.md` that it can be `null`.
-
-`pebl-lds1hnlok6p` makes a missing `modified_at` fall back to `created_at` in the JSON. With both missing, that should give `null` too.
+Made by the user on 2026-12-20: print `null`, as for the other dates. `TaskObject::created_at` is now an `Option<String>`, and `docs/cli-contract.md` says that a priority or date that isn't set is `null`.
 
 ## How to verify
 

@@ -67,7 +67,7 @@ pub struct TaskObject<'a> {
     pub title: &'a str,
     pub status: TaskStatus,
     pub priority: Option<Priority>,
-    pub created_at: String,
+    pub created_at: Option<String>,
     pub modified_at: Option<String>,
     pub resolved_at: Option<String>,
     pub needs: &'a Vec<String>,
@@ -93,11 +93,7 @@ impl<'a> TaskObject<'a> {
             title: &node.frontmatter.title,
             status: node.frontmatter.status,
             priority: node.frontmatter.priority,
-            created_at: node
-                .frontmatter
-                .created_at
-                .map(|dt| dt.to_rfc3339())
-                .unwrap_or_default(),
+            created_at: node.frontmatter.created_at.map(|dt| dt.to_rfc3339()),
             modified_at: node
                 .frontmatter
                 .modified_at
