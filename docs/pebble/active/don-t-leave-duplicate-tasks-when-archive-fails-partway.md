@@ -29,6 +29,6 @@ Tasks archived before the failure stay archived, but with `--json` nothing is pr
 
 Approved by the user on 2026-12-20:
 
-- This drops a protection that 4629659 added. `move_file` looks for a free name and then renames, so a file created under that name in between would be overwritten. `update` already accepts that. The hard link prevented it, but needed the second step that could leave duplicates. The security bot that reported the race (#285, #345) called it a vulnerability, but exploiting it takes write access to the tasks, which is already enough to change or delete them. A comment on `move_file` explains the choice.
+- This drops the protection against overwriting that the hard link gave. It was added in #345 (commit 4629659), which replaced a security bot's #285. `move_file` looks for a free name and then renames, so a file created under that name in between would be overwritten. `update` already accepts that. The hard link prevented that, but needed the second step that could leave duplicates. The bot called the race a vulnerability, but exploiting it takes write access to the tasks, which is already enough to change or delete them. A comment on `move_file` explains the choice.
 - It also drops the copy that was used if `archive/` is on another filesystem. `archive` now fails there, and changes nothing.
 - `docs/cli-contract.md` doesn't promise the output after a failure, because new promises need the user's approval.
