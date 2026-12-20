@@ -28,7 +28,7 @@ jobs:
       - name: Install tools
         uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
         with:
-          tool: cargo-binstall,just
+          tool: cargo-binstall,just,uv
 
       - name: Configure Git
         run: |
@@ -41,3 +41,6 @@ jobs:
 
       - name: Unit Tests
         run: just test
+
+      - name: Land Script Tests
+        run: just test-land
