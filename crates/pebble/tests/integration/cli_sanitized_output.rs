@@ -147,11 +147,7 @@ fn test_load_failure_is_one_line_per_hostile_file() -> Result<()> {
     }
 
     let args = &["list"];
-    let output = env
-        .pebble()
-        .env_remove("RUST_BACKTRACE")
-        .args(args)
-        .output()?;
+    let output = env.pebble().args(args).output()?;
 
     let text = assert_sanitized(args, &output);
     // The heading, two files that don't load, and one duplicate ID.

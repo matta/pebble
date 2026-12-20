@@ -1,5 +1,5 @@
+use super::support::pebble;
 use anyhow::{Context, Result};
-use assert_cmd::cargo_bin;
 use std::path::Path;
 use std::process::Command;
 
@@ -32,7 +32,7 @@ fn version_names_the_git_revision() -> Result<()> {
     };
 
     for flag in ["--version", "-V"] {
-        let output = Command::new(cargo_bin!()).arg(flag).output()?;
+        let output = pebble().arg(flag).output()?;
         assert!(output.status.success());
         assert_eq!(String::from_utf8(output.stdout)?, expected);
     }

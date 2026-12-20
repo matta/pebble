@@ -1,18 +1,16 @@
 //! Validation of `issue-prefix` in `init`, `add`, `check`, and read commands.
 
-use super::support::{TaskBuilder, TestEnv, setup_test_env};
+use super::support::{TaskBuilder, TestEnv, pebble, setup_test_env};
 use anyhow::{Context, Result};
 use assert_cmd::Command;
-use assert_cmd::cargo_bin;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
 use std::process::Output;
 
 fn run_init(dir: &Path, args: &[&str]) -> Result<Output> {
-    Ok(Command::new(cargo_bin!())
+    Ok(Command::from_std(pebble())
         .current_dir(dir)
-        .env_remove("PEBBLE_CONFIG")
         .args(args)
         .output()?)
 }

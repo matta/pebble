@@ -4,7 +4,29 @@
 use assert_cmd::{Command, cargo_bin};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 use tempfile::TempDir;
+
+/// Returns a command that runs pebble, with [`remove_env_vars_that_change_output`] applied.
+pub fn pebble() -> process::Command {
+    let mut cmd = process::Command::new(cargo_bin!());
+    remove_env_vars_that_change_output(&mut cmd);
+    cmd
+}
+
+/// Removes the environment variables that change what pebble prints (color, backtraces and the
+/// config file) from `cmd`, so that the caller's environment can't change test results.
+pub fn remove_env_vars_that_change_output(cmd: &mut process::Command) -> &mut process::Command {
+    for name in [
+        "CLICOLOR_FORCE",
+        "NO_COLOR",
+        "PEBBLE_CONFIG",
+        "RUST_BACKTRACE",
+    ] {
+        cmd.env_remove(name);
+    }
+    cmd
+}
 
 /// Temp Pebble workspace with an initialized config and tasks directory.
 pub struct TestEnv {
@@ -16,14 +38,11 @@ pub struct TestEnv {
 }
 
 impl TestEnv {
-    /// Returns a command that runs pebble in the workspace, without color or backtraces.
+    /// Returns [`pebble()`] in the workspace.
     pub fn pebble(&self) -> Command {
-        let mut cmd = Command::new(cargo_bin!());
+        let mut cmd = pebble();
         cmd.current_dir(&self.root);
-        for name in ["CLICOLOR_FORCE", "NO_COLOR", "RUST_BACKTRACE"] {
-            cmd.env_remove(name);
-        }
-        cmd
+        Command::from_std(cmd)
     }
 }
 
@@ -166,5 +185,23 @@ impl<'a> TaskBuilder<'a> {
         };
         fs::write(tasks_dir.join(format!("{}.md", self.id)), content)
             .expect("task file should be written");
+    }
+}
+
+#[test]
+fn test_pebble_removes_env_vars_that_change_output() {
+    let cmd = pebble();
+    let removed: Vec<_> = cmd
+        .get_envs()
+        .filter(|(_, value)| value.is_none())
+        .map(|(name, _)| name)
+        .collect();
+    for name in [
+        "CLICOLOR_FORCE",
+        "NO_COLOR",
+        "PEBBLE_CONFIG",
+        "RUST_BACKTRACE",
+    ] {
+        assert!(removed.contains(&name.as_ref()), "{name} should be cleared");
     }
 }

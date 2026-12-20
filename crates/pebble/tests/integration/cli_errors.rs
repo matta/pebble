@@ -1,10 +1,8 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
-use super::support::{setup_test_env, write_task_with_id};
+use super::support::{pebble, setup_test_env, write_task_with_id};
 use anyhow::Result;
-use assert_cmd::cargo_bin;
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn test_show_json_missing_id_reports_error_on_stderr() {
@@ -85,7 +83,7 @@ fn test_list_fails_when_no_project_found() {
     let temp = tempfile::tempdir().expect("Failed to create temp dir");
     let root = temp.path();
 
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .current_dir(root)
         .args(["list"])
         .output()
@@ -101,7 +99,7 @@ fn test_add_fails_when_no_project_found() {
     let temp = tempfile::tempdir().expect("Failed to create temp dir");
     let root = temp.path();
 
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .current_dir(root)
         .args(["add", "New Task"])
         .output()
@@ -173,7 +171,7 @@ fn test_update_missing_id_is_runtime_error() {
 
 #[test]
 fn test_search_missing_query_is_usage_error() {
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .args(["search"])
         .output()
         .expect("pebble command should execute successfully");
@@ -185,7 +183,7 @@ fn test_search_missing_query_is_usage_error() {
 
 #[test]
 fn test_show_missing_id_arg_is_usage_error() {
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .args(["show"])
         .output()
         .expect("pebble command should execute successfully");
@@ -199,7 +197,7 @@ fn test_show_missing_id_arg_is_usage_error() {
 fn test_init_absolute_dir_is_usage_error() {
     let temp = tempfile::tempdir().expect("Failed to create temp dir");
 
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .current_dir(temp.path())
         .args(["init", "--dir", "/absolute/path"])
         .output()
@@ -225,7 +223,7 @@ fn test_guessed_subcommands_suggest_right_command() {
     ];
 
     for (args, expected_suggestion) in cases {
-        let output = Command::new(cargo_bin!())
+        let output = pebble()
             .args(*args)
             .output()
             .expect("pebble command should execute successfully");
@@ -253,7 +251,7 @@ fn test_guessed_subcommands_suggest_right_command() {
 
 #[test]
 fn test_issue_subcommand_has_no_suggestion() {
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .args(["issue"])
         .output()
         .expect("pebble command should execute successfully");
@@ -273,7 +271,7 @@ fn test_issue_subcommand_has_no_suggestion() {
 
 #[test]
 fn test_global_flag_value_named_done_does_not_steal_suggestion() {
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .args(["--dir", "done", "ready"])
         .output()
         .expect("pebble command should execute successfully");

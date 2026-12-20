@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
-use super::support::setup_test_env;
+use super::support::{pebble, remove_env_vars_that_change_output, setup_test_env};
 use assert_cmd::cargo_bin;
 use serde_json::Value;
 use std::process::Command;
@@ -13,7 +13,7 @@ const STDIN_FLAGS: [(&str, &str); 3] = [
 ];
 
 fn pebble_stdout(args: &[&str]) -> String {
-    let output = Command::new(cargo_bin!())
+    let output = pebble()
         .args(args)
         .output()
         .expect("pebble command should execute successfully");
@@ -96,7 +96,7 @@ fn test_help_heredoc_examples_preserve_shell_metacharacters() {
         let script = format!("PATH=\"$BIN_DIR:$PATH\"\n{}\n", example[..=end].join("\n"))
             .replace("PEBL-1", target_id)
             .replace("<<'EOF'", "--json <<'EOF'");
-        let output = Command::new("sh")
+        let output = remove_env_vars_that_change_output(&mut Command::new("sh"))
             .args(["-c", &script])
             .env("BIN_DIR", bin_dir)
             .current_dir(&env.root)

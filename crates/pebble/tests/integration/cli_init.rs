@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
+use super::support;
 use assert_cmd::Command;
-use assert_cmd::cargo_bin;
 use pebble::commands_guide::KEY_RULES;
 use serde_json::{Value, json};
 use std::fs;
@@ -17,7 +17,7 @@ fn test_init_generates_useful_agents_md() {
     let temp = tempfile::tempdir().expect("temp directory should be created");
     let root = temp.path();
 
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = Command::from_std(support::pebble());
     cmd.current_dir(root).args(["init"]).assert().success();
 
     let agents_content =
@@ -50,7 +50,7 @@ fn test_init_path_traversal_prevention() {
 
     // Try to init inside 'project' but point tasks dir to '../outside'
     // 'outside' would be a sibling of 'project', i.e. directly under 'root'.
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = Command::from_std(support::pebble());
     let output = cmd
         .current_dir(&subdir)
         .args(["init", "--dir", "../outside"])
@@ -83,9 +83,8 @@ fn test_init_path_traversal_prevention() {
 }
 
 fn pebble(dir: &Path, args: &[&str]) -> Output {
-    Command::new(cargo_bin!())
+    Command::from_std(support::pebble())
         .current_dir(dir)
-        .env_remove("PEBBLE_CONFIG")
         .args(args)
         .output()
         .expect("pebble should run")
@@ -282,9 +281,8 @@ fn test_init_rejects_non_utf8_dir_without_writing() {
 
     let (_temp, root) = temp_root();
     let bad_dir = OsStr::from_bytes(b"tasks-\xff");
-    let output = Command::new(cargo_bin!())
+    let output = Command::from_std(support::pebble())
         .current_dir(&root)
-        .env_remove("PEBBLE_CONFIG")
         .arg("init")
         .arg("--dir")
         .arg(bad_dir)

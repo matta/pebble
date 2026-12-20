@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
-use super::support::setup_test_env;
-use assert_cmd::{Command, cargo_bin};
+use super::support::{pebble, setup_test_env};
+use assert_cmd::Command;
 use pebble::commands_guide::KEY_RULES;
 use serde_json::Value;
 use std::fs;
@@ -11,7 +11,7 @@ const OLD_PEBBLE: &str = "## Update pebble";
 
 /// Runs `pebble guide` in `dir` and returns its stdout.
 fn guide(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new(cargo_bin!())
+    let output = Command::from_std(pebble())
         .current_dir(dir)
         .arg("guide")
         .args(args)
@@ -64,7 +64,7 @@ fn test_guide_has_no_suggestion_without_agents_md() {
 #[test]
 fn test_guide_has_no_suggestion_after_init() {
     let temp = tempfile::tempdir().expect("temp directory should be created");
-    Command::new(cargo_bin!())
+    Command::from_std(pebble())
         .current_dir(temp.path())
         .arg("init")
         .assert()

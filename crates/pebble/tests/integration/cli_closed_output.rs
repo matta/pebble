@@ -1,13 +1,12 @@
 //! What commands do when nobody reads their output.
 
 use super::cli_archive::write_resolved_task;
-use super::support::{TestEnv, setup_test_env, write_task_with_id};
+use super::support::{TestEnv, pebble, setup_test_env, write_task_with_id};
 use anyhow::Result;
-use assert_cmd::cargo_bin;
 use std::fs;
 use std::io;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 /// Which output a test closes.
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +19,7 @@ enum Closed {
 fn run_with_closed(root: &Path, args: &[&str], closed: Closed) -> Result<Output> {
     let (reader, writer) = io::pipe()?;
     drop(reader);
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = pebble();
     cmd.current_dir(root).args(args);
     match closed {
         Closed::Stdout => cmd.stdout(writer),

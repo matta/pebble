@@ -1,7 +1,6 @@
-use assert_cmd::cargo_bin;
+use super::support::pebble;
 use assert_cmd::prelude::*;
 use predicates::prelude::*;
-use std::process::Command;
 
 fn commands_section_rows(help_stdout: &str) -> Vec<&str> {
     let mut in_commands = false;
@@ -32,7 +31,7 @@ fn commands_section_rows(help_stdout: &str) -> Vec<&str> {
 
 #[test]
 fn test_help_output_contains_show() {
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = pebble();
     cmd.arg("--help")
         .assert()
         .success()
@@ -42,7 +41,7 @@ fn test_help_output_contains_show() {
 
 #[test]
 fn test_show_help_output_contains_path_only_flag() {
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = pebble();
     cmd.arg("show")
         .arg("--help")
         .assert()
@@ -55,7 +54,7 @@ fn test_show_help_output_contains_path_only_flag() {
 
 #[test]
 fn test_check_help_includes_fix_and_excludes_warn_only() {
-    let mut cmd = Command::new(cargo_bin!());
+    let mut cmd = pebble();
     cmd.arg("check")
         .arg("--help")
         .assert()
@@ -68,7 +67,7 @@ fn test_check_help_includes_fix_and_excludes_warn_only() {
 #[test]
 fn test_help_names_the_config_variable_without_its_value() {
     for args in [&["--help"][..], &["list", "--help"]] {
-        Command::new(cargo_bin!())
+        pebble()
             .env("PEBBLE_CONFIG", "value.toml")
             .args(args)
             .assert()
@@ -79,7 +78,7 @@ fn test_help_names_the_config_variable_without_its_value() {
 
 #[test]
 fn test_top_level_help_commands_have_one_line_summaries() {
-    let output = match Command::new(cargo_bin!()).arg("--help").output() {
+    let output = match pebble().arg("--help").output() {
         Ok(output) => output,
         Err(error) => panic!("pebble --help should execute: {error}"),
     };
@@ -106,10 +105,7 @@ fn test_top_level_help_commands_have_one_line_summaries() {
 
 #[test]
 fn test_config_help_commands_have_one_line_summaries() {
-    let output = match Command::new(cargo_bin!())
-        .args(["config", "--help"])
-        .output()
-    {
+    let output = match pebble().args(["config", "--help"]).output() {
         Ok(output) => output,
         Err(error) => panic!("pebble config --help should execute: {error}"),
     };
