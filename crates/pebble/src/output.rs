@@ -131,8 +131,8 @@ impl<W: Write> Styled<'_, W> {
 
 /// Compact JSON that also escapes what could control a terminal.
 ///
-/// JSON allows DEL, C1 and bidirectional controls unescaped, and `serde_json` leaves them so.
-/// As `\u` escapes they can't affect a terminal, and a parser still reads the same string.
+/// JSON allows DEL and C1 unescaped, and `serde_json` leaves them so. As `\u` escapes they
+/// can't affect a terminal, and a parser still reads the same string.
 pub struct TerminalSafeJson;
 
 impl Formatter for TerminalSafeJson {
@@ -141,7 +141,7 @@ impl Formatter for TerminalSafeJson {
         W: ?Sized + Write,
     {
         let mut rest = fragment;
-        while let Some((start, c)) = rest.char_indices().find(|&(_, c)| controls_terminal(c)) {
+        while let Some((start, c)) = rest.char_indices().find(|&(_, c)| c.is_control()) {
             writer.write_all(&rest.as_bytes()[..start])?;
             write!(writer, "\\u{:04x}", u32::from(c))?;
             rest = &rest[start + c.len_utf8()..];
@@ -181,21 +181,10 @@ fn visible(c: char) -> char {
             char::from_u32(0x2400 + u32::from(c)).unwrap_or(char::REPLACEMENT_CHARACTER)
         }
         '\u{7f}' => '␡',
-        _ if controls_terminal(c) => char::REPLACEMENT_CHARACTER,
+        // C1, which some terminals accept as one-character escape sequences.
+        _ if c.is_control() => char::REPLACEMENT_CHARACTER,
         _ => c,
     }
-}
-
-/// Returns whether `c` is a control character, or could reorder the text on a line.
-fn controls_terminal(c: char) -> bool {
-    // This includes C1, which some terminals accept as one-character escape sequences.
-    c.is_control()
-        || matches!(c,
-            '\u{061c}'
-            | '\u{200e}'
-            | '\u{200f}'
-            | '\u{202a}'..='\u{202e}'
-            | '\u{2066}'..='\u{2069}')
 }
 
 #[cfg(test)]
@@ -211,7 +200,6 @@ mod tests {
                 "nul␀ bell␇ backspace␈ delete␡",
             ),
             ("\u{9b}31m", "\u{fffd}31m"),
-            ("\u{202e}txt.exe\u{2069}", "\u{fffd}txt.exe\u{fffd}"),
             ("over\rwrite", "over␍write"),
             ("end\r", "end␍"),
         ] {
@@ -225,6 +213,9 @@ mod tests {
             "Don't \"quote\" \\ this",
             "line\n\ttabbed\r\nwindows\r\n",
             "naïve 日本語 👩‍💻 ␛",
+            "שלום\u{200f} (v2)",
+            // An override changes the order in which text is shown, but it can't control the terminal.
+            "\u{202e}txt.exe\u{202c}",
         ] {
             assert_eq!(sanitize(text), text);
         }
@@ -233,7 +224,9 @@ mod tests {
     #[test]
     fn one_line_shows_newlines_and_tabs() {
         assert_eq!(one_line("a\tb\r\nc\u{1b}"), "a␉b␍␊c␛");
-        assert_eq!(one_line("Don't change this"), "Don't change this");
+        for text in ["Don't change this", "שלום\u{200f} (v2)"] {
+            assert_eq!(one_line(text), text);
+        }
     }
 
     #[test]

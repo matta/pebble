@@ -100,7 +100,8 @@ fn test_emit_json_to_escapes_what_could_control_a_terminal() -> Result<()> {
     let mut buf = Vec::new();
     emit_json_to(&mut buf, &value)?;
 
-    let escaped = r#""a\u001bb\u007fc\u009bd\u202ee\u2069""#;
+    // Bidirectional controls only order the text, so they stay as they are.
+    let escaped = "\"a\\u001bb\\u007fc\\u009bd\u{202e}e\u{2069}\"";
     assert_eq!(
         String::from_utf8(buf.clone())?,
         format!("{{{escaped}:[{escaped}]}}\n")

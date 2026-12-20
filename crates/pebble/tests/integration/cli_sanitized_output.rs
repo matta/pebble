@@ -5,13 +5,13 @@ use anyhow::Result;
 use std::fs;
 use std::process::Output;
 
-/// Colors the text, then forges a line, then hides and reorders text.
-const HOSTILE: &str = "x\u{1b}[31m\nFORGED\rover\u{202e}";
+/// Colors the text, then forges a line, then overwrites it.
+const HOSTILE: &str = "x\u{1b}[31m\nFORGED\rover";
 /// The same, for a body, where a newline is allowed.
-const HOSTILE_BODY: &str = "x\u{1b}[31m\nbody\rover\u{202e}";
+const HOSTILE_BODY: &str = "x\u{1b}[31m\nbody\rover";
 
 /// `HOSTILE`, as it should look in output.
-const HOSTILE_SHOWN: &str = "x␛[31m␊FORGED␍over\u{fffd}";
+const HOSTILE_SHOWN: &str = "x␛[31m␊FORGED␍over";
 
 /// The ID of a closed task.
 const HOSTILE_DONE: &str = "done\u{1b}[31m\nFORGED";
@@ -45,7 +45,7 @@ fn assert_sanitized(args: &[&str], output: &Output) -> String {
     assert!(!text.is_empty(), "{args:?} should print something");
     for line in text.lines() {
         assert!(
-            !line.contains(|c: char| c.is_control() || c == '\u{202e}'),
+            !line.contains(char::is_control),
             "{args:?} printed a control character: {line:?}"
         );
         assert!(
@@ -187,9 +187,9 @@ fn test_show_path_only_prints_the_raw_path() -> Result<()> {
 #[test]
 fn test_json_escapes_hostile_text_but_keeps_its_value() -> Result<()> {
     // JSON encoders don't have to escape these, but they can control a terminal.
-    let id = "x\u{9b}31m\u{7f}\u{202e}";
+    let id = "x\u{9b}31m\u{7f}";
     // YAML doesn't allow them unescaped either.
-    let yaml_id = r"x\u009b31m\u007f\u202e";
+    let yaml_id = r"x\u009b31m\u007f";
     for args in [
         &["list", "--json"][..],
         &["next", "--json"],
@@ -218,9 +218,7 @@ fn test_json_escapes_hostile_text_but_keeps_its_value() -> Result<()> {
 
         let stdout = String::from_utf8(output.stdout)?;
         assert!(
-            !stdout
-                .trim_end()
-                .contains(|c: char| c.is_control() || c == '\u{202e}'),
+            !stdout.trim_end().contains(char::is_control),
             "{args:?} printed a control character: {stdout:?}"
         );
         let json: serde_json::Value = serde_json::from_str(&stdout)?;
@@ -260,7 +258,7 @@ fn test_hostile_issue_prefix_is_sanitized() -> Result<()> {
         .output()?;
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "x␛[31m\nFORGED␍over\u{fffd}\n"
+        "x␛[31m\nFORGED␍over\n"
     );
     Ok(())
 }
@@ -304,5 +302,39 @@ fn test_color_is_added_after_sanitizing() -> Result<()> {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Error:\u{1b}[0m Tasks"), "{stderr:?}");
     assert!(stderr.contains("x␛[31m"), "{stderr:?}");
+    Ok(())
+}
+
+#[test]
+fn test_bidirectional_controls_are_shown_as_they_are() -> Result<()> {
+    // The right-to-left mark keeps the "!" with the Hebrew word, and the isolate keeps "isolated"
+    // from changing the order of the text around it.
+    let text = "שלום!\u{200f} (v2) \u{2067}isolated\u{2069}";
+    let env = setup_test_env();
+    TaskBuilder::new("T-1")
+        .title(text)
+        .body(text)
+        .write(&env.tasks_dir);
+
+    let output = env.pebble().args(["list"]).output()?;
+    assert_eq!(
+        String::from_utf8(output.stdout)?,
+        format!("T-1 {text} (todo)\n")
+    );
+
+    let output = env.pebble().args(["show", "T-1"]).output()?;
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(
+        stdout.starts_with(&format!("Task: {text} (T-1)\n")),
+        "{stdout}"
+    );
+    assert!(stdout.ends_with(&format!("\n{text}\n")), "{stdout}");
+
+    let output = env.pebble().args(["list", "--json"]).output()?;
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(
+        stdout.contains(&format!("\"title\":\"{text}\"")),
+        "{stdout}"
+    );
     Ok(())
 }

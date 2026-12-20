@@ -11,7 +11,7 @@ This document specifies the Pebble command-line interface: commands, arguments, 
 
 Task files can hold anything, so text output shows their values safely:
 
-* Task data can't control the terminal, for example with escape sequences.
+* Task data can't control the terminal, for example with escape sequences. Control characters show as symbols, such as `␛`, or as `�` where there is no symbol. Other characters show as they are, including the marks that order right-to-left text, such as U+200F.
 * A task line or a `check` finding is always one line.
 * `show --path-only` prints the real path, so that scripts can open it.
 * JSON has the exact values. Text never shows anything that the `--json` output of the same command lacks.
