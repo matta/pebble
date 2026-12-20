@@ -42,4 +42,4 @@ For the user: which rule should the sort follow? The agent proposed this one, an
 
 ## Related
 
-Direct edits to a task file don't change `modified_at` either, so a task in active use can look stale. `pebl-96rg191tt2` has an idea for that. If both are done, they should agree on what "last touched" means.
+Direct edits to a task file don't change `modified_at` either, so a task in active use can look stale. Using git dates for that was considered and canceled in `pebl-96rg191tt2`, so this sort only has the frontmatter dates to go by.
