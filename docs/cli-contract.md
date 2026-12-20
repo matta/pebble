@@ -1,6 +1,6 @@
 # Pebble CLI Contract & Interface Layer
 
-This document defines the strict specification for the Pebble Command Line Interface, detailing input arguments, flags, expected JSON output shapes, and configuration validation. This functions as the Interface Layer contract.
+This document specifies the Pebble command-line interface: commands, arguments, JSON output and configuration. It covers what scripts, CI and stored data depend on. Where it is silent, the implementation may choose.
 
 ## Streams
 
