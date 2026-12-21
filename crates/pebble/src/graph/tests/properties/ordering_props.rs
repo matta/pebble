@@ -281,7 +281,7 @@ proptest! {
                 TaskStatus::done(),
                 Some(0),
                 Some(0),
-                vec![],
+                BTreeSet::new(),
             ),
         );
         let leaf_graph = TaskGraph::new(with_leaf);

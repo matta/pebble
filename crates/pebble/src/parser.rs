@@ -4,7 +4,7 @@ use eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error;
 use std::fmt;
 use std::path::Path;
@@ -41,9 +41,9 @@ struct RawTaskFrontmatter {
     modified_at: Option<String>,
     resolved_at: Option<String>,
     #[serde(default)]
-    needs: Option<Vec<String>>,
+    needs: Option<BTreeSet<String>>,
     #[serde(default)]
-    tags: Option<Vec<String>>,
+    tags: Option<BTreeSet<String>>,
     #[serde(flatten)]
     extra: BTreeMap<String, serde_json::Value>,
 }
@@ -149,8 +149,8 @@ fn yaml_parse_options() -> serde_saphyr::Options {
 fn validate_frontmatter_fields(
     id: &str,
     title: &str,
-    needs: &[String],
-    tags: &[String],
+    needs: &BTreeSet<String>,
+    tags: &BTreeSet<String>,
 ) -> StdResult<(), ParseTaskError> {
     if id.trim().is_empty() {
         return Err(ParseTaskError {

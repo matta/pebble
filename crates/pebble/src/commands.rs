@@ -108,8 +108,8 @@ impl TaskObject {
             created_at: node.frontmatter.created_at,
             modified_at: node.frontmatter.last_modified(),
             resolved_at: node.frontmatter.resolved_at,
-            needs: node.frontmatter.needs.clone(),
-            tags: node.frontmatter.tags.clone(),
+            needs: node.frontmatter.needs.iter().cloned().collect(),
+            tags: node.frontmatter.tags.iter().cloned().collect(),
             is_ready,
             blocked_by,
             blocking,
@@ -239,17 +239,12 @@ pub(crate) fn edit_blocked_tasks(
             .get_mut(target_id)
             .unwrap_or_else(|| panic!("BUG: validated task ID should exist in graph"));
         let needs = &mut node.frontmatter.needs;
-        let is_needed = needs.iter().any(|need| need == id);
-        let should_be_needed = !remove.contains(target_id);
-        if is_needed == should_be_needed {
-            continue;
-        }
-        if should_be_needed {
-            needs.push(id.to_string());
+        let changed = if remove.contains(target_id) {
+            needs.remove(id)
         } else {
-            needs.retain(|need| need != id);
-        }
-        if target_id != id {
+            needs.insert(id.to_string())
+        };
+        if changed && target_id != id {
             node.frontmatter.modified_at = Some(current_task_time());
             edits.push(TaskEdit::Replace { node: node.clone() });
         }

@@ -1,4 +1,4 @@
-//! Tag format validation in `add`, `update`, and `check`, and deduplication in `add`.
+//! Tag format validation in `add`, `update`, and `check`.
 
 use super::support::{TaskBuilder, TestEnv, setup_test_env, write_task_with_id};
 use anyhow::{Context, Result};
@@ -55,7 +55,7 @@ fn assert_tag_rejected(
 fn test_add_accepts_valid_tags() -> Result<()> {
     let env = setup_test_env();
     let tags = [
-        "agent-ux", "rfc006", "2026", "0123", "true", "null", "a", "0", "a-1-b",
+        "0", "0123", "2026", "a", "a-1-b", "agent-ux", "null", "rfc006", "true",
     ];
     let mut args = vec!["add", "Valid tags", "--json"];
     for tag in tags {
@@ -76,40 +76,6 @@ fn test_add_accepts_valid_tags() -> Result<()> {
     assert!(show.status.success());
     let loaded: Value = serde_json::from_slice(&show.stdout)?;
     assert_eq!(loaded["tags"], serde_json::json!(tags));
-    Ok(())
-}
-
-#[test]
-fn test_add_deduplicates_repeated_tags() -> Result<()> {
-    let env = setup_test_env();
-    let output = env
-        .pebble()
-        .args([
-            "add",
-            "Duplicate tags",
-            "--tag",
-            "dup",
-            "--tag",
-            "other",
-            "--tag",
-            "dup",
-            "--json",
-        ])
-        .output()?;
-
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let added: Value = serde_json::from_slice(&output.stdout)?;
-    assert_eq!(added["tags"], serde_json::json!(["dup", "other"]));
-
-    let id = added["id"].as_str().context("id should be a string")?;
-    let show = env.pebble().args(["show", id, "--json"]).output()?;
-    assert!(show.status.success());
-    let loaded: Value = serde_json::from_slice(&show.stdout)?;
-    assert_eq!(loaded["tags"], serde_json::json!(["dup", "other"]));
     Ok(())
 }
 

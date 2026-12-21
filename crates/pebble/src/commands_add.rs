@@ -10,7 +10,7 @@ use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{active_dir, current_task_time};
 use crate::task_write::{TaskEdit, apply};
 use eyre::eyre;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const ID_ALPHABET: &[char] = &[
@@ -108,8 +108,8 @@ pub(crate) fn new_task(
         created_at: Some(created_at),
         modified_at: None,
         resolved_at: status.is_closed().then_some(created_at),
-        needs: Vec::new(),
-        tags: Vec::new(),
+        needs: BTreeSet::new(),
+        tags: BTreeSet::new(),
         extra: BTreeMap::new(),
     };
     let path = active_dir(tasks_dir).join(format!("{}.md", slugify(title)));
@@ -149,12 +149,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<CommandOutcome
     );
     node.frontmatter.priority = priority;
     node.frontmatter.needs = needs.into_iter().map(NonBlank::into_inner).collect();
-    let mut seen_tags = HashSet::new();
-    node.frontmatter.tags = tags
-        .into_iter()
-        .map(ValidTag::into_inner)
-        .filter(|tag| seen_tags.insert(tag.clone()))
-        .collect();
+    node.frontmatter.tags = tags.into_iter().map(ValidTag::into_inner).collect();
     node.set_body(body.as_ref().map_or("", NonBlank::as_str));
     let new_id = node.frontmatter.id.clone();
     let mut edits = vec![TaskEdit::Create { node }];

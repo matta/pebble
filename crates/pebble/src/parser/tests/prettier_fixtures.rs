@@ -35,12 +35,18 @@ Body stays intact.
     assert_eq!(node.frontmatter.priority.map(u32::from), Some(1));
     assert_eq!(
         node.frontmatter.needs,
-        vec![
-            "pebl-dep-very-long-identifier-one",
-            "pebl-dep-very-long-identifier-two",
-        ]
+        BTreeSet::from(
+            [
+                "pebl-dep-very-long-identifier-one",
+                "pebl-dep-very-long-identifier-two",
+            ]
+            .map(String::from)
+        )
     );
-    assert_eq!(node.frontmatter.tags, vec!["rfc006", "yaml"]);
+    assert_eq!(
+        node.frontmatter.tags,
+        BTreeSet::from(["rfc006", "yaml"].map(String::from))
+    );
     assert_eq!(node.body, "Body stays intact.");
 
     let disk = node.get_content_for_disk()?;
@@ -66,7 +72,10 @@ Body
     let node = parse_task_file(Path::new("sq.md"), content)?;
     assert_eq!(node.frontmatter.id, "pebl-sq");
     assert_eq!(node.frontmatter.title, "Single quoted 'nested' title");
-    assert_eq!(node.frontmatter.tags, vec!["prettier"]);
+    assert_eq!(
+        node.frontmatter.tags,
+        BTreeSet::from(["prettier"].map(String::from))
+    );
     Ok(())
 }
 
@@ -93,7 +102,10 @@ fn test_prettier_tab_width_4_and_crlf() -> Result<()> {
     let content = "---\r\nid: pebl-tw4\r\ntitle: Four space indent\r\nstatus: todo\r\ncreated_at: 2026-03-01T00:00:00+00:00\r\nneeds:\r\n    - dep-a\r\n    - dep-b\r\n---\r\n\r\nCRLF body line\r\n";
     let node = parse_task_file(Path::new("tw4.md"), content)?;
     assert_eq!(node.frontmatter.id, "pebl-tw4");
-    assert_eq!(node.frontmatter.needs, vec!["dep-a", "dep-b"]);
+    assert_eq!(
+        node.frontmatter.needs,
+        BTreeSet::from(["dep-a", "dep-b"].map(String::from))
+    );
     assert_eq!(node.body, "CRLF body line");
     Ok(())
 }
@@ -124,6 +136,9 @@ fn test_real_repo_json_and_historical_yaml_tasks_parse_cleanly() -> Result<()> {
     let historical_yaml = "---\nid: pebl-n3vub0x47x\ntitle: Consider migrating task frontmatter from YAML to JSON\nstatus: todo\ncreated_at: 2026-12-18T00:12:59.744518+00:00\ntags:\n  - rfc\n  - design\n---\n\n## Summary\n\nHistorical YAML task.\n";
     let hist = parse_task_file(Path::new("hist.md"), historical_yaml)?;
     assert_eq!(hist.frontmatter.id, "pebl-n3vub0x47x");
-    assert_eq!(hist.frontmatter.tags, vec!["rfc", "design"]);
+    assert_eq!(
+        hist.frontmatter.tags,
+        BTreeSet::from(["rfc", "design"].map(String::from))
+    );
     Ok(())
 }

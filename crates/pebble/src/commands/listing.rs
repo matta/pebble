@@ -47,7 +47,7 @@ fn filter_list_tasks<'a>(graph: &'a TaskGraph, options: &ListOptions) -> Vec<&'a
             options
                 .tags
                 .iter()
-                .all(|tag| n.frontmatter.tags.iter().any(|task_tag| task_tag == tag))
+                .all(|tag| n.frontmatter.tags.contains(tag))
         });
     }
 

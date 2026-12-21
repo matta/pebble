@@ -3,7 +3,7 @@ use clap::{ValueEnum, builder::PossibleValue};
 use eyre::Result;
 use serde::de::Error as SerdeDeError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::result::Result as StdResult;
@@ -206,10 +206,10 @@ pub struct TaskFrontmatter {
     pub resolved_at: Option<DateTime<Utc>>,
     /// IDs of tasks that must reach a terminal status before this task is ready.
     #[serde(default)]
-    pub needs: Vec<String>,
+    pub needs: BTreeSet<String>,
     /// Arbitrary labels attached to the task.
     #[serde(default)]
-    pub tags: Vec<String>,
+    pub tags: BTreeSet<String>,
     /// Unknown keys preserved from parsing.
     #[serde(flatten)]
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -245,8 +245,8 @@ impl TaskFrontmatter {
 ///         created_at: Some(DateTime::parse_from_rfc3339("2023-01-01T00:00:00Z")?.with_timezone(&Utc)),
 ///         modified_at: None,
 ///         resolved_at: None,
-///         needs: vec![],
-///         tags: vec![],
+///         needs: Default::default(),
+///         tags: Default::default(),
 ///         extra: Default::default(),
 ///     },
 ///     "Detailed description",
@@ -289,10 +289,10 @@ struct YamlTaskFrontmatter {
     modified_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resolved_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    needs: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    needs: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    tags: BTreeSet<String>,
     #[serde(flatten)]
     extra: BTreeMap<String, serde_json::Value>,
 }

@@ -158,8 +158,8 @@ fn valid_frontmatter() -> impl Strategy<Value = TaskFrontmatter> {
         ]),
         prop::option::of(0..=99u32),
         (datetime(), datetime(), datetime()),
-        prop::collection::vec(nonblank_text(), 0..3),
-        prop::collection::vec(nonblank_text(), 0..3),
+        prop::collection::btree_set(nonblank_text(), 0..3),
+        prop::collection::btree_set(nonblank_text(), 0..3),
         prop::collection::btree_map(fragments(), json_value(), 0..3),
     )
         .prop_map(

@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn test_blocking_is_sorted_and_deduplicated() {
+fn test_blocking_is_sorted() {
     let mut nodes = BTreeMap::new();
     nodes.insert(
         "ROOT".to_string(),
@@ -17,7 +17,7 @@ fn test_blocking_is_sorted_and_deduplicated() {
     );
     nodes.insert(
         "B".to_string(),
-        make_test_node("B", TaskStatus::todo(), vec!["ROOT", "ROOT"]),
+        make_test_node("B", TaskStatus::todo(), vec!["ROOT"]),
     );
     nodes.insert(
         "D".to_string(),
@@ -30,7 +30,7 @@ fn test_blocking_is_sorted_and_deduplicated() {
 }
 
 #[test]
-fn test_blocked_by_deduplicates_preserving_needs_order() {
+fn test_blocked_by_lists_missing_and_unfinished_needs() {
     let mut nodes = BTreeMap::new();
     nodes.insert(
         "Z".to_string(),
@@ -49,11 +49,11 @@ fn test_blocked_by_deduplicates_preserving_needs_order() {
         make_test_node(
             "TARGET",
             TaskStatus::todo(),
-            vec!["Z", "DONE", "A", "Z", "MISSING", "MISSING"],
+            vec!["A", "DONE", "MISSING", "Z"],
         ),
     );
 
     let graph = TaskGraph::new(nodes);
-    assert_eq!(graph.blocked_by("TARGET"), vec!["Z", "A", "MISSING"]);
+    assert_eq!(graph.blocked_by("TARGET"), vec!["A", "MISSING", "Z"]);
     assert!(graph.blocked_by("UNKNOWN").is_empty());
 }

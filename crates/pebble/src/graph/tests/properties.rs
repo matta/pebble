@@ -86,7 +86,7 @@ fn missing_id(index: usize) -> String {
     format!("missing-{index}")
 }
 
-fn resolve_needs(needs: &[Edge], node_count: usize) -> Vec<String> {
+fn resolve_needs(needs: &[Edge], node_count: usize) -> BTreeSet<String> {
     needs
         .iter()
         .map(|edge| match edge {
@@ -105,7 +105,7 @@ fn build_node(
     status: TaskStatus,
     priority: Option<u32>,
     created_at_bucket: Option<i64>,
-    needs: Vec<String>,
+    needs: BTreeSet<String>,
 ) -> TaskNode {
     TaskNode::new(
         PathBuf::from(format!("{id}.md")),
@@ -118,7 +118,7 @@ fn build_node(
             modified_at: None,
             resolved_at: None,
             needs,
-            tags: Vec::new(),
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         String::new(),

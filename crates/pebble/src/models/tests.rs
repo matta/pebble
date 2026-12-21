@@ -76,10 +76,10 @@ fn test_task_frontmatter_deserialization() {
         fm.priority,
         Some(Priority::try_from(1).expect("Priority 1 is valid"))
     );
-    assert_eq!(fm.needs, vec!["issue-122"]);
+    assert_eq!(fm.needs, BTreeSet::from(["issue-122"].map(String::from)));
     assert!(
         fm.tags.is_empty(),
-        "Tags should default to empty vec if omitted"
+        "Tags should default to empty if omitted"
     );
 
     let yaml_str = r#"
@@ -174,8 +174,8 @@ fn test_task_node_disk_content_uses_yaml_frontmatter() {
             ),
             modified_at: None,
             resolved_at: None,
-            needs: vec![],
-            tags: vec![],
+            needs: BTreeSet::new(),
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         "Body\n",
@@ -206,8 +206,8 @@ fn test_task_node_disk_content_elides_empty_collections() {
             ),
             modified_at: None,
             resolved_at: None,
-            needs: vec![],
-            tags: vec![],
+            needs: BTreeSet::new(),
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         "Body\n",
@@ -247,8 +247,8 @@ fn test_task_node_disk_content_separates_body_with_blank_line() {
             ),
             modified_at: None,
             resolved_at: None,
-            needs: vec![],
-            tags: vec![],
+            needs: BTreeSet::new(),
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         "Body content",
@@ -284,8 +284,8 @@ fn test_task_node_disk_content_formats_block_yaml_lists_and_round_trips() {
             ),
             modified_at: None,
             resolved_at: None,
-            needs: vec!["dep-1".to_string()],
-            tags: vec!["tag-1".to_string()],
+            needs: BTreeSet::from(["dep-1".to_string()]),
+            tags: BTreeSet::from(["tag-1".to_string()]),
             extra,
         },
         String::new(),

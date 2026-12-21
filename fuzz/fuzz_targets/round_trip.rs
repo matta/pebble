@@ -117,8 +117,8 @@ fn build(task: Task) -> Option<TaskNode> {
         created_at: task.created_at.map(|d| d.0),
         modified_at: task.modified_at.map(|d| d.0),
         resolved_at: task.resolved_at.map(|d| d.0),
-        needs: task.needs,
-        tags: task.tags,
+        needs: task.needs.into_iter().collect(),
+        tags: task.tags.into_iter().collect(),
         extra: task.extra.into_iter().map(|(k, v)| (k, v.0)).collect(),
     };
     Some(TaskNode::new(PathBuf::from("t.md"), frontmatter, task.body))

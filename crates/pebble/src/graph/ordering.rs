@@ -114,7 +114,6 @@ fn build_adjacency(ids: &[String], id_to_node: &HashMap<String, &TaskNode>) -> A
 
     for edges in adjacency.values_mut() {
         edges.sort();
-        edges.dedup();
     }
 
     adjacency

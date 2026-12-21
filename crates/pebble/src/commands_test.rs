@@ -6,6 +6,7 @@ use crate::commands_write::{RunUpdateInput, run_update};
 use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskStatus};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
@@ -115,7 +116,10 @@ fn test_init_and_add() {
         node.frontmatter.priority,
         Some(Priority::try_from(5).expect("priority should be valid"))
     );
-    assert_eq!(node.frontmatter.tags, vec!["urgent".to_string()]);
+    assert_eq!(
+        node.frontmatter.tags,
+        BTreeSet::from(["urgent"].map(String::from))
+    );
     assert_eq!(node.body, "Body text");
 
     let id = node.frontmatter.id.clone();
@@ -146,7 +150,10 @@ fn test_init_and_add() {
     assert_eq!(updated_node.frontmatter.title, "Updated Title");
     assert_eq!(updated_node.frontmatter.status, TaskStatus::in_progress());
     assert_eq!(updated_node.frontmatter.priority, None);
-    assert_eq!(updated_node.frontmatter.tags, vec!["new-tag".to_string()]);
+    assert_eq!(
+        updated_node.frontmatter.tags,
+        BTreeSet::from(["new-tag"].map(String::from))
+    );
     assert_eq!(updated_node.body, "Body text\n\nAppended body");
 }
 

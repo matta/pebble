@@ -3,7 +3,7 @@
 use super::*;
 use crate::models::{TaskFrontmatter, TaskStatus};
 use chrono::{DateTime, Utc};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -23,7 +23,7 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
             modified_at: None,
             resolved_at: None,
             needs: needs.into_iter().map(|s| s.to_string()).collect(),
-            tags: vec![],
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         String::new(),
@@ -83,7 +83,7 @@ fn edit_blocked_by_a(
         .collect();
     let needs = nodes
         .into_iter()
-        .map(|(id, node)| (id, node.frontmatter.needs))
+        .map(|(id, node)| (id, node.frontmatter.needs.into_iter().collect()))
         .collect();
     (edited_ids, needs)
 }
@@ -92,7 +92,7 @@ fn edit_blocked_by_a(
 fn test_edit_blocked_tasks_adds_and_removes() {
     let (edited, needs) = edit_blocked_by_a(&["UNLINKED"], &["LINKED"]);
     assert_eq!(edited, ["UNLINKED", "LINKED"]);
-    assert_eq!(needs["UNLINKED"], ["X", "A"]);
+    assert_eq!(needs["UNLINKED"], ["A", "X"]);
     assert_eq!(needs["LINKED"], ["X"]);
 }
 

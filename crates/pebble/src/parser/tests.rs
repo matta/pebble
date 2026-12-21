@@ -125,8 +125,14 @@ This is the JSON body.
     assert!(node.frontmatter.created_at.is_some());
     assert!(node.frontmatter.modified_at.is_some());
     assert!(node.frontmatter.resolved_at.is_none());
-    assert_eq!(node.frontmatter.needs, vec!["dep-1"]);
-    assert_eq!(node.frontmatter.tags, vec!["json", "rfc"]);
+    assert_eq!(
+        node.frontmatter.needs,
+        BTreeSet::from(["dep-1"].map(String::from))
+    );
+    assert_eq!(
+        node.frontmatter.tags,
+        BTreeSet::from(["json", "rfc"].map(String::from))
+    );
     assert_eq!(
         node.frontmatter.extra.get("custom_flag"),
         Some(&serde_json::json!("no"))
@@ -210,8 +216,8 @@ fn test_parse_round_trips_canonical_json_with_extra_values() -> Result<()> {
             ),
             modified_at: None,
             resolved_at: None,
-            needs: vec!["dep-1".to_string()],
-            tags: vec!["tag-1".to_string()],
+            needs: BTreeSet::from(["dep-1".to_string()]),
+            tags: BTreeSet::from(["tag-1".to_string()]),
             extra,
         },
         "Body line",

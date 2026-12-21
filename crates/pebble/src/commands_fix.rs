@@ -72,7 +72,7 @@ mod tests {
     use crate::models::{TaskFrontmatter, TaskNode, TaskStatus};
     use chrono::{DateTime, Utc};
     use eyre::{OptionExt, Result};
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
     fn ts(rfc3339: &str) -> Result<DateTime<Utc>> {
@@ -94,8 +94,8 @@ mod tests {
                 created_at,
                 modified_at,
                 resolved_at,
-                needs: Vec::new(),
-                tags: Vec::new(),
+                needs: BTreeSet::new(),
+                tags: BTreeSet::new(),
                 extra: BTreeMap::new(),
             },
             String::new(),

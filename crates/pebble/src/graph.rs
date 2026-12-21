@@ -185,8 +185,7 @@ impl TaskGraph {
         true
     }
 
-    /// Returns the IDs in `task_id`'s `needs` that are missing or not in a terminal state,
-    /// deduplicated while preserving first-appearance order from `needs`.
+    /// Returns the IDs in `task_id`'s `needs` that are missing or not in a terminal state.
     ///
     /// Returns an empty vector if `task_id` does not exist in the graph.
     pub fn blocked_by(&self, task_id: &str) -> Vec<String> {
@@ -194,21 +193,15 @@ impl TaskGraph {
             return Vec::new();
         };
 
-        let mut seen = HashSet::new();
         node.frontmatter
             .needs
             .iter()
-            .filter_map(|dep_id| {
-                let is_blocking = self
-                    .nodes
-                    .get(dep_id)
-                    .is_none_or(|dep_node| !dep_node.frontmatter.status.is_closed());
-                if is_blocking && seen.insert(dep_id.as_str()) {
-                    Some(dep_id.clone())
-                } else {
-                    None
-                }
+            .filter(|dep_id| {
+                self.nodes
+                    .get(*dep_id)
+                    .is_none_or(|dep_node| !dep_node.frontmatter.status.is_closed())
             })
+            .cloned()
             .collect()
     }
 

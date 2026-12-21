@@ -47,9 +47,9 @@ pub struct TaskFrontmatter {
     pub modified_at: Option<DateTime<Utc>>,
     pub resolved_at: Option<DateTime<Utc>>,
     #[serde(default)]
-    pub needs: Vec<String>,
+    pub needs: BTreeSet<String>,
     #[serde(default)]
-    pub tags: Vec<String>,
+    pub tags: BTreeSet<String>,
     #[serde(flatten)]
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,

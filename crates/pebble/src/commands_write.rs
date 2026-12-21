@@ -8,7 +8,6 @@ use crate::models::{Priority, TaskNode, TaskStatus};
 use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
-use std::collections::HashSet;
 
 #[derive(Default, PartialEq)]
 struct UpdateMutations {
@@ -73,26 +72,16 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) {
         node.frontmatter.priority = None;
     }
 
-    let mut existing_tags: HashSet<_> = node.frontmatter.tags.iter().cloned().collect();
-    for t in mutations.add_tags {
-        let t = t.into_inner();
-        if existing_tags.insert(t.clone()) {
-            node.frontmatter.tags.push(t);
-        }
-    }
-    for t in mutations.remove_tags {
-        node.frontmatter.tags.retain(|tag| tag != t.as_str());
+    let tags = &mut node.frontmatter.tags;
+    tags.extend(mutations.add_tags.into_iter().map(ValidTag::into_inner));
+    for tag in mutations.remove_tags {
+        tags.remove(tag.as_str());
     }
 
-    let mut existing_needs: HashSet<_> = node.frontmatter.needs.iter().cloned().collect();
-    for d in mutations.add_needs {
-        let d = d.into_inner();
-        if existing_needs.insert(d.clone()) {
-            node.frontmatter.needs.push(d);
-        }
-    }
-    for d in mutations.remove_needs {
-        node.frontmatter.needs.retain(|dep| dep != d.as_str());
+    let needs = &mut node.frontmatter.needs;
+    needs.extend(mutations.add_needs.into_iter().map(NonBlank::into_inner));
+    for need in mutations.remove_needs {
+        needs.remove(need.as_str());
     }
 
     if let Some(b) = mutations.body {

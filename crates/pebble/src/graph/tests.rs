@@ -25,7 +25,7 @@ fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
             modified_at: None,
             resolved_at: None,
             needs: needs.into_iter().map(|s| s.to_string()).collect(),
-            tags: vec![],
+            tags: BTreeSet::new(),
             extra: BTreeMap::new(),
         },
         String::new(),

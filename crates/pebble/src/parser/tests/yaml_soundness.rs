@@ -32,8 +32,14 @@ fn test_yaml_reads_known_scalars_as_strings_and_handles_unicode_surrogates() -> 
     let node = parse_task_file(Path::new("scalars.md"), content)?;
     assert_eq!(node.frontmatter.id, "0123");
     assert_eq!(node.frontmatter.title, "no");
-    assert_eq!(node.frontmatter.needs, vec!["3e8"]);
-    assert_eq!(node.frontmatter.tags, vec!["true", "🚀"]);
+    assert_eq!(
+        node.frontmatter.needs,
+        BTreeSet::from(["3e8"].map(String::from))
+    );
+    assert_eq!(
+        node.frontmatter.tags,
+        BTreeSet::from(["true", "🚀"].map(String::from))
+    );
 
     let numeric_title = "---\nid: 3e8\ntitle: 123\nstatus: todo\n---\n";
     let n2 = parse_task_file(Path::new("num.md"), numeric_title)?;
@@ -175,8 +181,8 @@ fn test_yaml_serializer_does_not_truncate_trailing_ellipsis_values() -> Result<(
             created_at: None,
             modified_at: None,
             resolved_at: None,
-            needs: vec![],
-            tags: vec![],
+            needs: BTreeSet::new(),
+            tags: BTreeSet::new(),
             extra,
         },
         "",

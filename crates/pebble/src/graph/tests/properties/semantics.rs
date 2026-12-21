@@ -75,13 +75,12 @@ proptest! {
             let blocked_by = graph.blocked_by(id);
 
             let mut expected_blocked = Vec::new();
-            let mut seen = HashSet::new();
             for dep in &node.frontmatter.needs {
                 let is_blocking = graph
                     .nodes
                     .get(dep)
                     .is_none_or(|d| !d.frontmatter.status.is_closed());
-                if is_blocking && seen.insert(dep.as_str()) {
+                if is_blocking {
                     expected_blocked.push(dep.clone());
                 }
             }
@@ -148,7 +147,7 @@ proptest! {
             target_node
                 .frontmatter
                 .needs
-                .push("never-exists".to_string());
+                .insert("never-exists".to_string());
         }
         prop_assert!(!TaskGraph::new(nodes_with_dangling).is_ready(&target_id));
     }
