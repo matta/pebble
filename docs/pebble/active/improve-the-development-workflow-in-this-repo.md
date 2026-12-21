@@ -1,10 +1,10 @@
 ---
 id: pebl-bcy9uneidqn
 title: Improve the development workflow in this repo
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-21T15:16:38.412267+00:00
-modified_at: 2026-12-21T15:45:26.086038+00:00
+modified_at: 2026-12-21T15:46:40.552827+00:00
 ---
 
 Add and change project rules for what is and isn't worth doing.
@@ -63,7 +63,7 @@ Suggested by Claude, not yet confirmed by the user:
 
 One commit per step.
 
-- [ ] **`AGENTS.md`:**
+- [x] **`AGENTS.md`:**
   - Add the draft above at the top.
   - Under "Sync discipline", replace the rule to file every bug with a pointer to the bar.
   - Replace the "extensive test coverage" sentence: test each behavior once, at the level where it would break, and don't test unspecified behavior or cases below the bar.

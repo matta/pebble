@@ -1,6 +1,28 @@
 # Project: Pebble
 
-This project is a CLI task tracker written in Rust, built upon a Markdown-native graph design.
+Pebble is a task tracker that the operator maintains for their own repositories. Work on it comes in bursts, sometimes months apart. It is a command-line tool written in Rust, and it stores tasks as a graph of Markdown files.
+
+## What is worth doing
+
+A change is worth making if:
+
+- the operator asked for it,
+- it fixes something that went wrong in real use, here or in another repository, or
+- it stops Pebble from silently losing or corrupting tasks in ordinary use.
+
+Leave everything else alone, even if it is a real bug. Mention it in one line of your report, and don't file a task. If the specification promises otherwise, suggest loosening it. Full disks, broken symlinks and names that aren't UTF-8 are not ordinary use.
+
+The operator may pick one such leftover to fix per session. If they pick more, remind them of this limit once, then do what they say.
+
+The specification lists what users and scripts can rely on. Where it is silent, do whatever the simplest code does, as long as it doesn't lose tasks or report success after a failure. Unspecified behavior is not a bug, so don't file it, change it for its own sake, or write tests for it. If a test checks something unspecified and gets in the way, loosen or delete it.
+
+Ask before you add an option, a special case or a promise in `docs/`.
+
+## Returning after a break
+
+1. Run `just gauntlet` and fix what broke. Time alone can break it, for example through a test with a hardcoded date.
+2. Merge or close the open pull requests from bots.
+3. Run `cargo pebble next`.
 
 ## Pebble is self hosting
 
@@ -22,7 +44,7 @@ Read @.pebble/AGENTS.md to understand tool usage.
 3. **Test-Driven Development (TDD) Mandated**:
     - **Test-Driven Development (TDD)** is strictly mandatory.
     - Agents must write failing unit tests *before* implementing any graph traversal or business logic defined in `docs/graph-semantics.md`.
-    - Extensive test coverage is required for all new logic.
+    - Test each behavior once, at the level where it would break. Don't test unspecified behavior, or cases that aren't [worth fixing](#what-is-worth-doing).
 
 4. **Configuration**:
     - TOML configuration in `.pebble/config.toml` dictates `tasks-dir`. 
@@ -47,20 +69,17 @@ When implementing, strictly rely on the specifications extracted from the RFC:
 ## Workflows
 
 ### Self-Hosted Planning Protocol
-Pebble task tracking is the execution mechanism for Pebble's own development, with `implementation_plan.md` as the governance driver.
+Pebble's own development is tracked in Pebble tasks. The task files are canonical for status.
 
-1. **Driver authority**:
-    - `implementation_plan.md` is canonical for process Rules. The task files are canonical for status.
-2. **Task execution**:
+1. **Task execution**:
     - Default graph shape is root task + phase tasks.
     - Implement phase details as markdown checklists in phase task bodies.
     - Promote checklist items to child Pebble tasks only when Adaptive Task Decomposition criteria are met.
     - Use `needs` to model sequencing between phases and any promoted child tasks.
-3. **Sync discipline**:
+2. **Sync discipline**:
     - Task state travels with the code: the commit that finishes a task also marks it `done`. See [.pebble/AGENTS.md](.pebble/AGENTS.md).
-    - Do not track task status in `implementation_plan.md`.
-    - When building or reviewing turns up a bug that the branch won't fix, file it as a task on that branch, with the evidence.
-4. **Policy vs graph**:
+    - When building or reviewing turns up a bug that the branch won't fix, file it as a task on that branch, with the evidence, but only if it is [worth fixing](#what-is-worth-doing).
+3. **Policy vs graph**:
     - Process requirements (TDD, gauntlets, push gates) are policy gates and must be followed even when not represented as `needs`.
 
 ### Adaptive Task Decomposition Policy
@@ -143,5 +162,4 @@ Before marking a Pebble task complete for implementation work, agents must verif
 - docs/agent-setup.md
 - docs/rust-api-docs.md
 - fuzz/README.md
-- implementation_plan.md
 - docs/pebble/ (Pebble task files under `active/` and `archive/`; exempt from individual index entries)
