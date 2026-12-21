@@ -1,3 +1,13 @@
+---
+id: pebl-y4ofuewdhio
+title: "RFC 004: TOML frontmatter"
+status: done
+created_at: 2026-02-22T19:36:59Z
+resolved_at: 2026-02-26T05:31:33Z
+tags:
+  - rfc
+---
+
 [STATUS: SUPERSEDED by RFC 005]
 
 # RFC 004: TOML Frontmatter (Exclusive)

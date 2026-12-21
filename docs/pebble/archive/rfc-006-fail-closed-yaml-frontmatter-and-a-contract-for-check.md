@@ -1,3 +1,13 @@
+---
+id: pebl-y0kjishf6ny
+title: "RFC 006: Fail-closed YAML frontmatter and a contract for check"
+status: done
+created_at: 2026-12-18T20:12:34Z
+resolved_at: 2026-12-19T00:29:03Z
+tags:
+  - rfc
+---
+
 [STATUS: FROZEN]
 Supersedes: RFC 005, and the JSON frontmatter decision recorded in task `pebl-n3vub0x47x`
 

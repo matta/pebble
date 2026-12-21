@@ -1,3 +1,13 @@
+---
+id: pebl-cck111znwcd
+title: "RFC 005: YAML frontmatter"
+status: done
+created_at: 2026-02-26T05:31:33Z
+resolved_at: 2026-12-19T00:29:03Z
+tags:
+  - rfc
+---
+
 [STATUS: SUPERSEDED]
 Supersedes: RFC 004
 Superseded-By: RFC 006

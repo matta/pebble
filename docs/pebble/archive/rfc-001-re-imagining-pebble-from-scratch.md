@@ -1,3 +1,13 @@
+---
+id: pebl-l5bq7ydz49y
+title: "RFC 001: Re-imagining Pebble from scratch"
+status: done
+created_at: 2026-02-20T02:10:31Z
+resolved_at: 2026-02-23T17:12:21Z
+tags:
+  - rfc
+---
+
 [STATUS: FROZEN]
 
 # RFC: Re-imagining Pebble from Scratch

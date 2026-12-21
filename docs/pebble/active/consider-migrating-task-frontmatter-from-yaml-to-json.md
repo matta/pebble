@@ -21,17 +21,17 @@ Strongly consider replacing YAML frontmatter with JSON frontmatter to eliminate 
 
 Pebble has already moved through three storage/frontmatter eras:
 
-1. **JSONL on a hidden Git worktree -> YAML frontmatter (`---`)** (`docs/rfcs/001-reimagining-pebble.md`)
+1. **JSONL on a hidden Git worktree -> YAML frontmatter (`---`)** (`pebl-l5bq7ydz49y`)
    - Pivoted from a single JSONL file to one Markdown file per task for clean Git diffs, native rendering in GitHub/IDEs, and a shared human/agent representation.
    - YAML itself was not deeply debated; it was adopted as the default Markdown frontmatter convention.
 
-2. **YAML (`---`) -> TOML (`+++`)** (`docs/rfcs/004-toml-frontmatter.md`, `conductor/archive/toml_frontmatter_20260222/spec.md`)
+2. **YAML (`---`) -> TOML (`+++`)** (`pebl-y4ofuewdhio`, `conductor/archive/toml_frontmatter_20260222/spec.md`)
    - Dropped `serde_yaml` (deprecated, `unsafe-libyaml`, fragmented forks) in favor of the `toml` crate already used for `.pebble/config.toml`.
    - Cited YAML's implicit type coercion ("Norway problem"), TOML's strict typing, native RFC 3339 datetimes, and Rust ecosystem alignment.
    - Explicitly rejected JSON in RFC 004 section 5.3: *"JSON lacks comments, multiline strings, and native datetime support. It is excessively strict for human-authored metadata."*
    - `docs/ux-for-agents.md` was written during this period and still argues for Markdown + TOML over JSON on diffs, readability, and token efficiency.
 
-3. **TOML (`+++`) -> YAML (`---`) via `serde-saphyr`** (`docs/rfcs/005-yaml-frontmatter.md`, `docs/pebble/plan-rfc-005-yaml-frontmatter-migration.md`)
+3. **TOML (`+++`) -> YAML (`---`) via `serde-saphyr`** (`pebl-cck111znwcd`, `docs/pebble/plan-rfc-005-yaml-frontmatter-migration.md`)
    - Reverted to YAML because TOML multiline strings (`"""` / `'''`) can legally contain `\n+++`, making naive line-based frontmatter boundary detection unsound without a lexer or backtracking parser.
    - Adopted `serde-saphyr` to avoid `unsafe-libyaml`.
    - Recent `serde-saphyr` upgrades (`5f501f3` for `0.0.29`, `fe1ce35` for `2.0.0`) demonstrate ongoing friction in `crates/pebble/src/models.rs`: having to pin `compact_list_indent: false`, `yaml_12: true`, `no_lang_directive: true`, and manually strip `---\n` / `...\n` document markers to keep canonical output stable.
@@ -89,12 +89,12 @@ There is no remaining technical advantage for YAML over JSON; the tradeoff is pu
 1. **Markdown renderer ecosystem:** GitHub, Obsidian, and Markdown editors natively recognize `---` YAML frontmatter (e.g., GitHub renders it as a metadata table). Bare `{ ... }` JSON frontmatter does not get that rendering.
    - *Note:* Because YAML 1.2 is a strict superset of JSON, JSON wrapped in `---` delimiters is technically valid YAML 1.2, though some simpler Markdown viewers still expect block-style `key: value` lines.
 2. **Human reading/editing & diffs:** JSON adds quotes, braces, and commas; adding/removing the last field or array entry touches two lines in Git diffs due to trailing-comma rules.
-   - *Counterpoint:* Pebble's own Direct File Access Contract (`docs/rfcs/001-reimagining-pebble.md` section 4.3) directs humans and agents to edit the **Markdown body** directly while using the CLI (`pebble add` / `pebble update`) for frontmatter mutations.
+   - *Counterpoint:* Pebble's own Direct File Access Contract (`pebl-l5bq7ydz49y` section 4.3) directs humans and agents to edit the **Markdown body** directly while using the CLI (`pebble add` / `pebble update`) for frontmatter mutations.
 3. **Migration cost:** This would be the third frontmatter migration, though the code surface is well-isolated (`parser.rs`, `models.rs`, `graph.rs`, tests, docs, and `docs/pebble/*.md`).
 
 ## Resolved Decisions & Implementation Summary
 
-> **Superseded:** The JSON frontmatter decision below (shipped in `ae5932c`) was superseded by [RFC 006](../../rfcs/006-fail-closed-yaml-frontmatter.md) (`pebl-vd77ua8h6h`, PR #350), which returned to YAML 1.2 frontmatter parsed and written with `serde-saphyr` v2 while keeping read compatibility for legacy JSON frontmatter.
+> **Superseded:** The JSON frontmatter decision below (shipped in `ae5932c`) was superseded by RFC 006 (`pebl-y0kjishf6ny`, implemented in `pebl-vd77ua8h6h`, PR #350), which returned to YAML 1.2 frontmatter parsed and written with `serde-saphyr` v2 while keeping read compatibility for legacy JSON frontmatter.
 
 - [x] **Delimiter convention:** `---`-wrapped JSON (`---\n{ ... }\n---\n\nbody`), retaining `---` task discovery and YAML 1.2 compatibility while keeping `serde_json` boundary detection sound.
 - [x] **Read-path compatibility:** Indefinite read-only legacy YAML support retained via `serde-saphyr` pinned at `=0.0.29` (Renovate regular updates disabled, vulnerability alerts kept); parser dispatches strictly to `serde_json` when trimmed payload starts with `{`, otherwise `serde_saphyr`, and tolerates `null` for `needs`/`tags`.

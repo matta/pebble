@@ -58,7 +58,7 @@ Read the one that covers what you are changing. Together they are the specificat
 - [`schema.md`](docs/schema.md): the task file format, including fields, dates, priorities, IDs and tags.
 - [`graph-semantics.md`](docs/graph-semantics.md): `needs`, when a task is ready, and starvation prevention.
 
-The [historical RFCs](docs/rfcs/) are not part of it. They are frozen design proposals preserved as historical records. These are expected to diverge from current code and normative specs. Never use for active implementation details or to flag code inconsistencies.
+A new design goes in a Pebble task, with the choices under `## Decisions`. The old RFCs are closed tasks with the tag `rfc`. They are history, not part of the specification.
 
 ## Constraints
 

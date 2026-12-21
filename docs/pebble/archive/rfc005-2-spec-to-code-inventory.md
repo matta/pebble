@@ -21,7 +21,7 @@ Goal:
 Create an explicit file-level inventory so implementation work is mechanical.
 
 Do exactly this:
-1. Read `docs/rfcs/005-yaml-frontmatter.md`.
+1. Read `pebl-cck111znwcd`.
 2. Create a checklist in this task body with exact files to touch, grouped by category:
    - Parser/read path files
    - Writer/mutation path files

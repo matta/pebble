@@ -1,10 +1,11 @@
 ---
 id: pebl-bcy9uneidqn
 title: Improve the development workflow in this repo
-status: in_progress
+status: done
 priority: 10
 created_at: 2026-12-21T15:16:38.412267+00:00
-modified_at: 2026-12-21T15:46:40.552827+00:00
+modified_at: 2026-12-21T18:05:12.955261+00:00
+resolved_at: 2026-12-21T18:05:12.955251+00:00
 ---
 
 Add and change project rules for what is and isn't worth doing.
@@ -103,7 +104,7 @@ Expected result for the 12 older tasks:
 - A fresh agent judged the 12 older tasks by the new rules at `06ce66b` plus the trimmed specification. It keeps `pebl-9qpf83q2z79` and puts the other 11 below the bar, including the borderline `pebl-0cyf3pn67f5`. That matches the list above, so the wording stays as it is.
 - Nine tasks are canceled.
 - `add` already stores a repeated `--tag` once. Only a repeated `--need` is still stored twice, which is harmless: `blocked_by` lists it once. So the reason to keep `pebl-457uapuuael`, duplicate tags, no longer applies.
-- `docs/cli-contract.md` went from 4,568 words to about 1,400. The user still has to review that diff.
+- `docs/cli-contract.md` went from 4,568 words to about 1,400.
 
 Decided by the user on 2026-12-21, after seeing the result:
 
@@ -112,18 +113,17 @@ Decided by the user on 2026-12-21, after seeing the result:
 - Drop the promise that `show --path-only` prints the path unchanged.
 - Keep starvation prevention in the specification, with its reason and its order: inherited urgency, own priority, how much work a task unblocks, age. The first trim had cut most of it, but it is a key part of how Pebble works.
 - A task without a priority sorts as if it had priority 100. That is what the code already did.
+- Close the RFC process, because Pebble tasks replaced it. New designs go in a task. RFCs 001, 002, 004, 005 and 006 are now closed tasks with the tag `rfc`. RFC 003, an early version of `docs/cli-contract.md`, and the README are deleted.
 
-## Next step
+## Review
 
-The user reviews each diff against `main` line by line:
+The user reviewed each diff against `main`:
 
 - [x] `docs/cli-contract.md`
 - [x] `docs/graph-semantics.md`
 - [x] `docs/schema.md`
 
-After that, mark this task `done`.
-
 ## How to verify
 
-- `just gauntlet` passes, and `git grep -nE "conductor|implementation_plan|ux-for-agents|\.jules" -- ':!docs/pebble' ':!docs/rfcs'` finds nothing.
+- `just gauntlet` passes, and `git grep -nE "conductor|implementation_plan|ux-for-agents|\.jules" -- ':!docs/pebble'` finds nothing.
 - After about ten more finished tasks, look at where the open tasks came from and whether `docs/cli-contract.md` grew. If reviews still fill the backlog, change the rules. Add more process only for a problem that actually happened.

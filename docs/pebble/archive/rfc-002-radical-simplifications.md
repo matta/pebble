@@ -1,3 +1,13 @@
+---
+id: pebl-vbkz6cypwk0
+title: "RFC 002: Radical simplifications"
+status: done
+created_at: 2026-02-22T01:21:33Z
+resolved_at: 2026-02-23T17:12:21Z
+tags:
+  - rfc
+---
+
 [STATUS: FROZEN]
 
 # Radical Simplifications for Pebble (The "Permissive Writes, Strict Evaluation" Design)
