@@ -32,11 +32,12 @@ fn test_commands_warn_and_treat_it_as_empty() -> Result<()> {
         (&["list", "--json"], 0),
         (&["archive"], 0),
         (&["next", "--json"], 0),
-        (&["next"], 1),
-        (&["search", "x"], 1),
+        (&["next"], 0),
+        (&["search", "x"], 0),
+        (&["search", "x", "--json"], 0),
         (&["show", "PROJ-1"], 1),
         (&["update", "PROJ-1", "--status", "done"], 1),
-        (&["add", "New", "--blocks", "PROJ-1"], 2),
+        (&["add", "New", "--blocks", "PROJ-1"], 1),
     ] {
         let env = env_without_tasks_dir()?;
         let output = run(&env, args)?;
@@ -51,12 +52,20 @@ fn test_commands_warn_and_treat_it_as_empty() -> Result<()> {
 #[test]
 fn test_json_output_is_the_same_as_without_tasks() -> Result<()> {
     let env = env_without_tasks_dir()?;
-    let output = run(&env, &["list", "--json"])?;
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout)?,
-        json!({ "tasks": [] })
-    );
-    assert_eq!(stderr(&output), WARNING);
+    for args in [
+        &["list", "--json"][..],
+        &["next", "--json"],
+        &["search", "x", "--json"],
+    ] {
+        let output = run(&env, args)?;
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&output.stdout)?,
+            json!({ "tasks": [] }),
+            "{args:?}"
+        );
+        assert_eq!(stderr(&output), WARNING, "{args:?}");
+    }
     Ok(())
 }
 

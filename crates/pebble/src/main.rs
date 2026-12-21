@@ -17,7 +17,7 @@ use pebble::commands_init::{RunInitInput, run_init};
 use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::help_json::help_json_schema;
 use pebble::models::{NotFoundError, UsageError};
-use pebble::output::{ERROR, is_stdout_failure, stderr, stdout_failed};
+use pebble::output::{ERROR, is_stdout_failure, one_line, stderr, stdout_failed};
 use std::env;
 use std::fmt::Display;
 use std::io::{self, Write};
@@ -252,7 +252,12 @@ fn run() -> Result<()> {
     let cli = Cli::try_parse()?;
 
     if let Some(ref dir) = cli.directory {
-        env::set_current_dir(dir)?;
+        env::set_current_dir(dir).map_err(|err| {
+            UsageError(format!(
+                "Can't change directory to '{}' (from -C): {err}",
+                one_line(dir.display())
+            ))
+        })?;
     }
 
     let current_dir = env::current_dir()?;

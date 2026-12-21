@@ -18,9 +18,11 @@ Task files can hold anything, so text output shows their values safely:
 
 ## Exit Codes
 
-- `0`: Success.
-- `1`: Runtime error (I/O failure, config error, missing data).
-- `2`: Usage error (invalid arguments or unsupported options).
+- `0`: Success. Finding no matching tasks in `list`, `next`, `search`, or `archive` is not an error.
+- `1`: Runtime error (I/O failure, config or task-file error, `check` findings, or a named task ID that doesn't exist).
+- `2`: Usage error (invalid arguments, invalid option values, or unsupported options).
+
+`--json` changes only the output format, never the exit code.
 
 What a command prints on `stdout` is part of its result. If it can't be written, the command exits non-zero, and any change that it has already made stays. What a command prints on `stderr` is best effort: a failure to write it never changes the exit code.
 
@@ -67,7 +69,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 A file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, `created` in `init --json`, `file` in `check --json`, and the human output of `init`, `add`, `show` and `check`.
 
-* `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`.
+* `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`. If `<PATH>` can't be entered, pebble fails with a usage error.
 * In the example above, the paths start with `../notes/`.
 
 ## File Scanning & Error Handling

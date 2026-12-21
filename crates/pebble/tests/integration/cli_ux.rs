@@ -12,9 +12,29 @@ fn test_next_stdout_is_clean_when_no_tasks() {
     cmd.current_dir(&env.root)
         .arg("next")
         .assert()
-        .failure()
+        .success()
         .stdout(predicate::str::is_empty())
         .stderr(predicate::str::contains("No ready tasks found."));
+}
+
+#[test]
+fn test_next_limit_zero_does_not_claim_no_ready_tasks() {
+    let env = setup_test_env();
+    TaskBuilder::new("PROJ-1").write(&env.tasks_dir);
+
+    env.pebble()
+        .args(["next", "--limit", "0"])
+        .assert()
+        .success()
+        .stdout(predicate::str::is_empty())
+        .stderr(predicate::str::is_empty());
+
+    env.pebble()
+        .args(["next", "--limit", "0", "--json"])
+        .assert()
+        .success()
+        .stdout("{\"tasks\":[]}\n")
+        .stderr(predicate::str::is_empty());
 }
 
 #[test]

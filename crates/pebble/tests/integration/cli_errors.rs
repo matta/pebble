@@ -138,17 +138,68 @@ fn test_update_invalid_status_is_usage_error() {
 fn test_list_invalid_sort_field_is_usage_error() {
     let env = setup_test_env();
 
-    let output = env
-        .pebble()
-        .args(["list", "--sort", "not-a-field", "--json", "--dir", "tasks"])
-        .output()
-        .expect("pebble command should execute successfully");
+    for args in [
+        &["list", "--sort", "not-a-field", "--dir", "tasks"][..],
+        &["list", "--sort", "not-a-field", "--json", "--dir", "tasks"],
+    ] {
+        let output = env
+            .pebble()
+            .args(args)
+            .output()
+            .expect("pebble command should execute successfully");
 
-    // SortSpec::parse returns an eyre error (not UsageError), so exit code is 1.
-    assert_eq!(output.status.code(), Some(1));
-    assert!(output.stdout.is_empty());
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Invalid sort field"));
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("Invalid sort field"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn test_blocks_missing_target_is_runtime_error() {
+    let env = setup_test_env();
+    write_task_with_id(&env.tasks_dir, "PROJ-1");
+
+    for args in [
+        &["add", "New", "--blocks", "PROJ-404"][..],
+        &["add", "New", "--blocks", "PROJ-404", "--json"],
+        &["update", "PROJ-1", "--blocks", "PROJ-404"],
+        &["update", "PROJ-1", "--blocks", "PROJ-404", "--json"],
+        &["update", "PROJ-1", "--remove-blocks", "PROJ-404"],
+        &["update", "PROJ-1", "--remove-blocks", "PROJ-404", "--json"],
+    ] {
+        let output = env
+            .pebble()
+            .args(args)
+            .output()
+            .expect("pebble command should execute successfully");
+
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("not found"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn test_directory_flag_missing_path_is_usage_error() {
+    let env = setup_test_env();
+
+    for args in [
+        &["-C", "no-such-dir", "list"][..],
+        &["-C", "no-such-dir", "list", "--json"],
+    ] {
+        let output = env
+            .pebble()
+            .args(args)
+            .output()
+            .expect("pebble command should execute successfully");
+
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("no-such-dir"), "{args:?}: {stderr}");
+    }
 }
 
 #[test]

@@ -1,8 +1,10 @@
 ---
 id: pebl-2ji8xlme6g4
 title: Make --json change only the format, not the exit code
-status: todo
+status: done
 created_at: 2026-12-20T04:14:15.217535+00:00
+modified_at: 2026-12-21T00:12:31.300211+00:00
+resolved_at: 2026-12-21T00:12:31.300183+00:00
 tags:
   - cli
 ---
@@ -35,9 +37,16 @@ Approved by the user on 2026-12-19, as proposed by Claude:
 
 Accepted cost: a script that runs plain `pebble next` until it fails no longer stops. Rejected: exit 1 for an empty `next` and `search` in both modes, as `grep` does, because agents tend to take that for a broken command.
 
+Expanded scope approved on 2026-12-20 to make exit codes consistent across all commands:
+
+- Missing target task IDs in `--blocks` and `--remove-blocks` exit 1 (`NotFoundError`), matching `show` and `update`.
+- Invalid `list --sort` field exits 2 (`UsageError`), matching other invalid option values.
+- Unenterable `-C` directory exits 2 (`UsageError`), matching `--config` and `--dir`.
+- `next --limit 0` checks whether ready tasks exist before truncating to `limit`, so it doesn't falsely print `No ready tasks found.`.
+
 ## Checklist
 
-- [ ] Write the failing tests first. `test_next_stdout_is_clean_when_no_tasks` in `cli_ux.rs` and the no-match tests in `cli_search.rs` expect exit 1 today.
-- [ ] Change `next` and `search`
-- [ ] Look for other commands whose exit code depends on `--json`
-- [ ] State the rule in `docs/cli-contract.md`, under Exit Codes
+- [x] Write the failing tests first. `test_next_stdout_is_clean_when_no_tasks` in `cli_ux.rs` and the no-match tests in `cli_search.rs` expect exit 1 today.
+- [x] Change `next` and `search`
+- [x] Look for other commands whose exit code depends on `--json` (audited all commands; also aligned `--blocks`/`--remove-blocks`, `list --sort`, and `-C`)
+- [x] State the rule in `docs/cli-contract.md`, under Exit Codes

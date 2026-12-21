@@ -1,7 +1,7 @@
 use crate::config::Config;
 use crate::graph::TaskGraph;
 use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus, UsageError};
-use crate::output::{TITLE, TerminalSafeJson, one_line, stdout, stdout_failed};
+use crate::output::{TITLE, TerminalSafeJson, one_line, stderr, stdout, stdout_failed};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
 use eyre::{Result, eyre};
@@ -115,11 +115,11 @@ impl<'a> TaskObject<'a> {
 pub fn run_next(ctx: &RunContext, limit: usize) -> Result<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let next_tasks = graph.get_next_tasks();
-    let tasks: Vec<&TaskNode> = next_tasks.into_iter().take(limit).collect();
-
-    if tasks.is_empty() && !ctx.json {
-        return Err(NotFoundError("No ready tasks found.".to_string()).into());
+    if next_tasks.is_empty() && !ctx.json {
+        writeln!(stderr(), "No ready tasks found.");
+        return Ok(());
     }
+    let tasks: Vec<&TaskNode> = next_tasks.into_iter().take(limit).collect();
 
     listing::emit_task_list(ctx, &graph, tasks, true, None)
 }
@@ -231,7 +231,7 @@ pub fn validate_task_references(
 
         if !graph.nodes.contains_key(&target_id) {
             return Err(
-                UsageError(format!("Task '{}' not found for {}", target_id, flag_name)).into(),
+                NotFoundError(format!("Task '{}' not found for {}", target_id, flag_name)).into(),
             );
         }
 

@@ -1,7 +1,7 @@
 use crate::graph::TaskGraph;
-use crate::models::{ClosedStatus, LiveStatus, NotFoundError, Priority, TaskNode, TaskStatus};
-use crate::output::{one_line, stdout};
-use eyre::{Result, eyre};
+use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus, UsageError};
+use crate::output::{one_line, stderr, stdout};
+use eyre::Result;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
@@ -61,10 +61,11 @@ impl SortSpec {
             "status" => ListSortField::Status,
             "title" => ListSortField::Title,
             _ => {
-                return Err(eyre!(
+                return Err(UsageError(format!(
                     "Invalid sort field '{}'. Valid fields: priority, blocking, created_at, modified_at, status, title",
                     raw
-                ));
+                ))
+                .into());
             }
         };
 
@@ -249,9 +250,9 @@ pub(super) fn emit_task_list(
 
 /// List tasks using the default ordering, with optional filters.
 pub fn run_list(ctx: &RunContext, options: &ListOptions) -> Result<()> {
+    let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
     let tasks = filter_list_tasks(&graph, options);
-    let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
     let mut tasks = sort_list_tasks(&graph, tasks, sort)?;
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
@@ -277,8 +278,13 @@ pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> Result<()> 
         })
         .collect();
 
-    if tasks.is_empty() {
-        return Err(NotFoundError(format!("No tasks found matching query '{}'", query)).into());
+    if tasks.is_empty() && !ctx.json {
+        writeln!(
+            stderr(),
+            "No tasks found matching query '{}'",
+            one_line(query)
+        );
+        return Ok(());
     }
 
     let tasks = graph.default_order(tasks)?;

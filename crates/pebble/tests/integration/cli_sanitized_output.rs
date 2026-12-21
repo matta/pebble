@@ -110,13 +110,13 @@ fn test_errors_sanitize_hostile_arguments() -> Result<()> {
     for args in [
         &["show", "T-1\n\u{1b}[31m\nFORGED"][..],
         &["update", HOSTILE, "--priority", "1"],
-        &["search", "T-1\n\u{1b}[31m\nFORGED"],
         &["list", "--sort", HOSTILE],
         &["add", "Title", "--blocks", HOSTILE],
         &["config", "get", HOSTILE],
         &["--config", HOSTILE, "list"],
         &["--dir", HOSTILE, "list"],
         &["--dir", HOSTILE, "check"],
+        &["-C", HOSTILE, "list"],
     ] {
         let env = setup_test_env();
         for backtrace in ["0", "1"] {
@@ -129,6 +129,18 @@ fn test_errors_sanitize_hostile_arguments() -> Result<()> {
             assert_sanitized(args, &output);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn test_empty_search_sanitizes_hostile_query() -> Result<()> {
+    let env = setup_test_env();
+    let args = &["search", "T-1\n\u{1b}[31m\nFORGED"];
+    let output = env.pebble().args(args).output()?;
+    assert!(output.status.success(), "{args:?} should succeed");
+    assert!(output.stdout.is_empty());
+    let text = assert_sanitized(args, &output);
+    assert_eq!(text.lines().count(), 1, "{text}");
     Ok(())
 }
 

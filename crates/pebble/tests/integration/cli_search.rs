@@ -99,11 +99,18 @@ fn assert_search_no_match(json: bool) {
 
     let output = cmd.output().expect("pebble command should execute");
 
-    assert!(!output.status.success());
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("No tasks found matching query 'nonexistent-query'"));
-    assert!(output.stdout.is_empty());
+    assert!(output.status.success());
+    assert_eq!(output.status.code(), Some(0));
+    if json {
+        assert!(output.stderr.is_empty());
+        let value: Value =
+            serde_json::from_slice(&output.stdout).expect("stdout should be valid JSON");
+        assert_eq!(value, serde_json::json!({ "tasks": [] }));
+    } else {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("No tasks found matching query 'nonexistent-query'"));
+        assert!(output.stdout.is_empty());
+    }
 }
 
 #[test]
