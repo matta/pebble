@@ -167,15 +167,19 @@ fn main() -> ExitCode {
 /// Prints `err` and returns its exit code.
 fn report_error(err: &CliError) -> CliExit {
     match err {
-        CliError::Clap(clap_err) => report_clap_error(clap_err),
+        CliError::Clap(clap_err) => {
+            if let Err(stdout_err) = print_clap_error(clap_err) {
+                return report_error(&CliError::from(stdout_err));
+            }
+        }
         CliError::Usage(_) | CliError::NotFound(_) | CliError::Stdout(_) | CliError::Runtime(_) => {
             let include_backtrace = env::var_os("RUST_BACKTRACE").is_some_and(|v| v != "0");
             if let Some(message) = err.format_message(include_backtrace) {
                 print_error_message(&message);
             }
-            err.exit_code()
         }
     }
+    err.exit_code()
 }
 
 /// Prints a formatted diagnostic message to stderr.
@@ -196,13 +200,11 @@ fn print_error_message(message: &ErrorMessage) {
 }
 
 /// Lets clap print its own error or help text, except to suggest a command that it doesn't know.
-fn report_clap_error(err: &clap::Error) -> CliExit {
+///
+/// Fails only if help or version text, which goes to stdout, can't be printed.
+fn print_clap_error(err: &clap::Error) -> Result<(), StdoutError> {
     if err.kind() == ErrorKind::DisplayHelp || err.kind() == ErrorKind::DisplayVersion {
-        // Clap prints these to stdout.
-        return match err.print() {
-            Ok(()) => CliExit::Success,
-            Err(print_err) => report_error(&CliError::from(StdoutError::new(print_err))),
-        };
+        return err.print().map_err(StdoutError::new);
     }
     if err.kind() == ErrorKind::InvalidSubcommand
         && let Some(ContextValue::String(invalid)) = err.get(ContextKind::InvalidSubcommand)
@@ -216,11 +218,11 @@ fn report_clap_error(err: &clap::Error) -> CliExit {
                 stderr(),
                 "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
             );
-            return CliExit::UsageError;
+            return Ok(());
         }
     }
     let _ = err.print();
-    CliExit::UsageError
+    Ok(())
 }
 
 fn run() -> CliResult<()> {
