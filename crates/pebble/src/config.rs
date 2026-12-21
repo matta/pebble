@@ -1,5 +1,7 @@
+use clap::ValueEnum;
 use eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use toml::de::DeTable;
 
@@ -12,6 +14,35 @@ pub const ARCHIVE_THRESHOLD_DAYS_KEY: &str = "archive-threshold-days";
 
 /// All supported configuration keys.
 pub const CONFIG_KEYS: &[&str] = &[ISSUE_PREFIX_KEY, TASKS_DIR_KEY, ARCHIVE_THRESHOLD_DAYS_KEY];
+
+/// Configuration key supported by `pebble config get` and `.pebble/config.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum ConfigKey {
+    /// Prefix prepended to generated task IDs.
+    IssuePrefix,
+    /// Path to the tasks directory, relative to the project root.
+    TasksDir,
+    /// Days a closed task waits before archiving.
+    ArchiveThresholdDays,
+}
+
+impl ConfigKey {
+    /// Returns the canonical kebab-case name of this configuration key.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::IssuePrefix => ISSUE_PREFIX_KEY,
+            Self::TasksDir => TASKS_DIR_KEY,
+            Self::ArchiveThresholdDays => ARCHIVE_THRESHOLD_DAYS_KEY,
+        }
+    }
+}
+
+impl fmt::Display for ConfigKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 /// The largest `archive-threshold-days`: 100 years, which other tools can subtract from today
 /// without leaving the range of common date types.
@@ -54,6 +85,17 @@ impl Default for Config {
             issue_prefix: default_issue_prefix(),
             tasks_dir: default_tasks_dir(),
             archive_threshold_days: default_archive_threshold_days(),
+        }
+    }
+}
+
+impl Config {
+    /// Returns the resolved value of `key` formatted as a string.
+    pub fn get(&self, key: ConfigKey) -> String {
+        match key {
+            ConfigKey::IssuePrefix => self.issue_prefix.clone(),
+            ConfigKey::TasksDir => self.tasks_dir.to_string_lossy().into_owned(),
+            ConfigKey::ArchiveThresholdDays => self.archive_threshold_days.to_string(),
         }
     }
 }
@@ -312,186 +354,4 @@ pub fn parse_config(toml_str: &str) -> Result<Config> {
 }
 
 #[cfg(test)]
-#[expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
-mod tests {
-    use super::*;
-    use std::fs;
-
-    #[test]
-    fn test_parse_default_config() {
-        let toml = "";
-        let config = parse_config(toml).expect("Valid config");
-        assert_eq!(config.issue_prefix, "issue");
-        assert_eq!(config.tasks_dir, PathBuf::from("docs/pebble/"));
-    }
-
-    #[test]
-    fn test_parse_custom_config() {
-        let toml = r#"
-        issue-prefix = "TKT"
-        tasks-dir = "my-tasks/"
-        "#;
-        let config = parse_config(toml).expect("Valid config");
-        assert_eq!(config.issue_prefix, "TKT");
-        assert_eq!(config.tasks_dir, PathBuf::from("my-tasks/"));
-    }
-
-    #[test]
-    fn test_find_unknown_config_keys() {
-        let cases: [(&str, &[(usize, &str)]); 4] = [
-            ("", &[]),
-            (
-                "issue-prefix = \"a\"\ntasks-dir = \"b\"\narchive-threshold-days = 1\n",
-                &[],
-            ),
-            (
-                "# c\nzed = 1\ntasks-dir = \"b\"\nbad = 2\n",
-                &[(2, "zed"), (4, "bad")],
-            ),
-            ("\n[table]\ntasks-dir = \"b\"\n", &[(2, "table")]),
-        ];
-
-        for (toml, expected) in cases {
-            let file = Path::new("config.toml");
-            let found = find_unknown_config_keys(file, toml).expect("Valid TOML");
-            let found: Vec<(usize, &str)> = found
-                .iter()
-                .map(|unknown| (unknown.line, unknown.key.as_str()))
-                .collect();
-            assert_eq!(found, expected, "{toml}");
-            parse_config(toml).expect("Unknown keys are ignored");
-        }
-    }
-
-    #[test]
-    fn test_parse_config_rejects_absolute_tasks_dir() {
-        let toml = r#"
-        tasks-dir = "/absolute/path/to/tasks"
-        "#;
-        let err = parse_config(toml).expect_err("Should reject absolute tasks path");
-        assert!(
-            err.to_string().contains("must be a relative path"),
-            "Error was: {}",
-            err
-        );
-    }
-
-    #[test]
-    fn test_parse_config_rejects_parent_dir_components() {
-        let cases = [
-            r#"tasks-dir = "../parent/dir""#,
-            r#"tasks-dir = "nested/../parent""#,
-        ];
-
-        for toml in cases {
-            let err = parse_config(toml).expect_err("Should reject parent directory components");
-            assert!(
-                err.to_string()
-                    .contains("must not contain parent directory components"),
-                "Failed to reject invalid config: {}. Error was: {}",
-                toml,
-                err
-            );
-        }
-    }
-
-    #[test]
-    fn test_parse_config_archive_threshold_days_range() {
-        for days in [0, 1, 30, 36_500] {
-            let toml = format!("archive-threshold-days = {days}");
-            let config = parse_config(&toml).expect("Should accept a value in range");
-            assert_eq!(config.archive_threshold_days, days);
-        }
-
-        for days in [-1, -9_999_999_999_999_999, 36_501, i64::MAX, i64::MIN] {
-            let toml = format!("archive-threshold-days = {days}");
-            let err = parse_config(&toml).expect_err("Should reject a value out of range");
-            assert_eq!(
-                err.to_string(),
-                format!(
-                    "Configuration error: 'archive-threshold-days' must be between 0 and 36500. Found: {days}"
-                )
-            );
-        }
-    }
-
-    #[test]
-    fn test_find_project_root() {
-        let temp = tempfile::tempdir().expect("Failed to create temp dir");
-        let root = temp.path();
-
-        let pebble_dir = root.join(".pebble");
-        fs::create_dir(&pebble_dir).expect("Failed to create .pebble dir");
-
-        let deeply_nested = root.join("some").join("deep").join("path");
-        fs::create_dir_all(&deeply_nested).expect("Failed to create deeply nested path");
-
-        // Should find the root when starting from the nested directory
-        let found = find_project_root(&deeply_nested).expect("Should find root");
-        assert_eq!(found, root);
-
-        // Should find the root when starting from the root itself
-        let found2 = find_project_root(root).expect("Should find root");
-        assert_eq!(found2, root);
-
-        // Should return None when there is no .pebble dir
-        let empty_temp = tempfile::tempdir().expect("Failed to create second temp dir");
-        assert_eq!(find_project_root(empty_temp.path()), None);
-    }
-
-    #[test]
-    fn test_is_valid_issue_prefix() {
-        for valid in ["issue", "PROJ", "pebl", "a", "0", "my-proj-2", "A-1"] {
-            assert!(
-                is_valid_issue_prefix(valid),
-                "expected valid prefix: {valid:?}"
-            );
-        }
-
-        for invalid in [
-            "",
-            " ",
-            "-",
-            "-proj",
-            "_proj",
-            "a_b",
-            "a b",
-            "a/../b",
-            "pebl\u{009b}",
-            "pebl\u{0430}",
-            "a\nb",
-        ] {
-            assert!(
-                !is_valid_issue_prefix(invalid),
-                "expected invalid prefix: {invalid:?}"
-            );
-            assert!(
-                validate_issue_prefix(invalid).is_err(),
-                "validate_issue_prefix should reject {invalid:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_find_invalid_issue_prefix() {
-        let file = Path::new("config.toml");
-
-        let valid_toml = "tasks-dir = \"tasks\"\nissue-prefix = \"PROJ\"\n";
-        let valid_config = parse_config(valid_toml).expect("Valid config");
-        assert_eq!(
-            find_invalid_issue_prefix(file, valid_toml, &valid_config).expect("Valid TOML"),
-            None
-        );
-
-        let invalid_toml = "# comment\ntasks-dir = \"tasks\"\nissue-prefix = \"a_b\"\n";
-        let invalid_config = parse_config(invalid_toml).expect("Valid config");
-        assert_eq!(
-            find_invalid_issue_prefix(file, invalid_toml, &invalid_config).expect("Valid TOML"),
-            Some(InvalidIssuePrefix {
-                file: file.to_path_buf(),
-                line: 3,
-                value: "a_b".to_string(),
-            })
-        );
-    }
-}
+mod tests;

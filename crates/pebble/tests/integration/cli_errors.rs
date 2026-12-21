@@ -156,6 +156,27 @@ fn test_list_invalid_sort_field_is_usage_error() {
 }
 
 #[test]
+fn test_list_invalid_sort_field_fails_before_loading_project() {
+    let temp = tempfile::tempdir().expect("Failed to create temp dir");
+
+    for args in [
+        &["list", "--sort", "not-a-field"][..],
+        &["list", "--sort", "not-a-field", "--json"],
+    ] {
+        let output = pebble()
+            .current_dir(temp.path())
+            .args(args)
+            .output()
+            .expect("pebble command should execute successfully");
+
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("Invalid sort field"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
 fn test_blocks_missing_target_is_runtime_error() {
     let env = setup_test_env();
     write_task_with_id(&env.tasks_dir, "PROJ-1");

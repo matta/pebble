@@ -1,3 +1,4 @@
+use crate::cli::{ListSortField, SortSpec};
 use crate::cli_error::{CliError, CliResult};
 use crate::graph::TaskGraph;
 use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus};
@@ -25,53 +26,10 @@ pub struct ListOptions {
     pub all: bool,
     /// Maximum number of results to return.
     pub limit: Option<usize>,
-    /// Explicit sort field (prefix with '-' for descending).
-    pub sort: Option<String>,
+    /// Explicit sort specification (prefix field with '-' for descending).
+    pub sort: Option<SortSpec>,
     /// Include task bodies in JSON output.
     pub with_body: bool,
-}
-
-#[derive(Copy, Clone, Debug)]
-pub(super) enum ListSortField {
-    Priority,
-    Blocking,
-    CreatedAt,
-    ModifiedAt,
-    Status,
-    Title,
-}
-
-#[derive(Copy, Clone, Debug)]
-struct SortSpec {
-    field: ListSortField,
-    descending: bool,
-}
-
-impl SortSpec {
-    fn parse(raw: &str) -> CliResult<Self> {
-        let (descending, field_str) = if let Some(stripped) = raw.strip_prefix('-') {
-            (true, stripped)
-        } else {
-            (false, raw)
-        };
-
-        let field = match field_str {
-            "priority" => ListSortField::Priority,
-            "blocking" => ListSortField::Blocking,
-            "created_at" => ListSortField::CreatedAt,
-            "modified_at" => ListSortField::ModifiedAt,
-            "status" => ListSortField::Status,
-            "title" => ListSortField::Title,
-            _ => {
-                return Err(CliError::usage(format!(
-                    "Invalid sort field '{}'. Valid fields: priority, blocking, created_at, modified_at, status, title",
-                    raw
-                )));
-            }
-        };
-
-        Ok(Self { field, descending })
-    }
 }
 
 fn filter_list_tasks<'a>(graph: &'a TaskGraph, options: &ListOptions) -> Vec<&'a TaskNode> {
@@ -253,10 +211,9 @@ pub(super) fn emit_task_list(
 ///
 /// # Errors
 ///
-/// Returns [`CliError::Usage`] if the sort field is invalid, and [`CliError::Runtime`] if the tasks
-/// can't be loaded.
+/// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
-    let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
+    let sort = options.sort;
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let tasks = filter_list_tasks(&graph, options);
     let mut tasks = sort_list_tasks(&graph, tasks, sort).map_err(CliError::runtime)?;

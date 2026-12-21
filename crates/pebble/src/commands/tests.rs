@@ -3,8 +3,9 @@
 use super::*;
 use crate::models::{TaskFrontmatter, TaskStatus};
 use chrono::{DateTime, Utc};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 fn make_test_node(id: &str, status: TaskStatus, needs: Vec<&str>) -> TaskNode {
     TaskNode::new(
@@ -50,22 +51,6 @@ fn test_blocking_list_excludes_terminal_dependents() {
     let obj = TaskObject::from_node(node, &graph, Path::new("."));
 
     assert_eq!(obj.blocking, vec!["B"]);
-}
-
-#[test]
-fn test_config_values_map_matches_serialized_config_keys() {
-    let config = Config::default();
-    let extracted = config_values_map(&config).expect("Should extract config values");
-    let serialized = serde_json::to_value(&config).expect("Should serialize config");
-    let serialized_keys = serialized
-        .as_object()
-        .expect("Serialized config should be an object")
-        .keys()
-        .cloned()
-        .collect::<BTreeSet<_>>();
-    let extracted_keys = extracted.keys().cloned().collect::<BTreeSet<_>>();
-
-    assert_eq!(extracted_keys, serialized_keys);
 }
 
 /// Runs [`edit_blocked_tasks`] for task A, and returns the IDs of the edits and the final `needs` of each task.
@@ -131,4 +116,12 @@ fn test_edit_blocked_tasks_leaves_writing_the_task_itself_to_the_caller() {
     let (edited, needs) = edit_blocked_by_a(&["A"], &[]);
     assert!(edited.is_empty());
     assert_eq!(needs["A"], ["A"]);
+}
+
+#[test]
+fn test_resolve_body_arg_returns_inline_text_unchanged() {
+    let inline = NonBlank::from_str("  Keep untrimmed  ").expect("non-blank body should parse");
+    let resolved = resolve_body_arg(BodyArg::Inline(inline.clone()), "--body")
+        .expect("inline body should resolve without reading stdin");
+    assert_eq!(resolved, inline);
 }

@@ -1,6 +1,7 @@
+use crate::cli::{BodyArg, NonBlank, ValidTag};
 use crate::cli_error::{CliError, CliResult};
 use crate::commands::{
-    RunContext, TaskObject, edit_blocked_tasks, read_stdin_if_dash, validate_task_references,
+    RunContext, TaskObject, edit_blocked_tasks, resolve_body_arg, validate_task_references,
 };
 use crate::config::{Config, validate_issue_prefix};
 use crate::graph::TaskGraph;
@@ -68,14 +69,22 @@ pub fn slugify(s: &str) -> String {
     }
 }
 
+/// Input parameters for creating a new task via [`run_add`].
 pub struct RunAddInput {
-    pub title: String,
+    /// Task title.
+    pub title: NonBlank,
+    /// Optional initial status (defaults to `todo`).
     pub status: Option<TaskStatus>,
+    /// Optional task priority (`0..=99`).
     pub priority: Option<Priority>,
-    pub body: Option<String>,
-    pub needs: Vec<String>,
-    pub tags: Vec<String>,
-    pub blocks: Vec<String>,
+    /// Optional initial body content (inline or read from stdin).
+    pub body: Option<BodyArg>,
+    /// Prerequisite task IDs to add to the new task.
+    pub needs: Vec<NonBlank>,
+    /// Validated tags to attach to the new task.
+    pub tags: Vec<ValidTag>,
+    /// Task IDs that should depend on the newly created task.
+    pub blocks: Vec<NonBlank>,
 }
 
 /// Returns a new task in `active/` with a generated ID, for the caller to fill in and write.
@@ -124,7 +133,9 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
         tags,
         blocks,
     } = input;
-    let body = read_stdin_if_dash(body, "--body")?;
+    let body = body
+        .map(|arg| resolve_body_arg(arg, "--body"))
+        .transpose()?;
     let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let deduped_blocks = validate_task_references(&graph, blocks, "--blocks")?;
 
@@ -132,17 +143,18 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
         &ctx.tasks_dir,
         &ctx.config,
         graph.nodes.len(),
-        &title,
+        title.as_str(),
         status.unwrap_or(TaskStatus::todo()),
     );
     node.frontmatter.priority = priority;
-    node.frontmatter.needs = needs;
+    node.frontmatter.needs = needs.into_iter().map(NonBlank::into_inner).collect();
     let mut seen_tags = HashSet::new();
     node.frontmatter.tags = tags
         .into_iter()
+        .map(ValidTag::into_inner)
         .filter(|tag| seen_tags.insert(tag.clone()))
         .collect();
-    node.set_body(&body.unwrap_or_default());
+    node.set_body(body.as_ref().map_or("", NonBlank::as_str));
     let new_id = node.frontmatter.id.clone();
     let mut edits = vec![TaskEdit::Create { node }];
     edits.extend(edit_blocked_tasks(

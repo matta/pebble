@@ -1,4 +1,5 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
+use crate::cli::{BodyArg, NonBlank, ValidTag};
 use crate::commands::RunContext;
 use crate::commands_add::{RunAddInput, run_add};
 use crate::commands_write::{RunUpdateInput, run_update};
@@ -7,7 +8,16 @@ use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskStatus};
 use std::fs;
 use std::path::PathBuf;
+use std::str::FromStr;
 use tempfile::tempdir;
+
+fn non_blank(value: &str) -> NonBlank {
+    NonBlank::from_str(value).expect("test input should be non-blank")
+}
+
+fn valid_tag(value: &str) -> ValidTag {
+    ValidTag::from_str(value).expect("test tag should be valid")
+}
 
 fn assert_yaml_frontmatter(content: &str) {
     assert!(
@@ -44,7 +54,7 @@ fn add_task(ctx: &RunContext, title: &str) {
     run_add(
         ctx,
         RunAddInput {
-            title: title.to_string(),
+            title: non_blank(title),
             status: None,
             priority: None,
             body: None,
@@ -80,12 +90,12 @@ fn test_init_and_add() {
     run_add(
         &ctx,
         RunAddInput {
-            title: "My First Task".to_string(),
+            title: non_blank("My First Task"),
             status: None,
             priority: Some(Priority::try_from(5).expect("priority should be valid")),
-            body: Some("Body text".to_string()),
+            body: Some(BodyArg::Inline(non_blank("Body text"))),
             needs: vec![],
-            tags: vec!["urgent".to_string()],
+            tags: vec![valid_tag("urgent")],
             blocks: vec![],
         },
     )
@@ -114,14 +124,14 @@ fn test_init_and_add() {
         &ctx,
         RunUpdateInput {
             id: id.clone(),
-            title: Some("Updated Title".to_string()),
+            title: Some(non_blank("Updated Title")),
             status: Some(TaskStatus::in_progress()),
             priority: None,
             clear_priority: true,
             body: None,
-            append_body: Some("Appended body".to_string()),
-            add_tags: vec!["new_tag".to_string()],
-            remove_tags: vec!["urgent".to_string()],
+            append_body: Some(BodyArg::Inline(non_blank("Appended body"))),
+            add_tags: vec![valid_tag("new-tag")],
+            remove_tags: vec![non_blank("urgent")],
             add_needs: vec![],
             remove_needs: vec![],
             blocks: vec![],
@@ -136,7 +146,7 @@ fn test_init_and_add() {
     assert_eq!(updated_node.frontmatter.title, "Updated Title");
     assert_eq!(updated_node.frontmatter.status, TaskStatus::in_progress());
     assert_eq!(updated_node.frontmatter.priority, None);
-    assert_eq!(updated_node.frontmatter.tags, vec!["new_tag".to_string()]);
+    assert_eq!(updated_node.frontmatter.tags, vec!["new-tag".to_string()]);
     assert_eq!(updated_node.body, "Body text\n\nAppended body");
 }
 
@@ -185,7 +195,7 @@ fn test_add_slug_filename() {
     run_add(
         &ctx,
         RunAddInput {
-            title: long_title,
+            title: non_blank(&long_title),
             status: None,
             priority: None,
             body: None,
@@ -290,7 +300,7 @@ Body
         &ctx,
         RunUpdateInput {
             id: "TEST-1".to_string(),
-            title: Some("Updated task".to_string()),
+            title: Some(non_blank("Updated task")),
             status: None,
             priority: None,
             clear_priority: false,

@@ -4,36 +4,14 @@
 //! It serves as the primary entry point for parsing arguments and dispatching
 //! to command handlers.
 
-use crate::config::{ARCHIVE_THRESHOLD_DAYS_KEY, ISSUE_PREFIX_KEY, TASKS_DIR_KEY};
-use crate::models::{Priority, TaskStatus, is_valid_tag, suggest_tag};
+use crate::config::{ARCHIVE_THRESHOLD_DAYS_KEY, ConfigKey, ISSUE_PREFIX_KEY, TASKS_DIR_KEY};
+use crate::models::{Priority, TaskStatus};
 use clap::{Parser, Subcommand};
 use const_format::formatcp;
 use std::path::PathBuf;
 
-/// Rejects empty and whitespace-only values. Anything else is kept as given, untrimmed.
-fn non_blank(value: &str) -> Result<String, &'static str> {
-    if value.trim().is_empty() {
-        Err("must not be blank")
-    } else {
-        Ok(value.to_string())
-    }
-}
-
-/// Rejects blank or malformed tags, suggesting a valid spelling when one can be derived.
-fn valid_tag(value: &str) -> Result<String, String> {
-    if value.trim().is_empty() {
-        return Err("must not be blank".to_string());
-    }
-    if is_valid_tag(value) {
-        return Ok(value.to_string());
-    }
-    match suggest_tag(value) {
-        Some(suggested) => Err(format!(
-            "must be lowercase letters and digits joined by single hyphens (try '{suggested}')"
-        )),
-        None => Err("must be lowercase letters and digits joined by single hyphens".to_string()),
-    }
-}
+mod values;
+pub use values::{BodyArg, ListSortField, NonBlank, SortSpec, ValidTag};
 
 /// Suggests the right `pebble` command for common guessed subcommands.
 ///
@@ -144,7 +122,7 @@ pub enum Commands {
         /// Sort by field. Prefix with '-' for descending. Ties broken by created_at, then id.
         /// Text output shows the date if it sorts by one.
         #[arg(long, allow_hyphen_values = true, value_name = "SORT_KEY")]
-        sort: Option<String>,
+        sort: Option<SortSpec>,
         /// Include each task's body in --json output. Text output never shows bodies.
         #[arg(long)]
         with_body: bool,
@@ -183,8 +161,8 @@ pub enum Commands {
     /// Create a new task file in the tasks directory.
     Add {
         /// Task title.
-        #[arg(value_name = "TITLE", value_parser = non_blank)]
-        title: String,
+        #[arg(value_name = "TITLE")]
+        title: NonBlank,
         /// Initial status (defaults to todo).
         #[arg(long, value_enum, value_name = "STATUS")]
         status: Option<TaskStatus>,
@@ -192,17 +170,17 @@ pub enum Commands {
         #[arg(long, value_name = "PRIORITY")]
         priority: Option<Priority>,
         /// Initial markdown body content. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
-        body: Option<String>,
+        #[arg(long, value_name = "TEXT")]
+        body: Option<BodyArg>,
         /// Add the task with this ID as a prerequisite of the new task (repeatable).
-        #[arg(long = "need", value_name = "ID", value_parser = non_blank)]
-        needs: Vec<String>,
+        #[arg(long = "need", value_name = "ID")]
+        needs: Vec<NonBlank>,
         /// Add a tag (repeatable).
-        #[arg(long = "tag", value_name = "TAG", value_parser = valid_tag)]
-        tags: Vec<String>,
+        #[arg(long = "tag", value_name = "TAG")]
+        tags: Vec<ValidTag>,
         /// Make the new task a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "blocks", value_name = "ID", value_parser = non_blank)]
-        blocks: Vec<String>,
+        #[arg(long = "blocks", value_name = "ID")]
+        blocks: Vec<NonBlank>,
     },
     #[command(
         about = "Update an existing task.",
@@ -215,8 +193,8 @@ pub enum Commands {
         #[arg(value_name = "ID")]
         id: String,
         /// Replace task title.
-        #[arg(long, value_name = "TITLE", value_parser = non_blank)]
-        title: Option<String>,
+        #[arg(long, value_name = "TITLE")]
+        title: Option<NonBlank>,
         /// Set task status. Terminal transitions manage resolved_at.
         #[arg(long, value_enum, value_name = "STATUS")]
         status: Option<TaskStatus>,
@@ -227,29 +205,29 @@ pub enum Commands {
         #[arg(long)]
         clear_priority: bool,
         /// Replace the entire markdown body. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
-        body: Option<String>,
+        #[arg(long, value_name = "TEXT")]
+        body: Option<BodyArg>,
         /// Append content to the end of the markdown body. Use `-` to read it from stdin.
-        #[arg(long, value_name = "TEXT", value_parser = non_blank)]
-        append_body: Option<String>,
+        #[arg(long, value_name = "TEXT")]
+        append_body: Option<BodyArg>,
         /// Add a tag (repeatable).
-        #[arg(long = "add-tag", value_name = "TAG", value_parser = valid_tag)]
-        add_tags: Vec<String>,
+        #[arg(long = "add-tag", value_name = "TAG")]
+        add_tags: Vec<ValidTag>,
         /// Remove a tag (repeatable).
-        #[arg(long = "remove-tag", value_name = "TAG", value_parser = non_blank)]
-        remove_tags: Vec<String>,
+        #[arg(long = "remove-tag", value_name = "TAG")]
+        remove_tags: Vec<NonBlank>,
         /// Add the task with this ID as a prerequisite of this task (repeatable).
-        #[arg(long = "add-need", value_name = "ID", value_parser = non_blank)]
-        add_needs: Vec<String>,
+        #[arg(long = "add-need", value_name = "ID")]
+        add_needs: Vec<NonBlank>,
         /// Remove the task with this ID as a prerequisite of this task (repeatable).
-        #[arg(long = "remove-need", value_name = "ID", value_parser = non_blank)]
-        remove_needs: Vec<String>,
+        #[arg(long = "remove-need", value_name = "ID")]
+        remove_needs: Vec<NonBlank>,
         /// Make this task a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "blocks", value_name = "ID", value_parser = non_blank)]
-        blocks: Vec<String>,
+        #[arg(long = "blocks", value_name = "ID")]
+        blocks: Vec<NonBlank>,
         /// Remove this task as a prerequisite of the task with this ID (repeatable).
-        #[arg(long = "remove-blocks", value_name = "ID", value_parser = non_blank)]
-        remove_blocks: Vec<String>,
+        #[arg(long = "remove-blocks", value_name = "ID")]
+        remove_blocks: Vec<NonBlank>,
     },
     #[command(
         about = "Archive old closed tasks.",
@@ -342,7 +320,14 @@ pub enum ConfigCommands {
     /// Retrieve the value of a specific configuration key.
     Get {
         /// Configuration key to fetch (issue-prefix, tasks-dir, or archive-threshold-days).
-        #[arg(value_name = "KEY", help = formatcp!("Configuration key to fetch ({ISSUE_PREFIX_KEY}, {TASKS_DIR_KEY}, or {ARCHIVE_THRESHOLD_DAYS_KEY})."))]
-        key: String,
+        #[arg(
+            value_enum,
+            value_name = "KEY",
+            help = formatcp!("Configuration key to fetch ({ISSUE_PREFIX_KEY}, {TASKS_DIR_KEY}, or {ARCHIVE_THRESHOLD_DAYS_KEY}).")
+        )]
+        key: ConfigKey,
     },
 }
+
+#[cfg(test)]
+mod tests;

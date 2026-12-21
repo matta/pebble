@@ -110,9 +110,8 @@ fn test_errors_sanitize_hostile_arguments() -> Result<()> {
     for args in [
         &["show", "T-1\n\u{1b}[31m\nFORGED"][..],
         &["update", HOSTILE, "--priority", "1"],
-        &["list", "--sort", HOSTILE],
         &["add", "Title", "--blocks", HOSTILE],
-        &["config", "get", HOSTILE],
+        &["done", HOSTILE],
         &["--config", HOSTILE, "list"],
         &["--dir", HOSTILE, "list"],
         &["--dir", HOSTILE, "check"],

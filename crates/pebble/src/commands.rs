@@ -1,11 +1,12 @@
+use crate::cli::{BodyArg, NonBlank};
 use crate::cli_error::{CliError, CliResult};
-use crate::config::Config;
+use crate::config::ConfigKey;
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskNode, TaskStatus};
 use crate::output::{TITLE, one_line, stderr, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use eyre::{Result, WrapErr, eyre};
+use eyre::{WrapErr, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Read};
@@ -17,7 +18,7 @@ pub use context::RunContext;
 pub(crate) use context::load_config;
 pub use listing::{ListOptions, run_list, run_search};
 
-/// Replaces a `-` value with the contents of standard input. Other values pass through.
+/// Resolves a [`BodyArg`] into non-blank text, reading standard input for [`BodyArg::Stdin`].
 ///
 /// `flag_name` is the flag that supplied the value, for error messages.
 ///
@@ -25,22 +26,21 @@ pub use listing::{ListOptions, run_list, run_search};
 ///
 /// Returns [`CliError::Usage`] if standard input is blank, so that a failed command piped into
 /// pebble does not erase a body. Returns [`CliError::Runtime`] if standard input cannot be read.
-pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> CliResult<Option<String>> {
+pub fn resolve_body_arg(value: BodyArg, flag_name: &str) -> CliResult<NonBlank> {
     match value {
-        Some(s) if s == "-" => {
+        BodyArg::Inline(text) => Ok(text),
+        BodyArg::Stdin => {
             let mut buffer = String::new();
             io::stdin()
                 .read_to_string(&mut buffer)
                 .wrap_err_with(|| format!("Can't read stdin for {flag_name}"))
                 .map_err(CliError::runtime)?;
-            if buffer.trim().is_empty() {
-                return Err(CliError::usage(format!(
+            NonBlank::try_from(buffer).map_err(|_| {
+                CliError::usage(format!(
                     "Text read from stdin for {flag_name} must not be blank"
-                )));
-            }
-            Ok(Some(buffer))
+                ))
+            })
         }
-        _ => Ok(value),
     }
 }
 
@@ -168,22 +168,11 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<()> {
 }
 
 /// Read a resolved configuration value by key.
-///
-/// # Errors
-///
-/// Returns [`CliError::Usage`] if there is no such key.
-pub fn run_config_get(ctx: &RunContext, key: &str) -> CliResult<()> {
-    let config_values = config_values_map(&ctx.config).map_err(CliError::runtime)?;
-    let value = config_values.get(key).cloned().ok_or_else(|| {
-        let supported_keys = config_values.keys().cloned().collect::<Vec<_>>().join(", ");
-        CliError::usage(format!(
-            "Unknown config key '{}'. Supported keys: {}",
-            key, supported_keys
-        ))
-    })?;
+pub fn run_config_get(ctx: &RunContext, key: ConfigKey) -> CliResult<()> {
+    let value = ctx.config.get(key);
 
     if ctx.json {
-        stdout().write_json(&serde_json::json!({ "key": key, "value": value }))?;
+        stdout().write_json(&serde_json::json!({ "key": key.as_str(), "value": value }))?;
     } else {
         writeln!(stdout(), "{value}")?;
     }
@@ -209,13 +198,14 @@ pub fn run_config_get(ctx: &RunContext, key: &str) -> CliResult<()> {
 /// Returns an error if a target ID is marked as duplicate in the graph or if it is not found.
 pub fn validate_task_references(
     graph: &TaskGraph,
-    targets: Vec<String>,
+    targets: Vec<NonBlank>,
     flag_name: &str,
 ) -> CliResult<Vec<String>> {
     let mut deduped = Vec::new();
     let mut seen = HashSet::new();
 
     for target_id in targets {
+        let target_id = target_id.into_inner();
         if !seen.insert(target_id.clone()) {
             continue;
         }
@@ -272,24 +262,6 @@ pub(crate) fn edit_blocked_tasks(
         }
     }
     edits
-}
-
-fn config_values_map(config: &Config) -> Result<BTreeMap<String, String>> {
-    let serialized = serde_json::to_value(config)?;
-    let object = serialized
-        .as_object()
-        .ok_or_else(|| eyre!("Internal error: serialized config should be a JSON object"))?;
-
-    Ok(object
-        .iter()
-        .map(|(key, value)| {
-            let rendered = value
-                .as_str()
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| value.to_string());
-            (key.clone(), rendered)
-        })
-        .collect())
 }
 
 #[cfg(test)]

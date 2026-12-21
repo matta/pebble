@@ -1,8 +1,10 @@
 ---
 id: pebl-06wevugvi6i
 title: Parse CLI options into typed domain values in clap
-status: todo
+status: done
 created_at: 2026-12-21T00:43:53.864580+00:00
+modified_at: 2026-12-21T01:29:42.107871+00:00
+resolved_at: 2026-12-21T01:29:42.107838+00:00
 tags:
   - cli
   - exit-codes
@@ -28,18 +30,19 @@ Apply "parse, don't validate" at the `clap` boundary:
 2. Move `SortSpec` (and `ListSortField`) into a shared type implementing `FromStr`, and change `Commands::List { sort: Option<SortSpec> }`. Invalid `--sort` fails at `clap` parse time with exit `2` before loading `RunContext` or scanning disk.
 3. Introduce `NonBlank` and `ValidTag` newtypes returned by the `clap` value parsers, and `BodyArg { Inline(NonBlank), Stdin }` for `--body` / `--append-body`.
 
-## Open questions
+## Decisions
 
-- Check `pebble help-json` and `cli_help_completeness` tests to make sure switching `ConfigCommands::Get::key` to `ValueEnum` and `List::sort` to `SortSpec` preserves clear help text and `help-json` output.
-- Confirm whether `pebble init --issue-prefix` and `--dir` should stay raw strings (because `init` ignores them with a warning when a config file already exists—see `docs/cli-contract.md`) or be validated eagerly. Tracked alongside the provenance task.
+- Verified `pebble config get --help`, `pebble list --help`, `pebble add --help`, `pebble update --help`, `pebble help-json`, and `cli_help_completeness` tests: `ConfigKey` (`ValueEnum`) enriches `config get --help` with per-key descriptions and preserves `help-json` output; `SortSpec`, `NonBlank`, `ValidTag`, and `BodyArg` preserve help text and `help-json` output.
+- Left `pebble init --issue-prefix` and `--dir` as raw options here; their flag-vs-config behavior is tracked in `pebl-7tqipe17w3w`.
+- Per `pebl-z5qhkimoq6e`, `clap` continues printing its own errors with terminal ANSI styling (`err.print()`), so `clap`-parsed options (`config get`, `list --sort`) are no longer tested in `test_errors_sanitize_hostile_arguments`.
 
 ## Checklist
 
-- [ ] Add/update unit and integration tests first (TDD) for `ConfigKey`, `SortSpec::from_str`, `NonBlank`, `ValidTag`, and `BodyArg`
-- [ ] Replace `ConfigCommands::Get::key` with `ConfigKey` (`ValueEnum`) and simplify `run_config_get`
-- [ ] Implement `FromStr` for `SortSpec` and parse `List::sort` in `cli.rs`
-- [ ] Introduce `NonBlank`, `ValidTag`, and `BodyArg` newtypes across `cli.rs`, `commands.rs`, `commands_add.rs`, and `commands_write.rs`
-- [ ] Verify `--help`, `help-json`, and `docs/cli-contract.md` stay aligned
+- [x] Add/update unit and integration tests first (TDD) for `ConfigKey`, `SortSpec::from_str`, `NonBlank`, `ValidTag`, and `BodyArg`
+- [x] Replace `ConfigCommands::Get::key` with `ConfigKey` (`ValueEnum`) and simplify `run_config_get`
+- [x] Implement `FromStr` for `SortSpec` and parse `List::sort` in `cli.rs`
+- [x] Introduce `NonBlank`, `ValidTag`, and `BodyArg` newtypes across `cli.rs`, `commands.rs`, `commands_add.rs`, and `commands_write.rs`
+- [x] Verify `--help`, `help-json`, and `docs/cli-contract.md` stay aligned
 
 ## How to verify
 

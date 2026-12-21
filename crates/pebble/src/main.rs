@@ -16,6 +16,7 @@ use pebble::commands_fix::run_fix;
 use pebble::commands_guide::run_guide;
 use pebble::commands_init::{RunInitInput, run_init};
 use pebble::commands_write::{RunUpdateInput, run_update};
+use pebble::config::ConfigKey;
 use pebble::help_json::help_json_schema;
 use pebble::output::{ERROR, StdoutError, one_line, stderr, stdout};
 use std::env;
@@ -32,7 +33,7 @@ fn run_list_command(ctx: &RunContext, options: ListOptions) -> CliResult<()> {
 }
 
 enum DispatchCommand {
-    ConfigGet { key: String },
+    ConfigGet { key: ConfigKey },
     List(ListOptions),
     Next { limit: usize },
     Search { query: String, with_body: bool },
@@ -216,7 +217,9 @@ fn print_clap_error(err: &clap::Error) -> Result<(), StdoutError> {
         if let Some(suggestion) = suggested_command(&args, invalid) {
             writeln!(
                 stderr(),
-                "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
+                "error: unrecognized subcommand '{}'\n\n  tip: try '{}'\n\nFor more information, try '--help'.",
+                one_line(invalid),
+                one_line(suggestion)
             );
             return Ok(());
         }
@@ -277,7 +280,7 @@ fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> CliResult<()>
     }
 
     match command {
-        DispatchCommand::ConfigGet { key } => run_config_get(ctx, &key),
+        DispatchCommand::ConfigGet { key } => run_config_get(ctx, key),
         DispatchCommand::List(options) => run_list_command(ctx, options),
         DispatchCommand::Next { limit } => run_next(ctx, limit),
         DispatchCommand::Search { query, with_body } => run_search(ctx, &query, with_body),

@@ -1,6 +1,7 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
 use super::support::{TestEnv, setup_test_env};
+use pebble::config::CONFIG_KEYS;
 use serde_json::Value;
 use std::fs;
 #[cfg(unix)]
@@ -70,8 +71,37 @@ fn test_config_get_unknown_key_is_usage_error() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Unknown config key"));
-    assert!(stderr.contains("not-a-key"));
+    assert!(stderr.contains("invalid value"), "{stderr}");
+    assert!(stderr.contains("not-a-key"), "{stderr}");
+    for key in CONFIG_KEYS {
+        assert!(stderr.contains(key), "{stderr}");
+    }
+}
+
+#[test]
+fn test_config_get_unknown_key_fails_before_loading_broken_config() {
+    let env = setup_test_env();
+    write_config(&env, "tasks-dir = [\n");
+
+    for args in [
+        &["config", "get", "not-a-key"][..],
+        &["config", "get", "not-a-key", "--json"],
+    ] {
+        let output = run(&env, args);
+
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+        assert!(output.stdout.is_empty(), "{args:?}");
+        assert!(
+            stderr(&output).contains("not-a-key"),
+            "{args:?}: {}",
+            stderr(&output)
+        );
+    }
 }
 
 #[test]
