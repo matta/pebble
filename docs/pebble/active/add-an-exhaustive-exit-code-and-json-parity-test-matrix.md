@@ -1,8 +1,10 @@
 ---
 id: pebl-1gk2tn7o3mx
 title: Add an exhaustive exit-code and --json parity test matrix
-status: todo
+status: canceled
 created_at: 2026-12-21T00:44:17.355346+00:00
+modified_at: 2026-12-21T04:27:11.137561+00:00
+resolved_at: 2026-12-21T04:27:11.137540+00:00
 needs:
   - pebl-06wevugvi6i
   - pebl-7tqipe17w3w
@@ -36,3 +38,7 @@ Add a dedicated table-driven integration test suite (e.g. `crates/pebble/tests/i
 ## How to verify
 
 `cargo test -p pebble --test integration cli_exit_codes && just gauntlet`
+
+## Decisions
+
+- Canceled by the user on 2026-12-20 at `4242d27`. The four preceding structural refactors (`pebl-06wevugvi6i`, `pebl-7tqipe17w3w`, `pebl-t6tqnve98fb`, `pebl-h7wjjml46ml`) now enforce `--json` exit-code parity and usage-vs-runtime error classification at the type level, and the existing unit (`cli_error.rs`, `cli/tests.rs`, `config/tests.rs`, `render/tests/`) and integration (281 tests, 102 `status.code()` assertions across 20 files) suites already cover the exit-code contract. An exhaustive `subcommands × failure-classes × formats` subprocess matrix has low marginal benefit relative to its implementation, maintenance, and CI runtime cost.

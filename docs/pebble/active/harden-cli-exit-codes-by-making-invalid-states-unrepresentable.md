@@ -1,8 +1,10 @@
 ---
 id: pebl-2jas5mytuew
 title: Harden CLI exit codes by making invalid states unrepresentable
-status: todo
+status: done
 created_at: 2026-12-21T00:44:27.853455+00:00
+modified_at: 2026-12-21T04:27:11.393874+00:00
+resolved_at: 2026-12-21T04:27:11.393845+00:00
 needs:
   - pebl-06wevugvi6i
   - pebl-7tqipe17w3w
@@ -41,8 +43,8 @@ Apply type-driven design ("make invalid states unrepresentable") across the CLI 
 - [x] `pebl-7tqipe17w3w`: Encode --dir and --config provenance in types and validate flag vs config errors
 - [x] `pebl-t6tqnve98fb`: Replace eyre downcasting with typed CliError, CliExit, and StdoutError and seal io::stdout()
 - [x] `pebl-h7wjjml46ml`: Separate command execution from rendering so --json cannot affect exit codes (needs `pebl-t6tqnve98fb`)
-- [ ] `pebl-1gk2tn7o3mx`: Add an exhaustive exit-code and --json parity test matrix (needs `pebl-06wevugvi6i`, `pebl-7tqipe17w3w`, `pebl-h7wjjml46ml`)
+- [x] `pebl-1gk2tn7o3mx`: Add an exhaustive exit-code and --json parity test matrix (canceled on 2026-12-20 — structural guarantees and existing unit/integration tests already cover the contract)
 
 ## How to verify
 
-All child tasks are `done`, `cargo pebble check` passes, and `just gauntlet` passes.
+All child tasks are `done` (or `canceled` by decision), `cargo pebble check` passes, and `just gauntlet` passes.
