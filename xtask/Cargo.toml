@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clap = { workspace = true, features = ["derive"] }
-ra-ap-rustc_lexer = "0.186.0"
+ra-ap-rustc_lexer = "0.189.0"
 regex = "1.12.3"
 serde = { workspace = true, features = ["derive"] }
 toml.workspace = true
