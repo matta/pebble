@@ -6,7 +6,7 @@ use crate::config::{
     find_unknown_config_keys, parse_config,
 };
 use crate::output::{one_line, warn};
-use crate::task_io::{display_path_from, is_missing};
+use crate::task_io::{display_path_from, is_directory, is_missing};
 use eyre::{Report, WrapErr, eyre};
 use std::fs;
 use std::io::ErrorKind;
@@ -188,8 +188,9 @@ impl RunContext {
     ///
     /// # Errors
     ///
-    /// Returns [`CliError::Runtime`] if `--dir` names a missing or non-directory path, or if no
-    /// project was found and the default tasks directory does not exist.
+    /// Returns [`CliError::Runtime`] if `--dir` names a path that is missing, not a directory or
+    /// can't be looked up, or if no project was found and the default tasks directory does not
+    /// exist.
     pub fn ensure_project(&self) -> CliResult<()> {
         match &self.tasks_dir_source {
             TasksDirSource::Flag(path) => {
@@ -199,7 +200,15 @@ impl RunContext {
                         one_line(display_path_from(&self.current_dir, path))
                     )));
                 }
-                if !path.is_dir() {
+                let is_dir = is_directory(path)
+                    .wrap_err_with(|| {
+                        format!(
+                            "Can't access tasks path '{}' (from --dir)",
+                            one_line(display_path_from(&self.current_dir, path))
+                        )
+                    })
+                    .map_err(CliError::runtime)?;
+                if !is_dir {
                     return Err(CliError::runtime(eyre!(
                         "Tasks path '{}' (from --dir) is not a directory",
                         one_line(display_path_from(&self.current_dir, path))
@@ -317,6 +326,20 @@ mod tests {
         };
         assert_eq!(err.exit_code(), CliExit::RuntimeError);
         assert!(err.to_string().contains("is not a directory"));
+
+        // Looking up a path with a NUL byte fails on every platform.
+        let inaccessible_ctx = make_ctx(TasksDirSource::Flag(root.join("nul\0byte")));
+        let Err(err) = inaccessible_ctx.ensure_project() else {
+            panic!("--dir that can't be looked up should fail");
+        };
+        assert_eq!(err.exit_code(), CliExit::RuntimeError);
+        let message = err.to_string();
+        assert!(message.starts_with("Can't access tasks path"), "{message}");
+        assert!(message.contains("(from --dir)"), "{message}");
+        let CliError::Runtime(report) = err else {
+            panic!("--dir that can't be looked up should be a runtime error");
+        };
+        assert_eq!(report.chain().count(), 2, "should keep the I/O cause");
 
         let ok_ctx = make_ctx(TasksDirSource::Flag(dir));
         assert!(ok_ctx.ensure_project().is_ok());

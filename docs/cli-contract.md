@@ -55,7 +55,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 * **`--dir` Flag Resolution**: The `--dir <PATH>` flag can be used on any command to override `tasks-dir`.
     * If an absolute path is provided, it is used as-is.
     * If a relative path is provided, it is strictly resolved relative to the **user's current working directory (cwd)**.
-    * If nothing exists at the path, or the path is not a directory, commands that use tasks fail with a runtime error. For `pebble init`, the flag sets `tasks-dir` instead.
+    * If nothing exists at the path, or the path is not a directory or can't be looked up, commands that use tasks fail with a runtime error. For `pebble init`, the flag sets `tasks-dir` instead.
 * **Precedence**: `--dir` flag > `tasks-dir` in config > default `docs/pebble/`.
 
 > [!WARNING]

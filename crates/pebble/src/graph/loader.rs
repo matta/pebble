@@ -1,8 +1,8 @@
 use crate::models::TaskNode;
 use crate::output::one_line;
 use crate::parser::parse_task_file_detailed;
-use crate::task_io::is_missing;
-use eyre::{Report, Result, eyre};
+use crate::task_io::{is_directory, is_missing};
+use eyre::{Report, Result, WrapErr, eyre};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -187,13 +187,19 @@ fn scan_dir_recursive(
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks_dir` is something other than a directory. Per-file and subdirectory
-/// read/parse failures are returned inside [`TaskDirScan::errors`].
+/// Returns an error if `tasks_dir` is something other than a directory or can't be looked up.
+/// Per-file and subdirectory read/parse failures are returned inside [`TaskDirScan::errors`].
 pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
     if is_missing(tasks_dir) {
         return Ok(TaskDirScan::default());
     }
-    if !tasks_dir.is_dir() {
+    let is_dir = is_directory(tasks_dir).wrap_err_with(|| {
+        format!(
+            "Can't access tasks path '{}'",
+            one_line(tasks_dir.display())
+        )
+    })?;
+    if !is_dir {
         return Err(eyre!(
             "Tasks path '{}' is not a directory.",
             tasks_dir.display()

@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use eyre::{Result, WrapErr, eyre};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 /// Directory name under `tasks-dir` that holds active task files.
@@ -43,6 +43,25 @@ pub(crate) fn is_missing(path: &Path) -> bool {
     // With a trailing slash, a file or a dangling symlink would look missing.
     let path: PathBuf = path.components().collect();
     fs::symlink_metadata(path).is_err_and(|err| err.kind() == ErrorKind::NotFound)
+}
+
+/// Returns whether `path` is a directory or a symlink to one.
+///
+/// A path where nothing exists and a dangling symlink are not directories.
+///
+/// # Errors
+///
+/// Returns an error if `path` can't be looked up, for example for lack of permission, because it
+/// may well be a directory then.
+pub(crate) fn is_directory(path: &Path) -> io::Result<bool> {
+    match fs::metadata(path) {
+        Ok(metadata) => Ok(metadata.is_dir()),
+        // A file with a trailing slash gives `NotADirectory`.
+        Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(false)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Creates `dir`, the `active/` or `archive/` directory, unless it exists.
@@ -114,6 +133,22 @@ pub(crate) fn numbered_paths(path: &Path) -> impl Iterator<Item = PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_is_directory() -> Result<()> {
+        let temp = tempdir()?;
+        let file = temp.path().join("file");
+        fs::write(&file, "")?;
+
+        assert!(is_directory(temp.path())?);
+        assert!(!is_directory(&file)?);
+        assert!(!is_directory(&file.join(""))?);
+        assert!(!is_directory(&temp.path().join("missing"))?);
+        // Looking up a path with a NUL byte fails on every platform.
+        assert!(is_directory(&temp.path().join("nul\0byte")).is_err());
+        Ok(())
+    }
 
     #[test]
     fn test_classify_task_location() {

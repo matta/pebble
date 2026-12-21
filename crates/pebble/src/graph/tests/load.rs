@@ -86,6 +86,21 @@ fn test_scan_tasks_dir_pointing_to_file_fails() -> Result<()> {
 }
 
 #[test]
+fn test_scan_tasks_dir_that_cannot_be_looked_up_reports_the_cause() -> Result<()> {
+    let temp = tempdir()?;
+    // Looking up a path with a NUL byte fails on every platform.
+    let path = temp.path().join("nul\0byte");
+
+    let Err(err) = scan_tasks_dir(&path) else {
+        panic!("tasks-dir that can't be looked up must fail");
+    };
+    let message = err.to_string();
+    assert!(message.starts_with("Can't access tasks path"), "{message}");
+    assert_eq!(err.chain().count(), 2, "should keep the I/O cause: {err:?}");
+    Ok(())
+}
+
+#[test]
 fn test_scan_collects_errors_for_stray_md_toml_non_utf8_and_agents_md() -> Result<()> {
     let temp = tempdir()?;
     let active = temp.path().join("active");
