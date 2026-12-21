@@ -80,7 +80,7 @@ Pebble intentionally omits traditional issue tracker audit fields from the schem
 ## Strict Timestamp Management
 
 Instead of vague update markers, Pebble relies on specific timestamps for operations:
-* **`created_at`**: Required for a valid task. Missing values are reported by `pebble check` and can be backfilled by `pebble check --fix`.
+* **`created_at`**: Required for a valid task. Missing values are reported by `pebble check` and can be backfilled by `pebble check --fix`, which uses the earlier of `modified_at` and `resolved_at` if either is set, and the current UTC time otherwise.
 * **`modified_at`**: When `pebble update` last ran on the task, even if it changed nothing else, or when `--blocks` or `--remove-blocks` on another task last changed its `needs`. Unset until then, which means that the task was last modified when it was created: commands use `created_at` instead. Other changes to the file don't set it, such as editing it by hand, so it can be older than the file's last commit.
 * **`resolved_at`**: Used purely for archival purposes. Tasks in a terminal state (`done`, `canceled`) whose `resolved_at` passes a certain age threshold can be easily archived. Relying on an explicit frontmatter field rather than file system `mtime` makes archiving deterministic and independent of Git cloning behavior.
 

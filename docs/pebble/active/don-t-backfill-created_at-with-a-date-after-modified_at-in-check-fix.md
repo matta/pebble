@@ -1,8 +1,10 @@
 ---
 id: pebl-ycki4tr2loz
 title: Don't backfill created_at with a date after modified_at in check --fix
-status: todo
+status: done
 created_at: 2026-12-20T05:11:42.318870+00:00
+modified_at: 2026-12-21T04:31:46.443713+00:00
+resolved_at: 2026-12-21T04:31:46.443691+00:00
 tags:
   - cli
   - bug

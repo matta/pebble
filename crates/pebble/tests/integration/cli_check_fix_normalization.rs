@@ -207,3 +207,42 @@ fn test_prettier_variants_and_add_blocks_reopen_preserve_body_bytes() -> Result<
     assert!(reopened.ends_with("---\r\n\r\nArchived body untouched  "));
     Ok(())
 }
+
+#[test]
+fn test_check_fix_backfills_created_at_from_earlier_existing_timestamp() -> Result<()> {
+    let env = setup_test_env();
+    let active_dir = env.tasks_dir.join("active");
+    fs::create_dir_all(&active_dir)?;
+
+    fs::write(
+        active_dir.join("only-modified.md"),
+        "---\nid: BF-MOD\ntitle: Only modified\nstatus: todo\nmodified_at: 2026-03-02T00:00:00Z\n---\n",
+    )?;
+    fs::write(
+        active_dir.join("only-resolved.md"),
+        "---\nid: BF-RES\ntitle: Only resolved\nstatus: done\nresolved_at: 2026-03-04T00:00:00Z\n---\n",
+    )?;
+    fs::write(
+        active_dir.join("both-timestamps.md"),
+        "---\nid: BF-BOTH\ntitle: Both timestamps\nstatus: done\nmodified_at: 2026-03-08T00:00:00Z\nresolved_at: 2026-03-03T00:00:00Z\n---\n",
+    )?;
+
+    env.pebble()
+        .args(["check", "--fix"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Fixed 3 task(s)."));
+
+    for (id, expected_created) in [
+        ("BF-MOD", "2026-03-02T00:00:00+00:00"),
+        ("BF-RES", "2026-03-04T00:00:00+00:00"),
+        ("BF-BOTH", "2026-03-03T00:00:00+00:00"),
+    ] {
+        let show = env.pebble().args(["show", id, "--json"]).output()?;
+        assert!(show.status.success());
+        let task: serde_json::Value = serde_json::from_slice(&show.stdout)?;
+        assert_eq!(task["created_at"], expected_created, "task {id}");
+    }
+
+    Ok(())
+}

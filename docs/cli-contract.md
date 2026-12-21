@@ -181,7 +181,7 @@ Field shape, presence, ordering, and naming in `help-json` output **may change b
 * A task without `modified_at` was never updated. Sorting and JSON output use its `created_at` instead.
 * `resolved_at` is automatically set to the current UTC time when `pebble update` transitions a task's status to `done` or `canceled` (if not already set).
 * `resolved_at` is automatically cleared when `pebble update` transitions a task's status away from `done` or `canceled`.
-* `pebble check --fix` backfills a missing `created_at` with the current UTC time.
+* `pebble check --fix` backfills a missing `created_at` with the earlier of `modified_at` and `resolved_at` if the task has either, and the current UTC time otherwise.
 
 ## Repository Management
 
