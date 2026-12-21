@@ -66,6 +66,7 @@ A new design goes in a Pebble task, with the choices under `## Decisions`. The o
 - **Style Guide**: Adhere to the [.gemini/styleguide.md](.gemini/styleguide.md).
 - **Docs Discoverability**: Any new documentation added to the repository must be linked from this file. Exception: files under `docs/pebble/` (active tasks in `docs/pebble/active/` and archived tasks in `docs/pebble/archive/`) are Pebble task files managed by the tool and do not require individual index entries.
 - **Clippy Changes Require Approval**: Any modifications to clippy configuration or suppression of clippy warnings must be explicitly discussed and approved by the operator before applying.
+- **New Dependencies Require Approval**: Ask the operator before adding a crate to any `Cargo.toml`, including as a dev-dependency. Say what it would replace and what the standard library or an existing dependency could do instead. Updating a crate that is already there needs no approval, even if that changes the transitive dependencies in `Cargo.lock`.
 - **Rust Language Baseline**: Before flagging Rust syntax compatibility concerns, check `edition` and `rust-version` in `Cargo.toml`. This repository treats Rust 2024 syntax as canonical.
 
 ## Workflows
