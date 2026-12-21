@@ -1,8 +1,10 @@
 use clap::ValueEnum;
 use eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
+use std::error::Error;
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
+use std::result;
 use toml::de::DeTable;
 
 /// Key for the issue prefix configuration.
@@ -112,41 +114,65 @@ pub fn find_project_root(start_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Error returned when a configured or `init`-supplied `tasks-dir` path is invalid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TasksDirError {
+    /// The path is absolute rather than relative to the project root.
+    Absolute(PathBuf),
+    /// The path contains parent directory components (`..`).
+    ParentDir(PathBuf),
+}
+
+impl fmt::Display for TasksDirError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Absolute(path) => write!(
+                f,
+                "Configuration error: 'tasks-dir' must be a relative path to the project root. Found: {}",
+                path.display()
+            ),
+            Self::ParentDir(path) => write!(
+                f,
+                "Configuration error: 'tasks-dir' must not contain parent directory components ('..'). Found: {}",
+                path.display()
+            ),
+        }
+    }
+}
+
+impl Error for TasksDirError {}
+
 /// Validates that the tasks directory path is safe.
 ///
 /// Ensures the path is relative and does not contain `..` components.
 ///
 /// # Errors
 ///
-/// Returns an error if:
-/// * `path` is absolute.
-/// * `path` contains parent directory components (`..`).
+/// Returns [`TasksDirError::Absolute`] if `path` is absolute, or [`TasksDirError::ParentDir`] if
+/// `path` contains parent directory components (`..`).
 ///
 /// # Examples
 ///
 /// ```
 /// # use std::path::Path;
-/// # use pebble::config::validate_tasks_dir;
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # use pebble::config::{TasksDirError, validate_tasks_dir};
 /// assert!(validate_tasks_dir(Path::new("docs/tasks")).is_ok());
-/// assert!(validate_tasks_dir(Path::new("/absolute/path")).is_err());
-/// assert!(validate_tasks_dir(Path::new("docs/../tasks")).is_err());
-/// # Ok(())
-/// # }
+/// assert!(matches!(
+///     validate_tasks_dir(Path::new("/absolute/path")),
+///     Err(TasksDirError::Absolute(_))
+/// ));
+/// assert!(matches!(
+///     validate_tasks_dir(Path::new("docs/../tasks")),
+///     Err(TasksDirError::ParentDir(_))
+/// ));
 /// ```
-pub fn validate_tasks_dir(path: &Path) -> Result<()> {
+pub fn validate_tasks_dir(path: &Path) -> result::Result<(), TasksDirError> {
     if path.is_absolute() {
-        return Err(eyre!(
-            "Configuration error: 'tasks-dir' must be a relative path to the project root. Found: {}",
-            path.display()
-        ));
+        return Err(TasksDirError::Absolute(path.to_path_buf()));
     }
 
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err(eyre!(
-            "Configuration error: 'tasks-dir' must not contain parent directory components ('..'). Found: {}",
-            path.display()
-        ));
+        return Err(TasksDirError::ParentDir(path.to_path_buf()));
     }
 
     Ok(())
@@ -199,32 +225,53 @@ pub fn is_valid_issue_prefix(prefix: &str) -> bool {
     first.is_ascii_alphanumeric() && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
+/// Error returned when an `issue-prefix` value is not allowed for generated task IDs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssuePrefixError {
+    /// The rejected prefix value.
+    pub prefix: String,
+}
+
+impl fmt::Display for IssuePrefixError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Configuration error: 'issue-prefix' must start with an ASCII letter or digit and contain only ASCII letters, digits, and '-'. Found: '{}'",
+            self.prefix
+        )
+    }
+}
+
+impl Error for IssuePrefixError {}
+
 /// Validates that `prefix` is safe for generated task IDs.
 ///
 /// # Errors
 ///
-/// Returns an error if `prefix` is empty, does not start with an ASCII letter or digit, or
-/// contains characters other than ASCII letters, digits, and `-`.
+/// Returns [`IssuePrefixError`] if `prefix` is empty, does not start with an ASCII letter or
+/// digit, or contains characters other than ASCII letters, digits, and `-`.
 ///
 /// # Examples
 ///
 /// ```
-/// # use pebble::config::validate_issue_prefix;
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # use pebble::config::{IssuePrefixError, validate_issue_prefix};
 /// assert!(validate_issue_prefix("PROJ").is_ok());
 /// assert!(validate_issue_prefix("my-proj").is_ok());
-/// assert!(validate_issue_prefix("my_proj").is_err());
+/// assert_eq!(
+///     validate_issue_prefix("my_proj"),
+///     Err(IssuePrefixError {
+///         prefix: "my_proj".to_string(),
+///     })
+/// );
 /// assert!(validate_issue_prefix("").is_err());
-/// # Ok(())
-/// # }
 /// ```
-pub fn validate_issue_prefix(prefix: &str) -> Result<()> {
+pub fn validate_issue_prefix(prefix: &str) -> result::Result<(), IssuePrefixError> {
     if is_valid_issue_prefix(prefix) {
         return Ok(());
     }
-    Err(eyre!(
-        "Configuration error: 'issue-prefix' must start with an ASCII letter or digit and contain only ASCII letters, digits, and '-'. Found: '{prefix}'"
-    ))
+    Err(IssuePrefixError {
+        prefix: prefix.to_string(),
+    })
 }
 
 /// An `issue-prefix` value in a config file that isn't allowed for generated IDs.

@@ -156,11 +156,50 @@ fn test_is_valid_issue_prefix() {
             !is_valid_issue_prefix(invalid),
             "expected invalid prefix: {invalid:?}"
         );
-        assert!(
-            validate_issue_prefix(invalid).is_err(),
+        assert_eq!(
+            validate_issue_prefix(invalid),
+            Err(IssuePrefixError {
+                prefix: invalid.to_string(),
+            }),
             "validate_issue_prefix should reject {invalid:?}"
         );
     }
+}
+
+#[test]
+fn test_validate_tasks_dir_returns_typed_domain_errors() {
+    assert_eq!(validate_tasks_dir(Path::new("docs/tasks")), Ok(()));
+
+    let abs = Path::new("/absolute/path");
+    assert_eq!(
+        validate_tasks_dir(abs),
+        Err(TasksDirError::Absolute(abs.to_path_buf()))
+    );
+    assert_eq!(
+        TasksDirError::Absolute(abs.to_path_buf()).to_string(),
+        "Configuration error: 'tasks-dir' must be a relative path to the project root. Found: /absolute/path"
+    );
+
+    let parent = Path::new("docs/../tasks");
+    assert_eq!(
+        validate_tasks_dir(parent),
+        Err(TasksDirError::ParentDir(parent.to_path_buf()))
+    );
+    assert_eq!(
+        TasksDirError::ParentDir(parent.to_path_buf()).to_string(),
+        "Configuration error: 'tasks-dir' must not contain parent directory components ('..'). Found: docs/../tasks"
+    );
+}
+
+#[test]
+fn test_validate_issue_prefix_error_display() {
+    let err = IssuePrefixError {
+        prefix: "bad_prefix".to_string(),
+    };
+    assert_eq!(
+        err.to_string(),
+        "Configuration error: 'issue-prefix' must start with an ASCII letter or digit and contain only ASCII letters, digits, and '-'. Found: 'bad_prefix'"
+    );
 }
 
 #[test]

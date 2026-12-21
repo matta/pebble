@@ -24,7 +24,7 @@ Historically, drift crept in through piecemeal PRs (e.g., `next --json` exiting 
 Add a dedicated table-driven integration test suite (e.g. `crates/pebble/tests/integration/cli_exit_codes.rs`) that exercises the full `docs/cli-contract.md` exit-code matrix across all subcommands (`list`, `next`, `search`, `show`, `add`, `update`, `archive`, `check`, `check --fix`, `init`, `config get`, `guide`, `help-json`):
 
 1. **Format invariance**: For every command and scenario, run both plain and `--json` invocations and assert `plain.status.code() == json.status.code()`.
-2. **Exact contract codes**: Assert `0` (success / empty queries), `1` (runtime errors: missing project, corrupt config, corrupt task file, duplicate IDs, missing named task ID, `check` findings), and `2` (usage errors: invalid flags/values, unknown `config get` key, invalid `list --sort`, blank args/stdin, invalid tag, missing/invalid `-C`/`--config`/`--dir`).
+2. **Exact contract codes**: Assert `0` (success / empty queries), `1` (runtime errors: missing project, corrupt config, corrupt task file, duplicate IDs, missing named task ID, `check` findings, missing/unreadable/non-directory `-C`/`--config`/`--dir`), `2` (usage errors: invalid flags/values, unknown `config get` key, invalid `list --sort`, blank inline args, invalid tag, invalid `init --dir`/`--issue-prefix`), and `1 | 2` (with `plain == --json`) for borderline cases such as blank stdin via `--body -` / `--append-body -` per `docs/cli-contract.md`.
 3. **Stream purity**: Assert `stdout` is empty on all non-zero exits except diagnostic JSON commands (`check --json`, `check --fix --json`), and `stderr` is non-empty on all errors (except quiet stdout `BrokenPipe`).
 
 ## Checklist

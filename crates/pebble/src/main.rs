@@ -232,12 +232,14 @@ fn run() -> CliResult<()> {
     let cli = Cli::try_parse()?;
 
     if let Some(ref dir) = cli.directory {
-        env::set_current_dir(dir).map_err(|err| {
-            CliError::usage(format!(
-                "Can't change directory to '{}' (from -C): {err}",
-                one_line(dir.display())
-            ))
-        })?;
+        env::set_current_dir(dir)
+            .wrap_err_with(|| {
+                format!(
+                    "Can't change directory to '{}' (from -C)",
+                    one_line(dir.display())
+                )
+            })
+            .map_err(CliError::runtime)?;
     }
 
     let current_dir = env::current_dir()

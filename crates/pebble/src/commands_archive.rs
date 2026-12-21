@@ -20,8 +20,8 @@ use std::result;
 /// Stops at the first task that can't be moved. The ones before it stay archived, and are still
 /// printed.
 pub fn run_archive(ctx: &RunContext) -> CliResult<()> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
-    let archive_dir = archive_dir(&ctx.tasks_dir);
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
+    let archive_dir = archive_dir(ctx.tasks_dir());
 
     let now = chrono::Utc::now();
     let threshold_days =
@@ -31,7 +31,7 @@ pub fn run_archive(ctx: &RunContext) -> CliResult<()> {
         .nodes
         .values()
         .filter(|node| {
-            !is_archived_path(&ctx.tasks_dir, &node.path)
+            !is_archived_path(ctx.tasks_dir(), &node.path)
                 && node.frontmatter.status.is_closed()
                 && node.frontmatter.resolved_at.is_some_and(|resolved_at| {
                     now.signed_duration_since(resolved_at) >= threshold_days

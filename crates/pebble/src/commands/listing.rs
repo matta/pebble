@@ -214,7 +214,7 @@ pub(super) fn emit_task_list(
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
     let sort = options.sort;
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let tasks = filter_list_tasks(&graph, options);
     let mut tasks = sort_list_tasks(&graph, tasks, sort).map_err(CliError::runtime)?;
     if let Some(limit) = options.limit {
@@ -233,7 +233,7 @@ pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
 ///
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<()> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let needle = query.to_lowercase();
 
     let tasks: Vec<&TaskNode> = graph

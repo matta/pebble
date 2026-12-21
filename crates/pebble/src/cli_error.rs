@@ -50,7 +50,7 @@ impl From<CliExit> for ExitCode {
 pub enum CliError {
     /// Argument parsing, `--help`, or `--version` output from `clap`.
     Clap(clap::Error),
-    /// Invalid user invocation, flag value, or explicit config path (exit `2`).
+    /// Invalid user invocation or flag value (exit `2`).
     Usage(String),
     /// A requested task ID was not found (exit `1`, plain message).
     NotFound(String),

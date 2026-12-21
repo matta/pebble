@@ -122,18 +122,18 @@ fn test_config_flag_works_before_and_after_the_command() {
 }
 
 #[test]
-fn test_missing_explicit_config_is_usage_error() {
+fn test_missing_explicit_config_is_runtime_error() {
     let env = setup_test_env();
 
     let output = run(&env, &["--config", "nope.toml", "list"]);
 
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(output.stdout.is_empty());
     assert!(stderr(&output).contains("nope.toml"));
 }
 
 #[test]
-fn test_missing_config_from_environment_is_usage_error() {
+fn test_missing_config_from_environment_is_runtime_error() {
     let env = setup_test_env();
 
     let output = env
@@ -143,18 +143,18 @@ fn test_missing_config_from_environment_is_usage_error() {
         .output()
         .expect("pebble command should execute successfully");
 
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(stderr(&output).contains("nope.toml"));
     assert!(stderr(&output).contains("PEBBLE_CONFIG"));
 }
 
 #[test]
-fn test_directory_as_explicit_config_is_usage_error() {
+fn test_directory_as_explicit_config_is_runtime_error() {
     let env = setup_test_env();
 
     let output = run(&env, &["--config", "tasks", "list"]);
 
-    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
     assert!(stderr(&output).contains("'tasks'"));
 }
 

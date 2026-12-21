@@ -1,8 +1,10 @@
 ---
 id: pebl-7tqipe17w3w
 title: Encode --dir and --config provenance in types and validate flag vs config errors
-status: todo
+status: done
 created_at: 2026-12-21T00:43:54.242443+00:00
+modified_at: 2026-12-21T02:33:11.946485+00:00
+resolved_at: 2026-12-21T02:33:11.946464+00:00
 tags:
   - cli
   - exit-codes
@@ -24,21 +26,22 @@ Seen at commit `93a1220`:
 1. Replace booleans with provenance-carrying enums:
    - `ConfigSource::Explicit(PathBuf) | ConfigSource::ProjectDefault(PathBuf)`
    - `TasksDirSource::Flag(PathBuf) | TasksDirSource::Config { path: PathBuf, project_root: Option<PathBuf> }`
-2. Validate `TasksDirSource::Flag(path)` in one place: if nothing exists at `path` **or** it is not a directory (e.g., regular file or broken symlink), return a usage error (exit `2`). Keep `TasksDirSource::Config` missing = warn + empty for normal commands (finding for `check`) and non-directory = runtime error (exit `1`).
-3. Give `validate_issue_prefix` and `validate_tasks_dir` concrete domain error types (not `eyre::Report`) so callers explicitly classify them as usage (`init` flags) vs runtime (`config.toml` / `add`).
+2. Validate `TasksDirSource::Flag(path)` in one place: if nothing exists at `path` **or** it is not a directory (e.g., regular file or broken symlink), return a runtime error (exit `1`). Keep `TasksDirSource::Config` missing = warn + empty for normal commands (finding for `check`) and non-directory = runtime error (exit `1`).
+3. Classify filesystem/runtime failures for explicit path flags (`--dir`, `--config`/`PEBBLE_CONFIG`, and `-C`) uniformly as runtime errors (exit `1`), while keeping them fail-closed (not falling back to defaults or warning+continuing).
+4. Give `validate_issue_prefix` and `validate_tasks_dir` concrete domain error types (`IssuePrefixError`, `TasksDirError`) instead of `eyre::Report` so callers explicitly classify them as usage (`init` flags, exit `2`) vs runtime (`config.toml` / `add`, exit `1`).
 
-## Open questions
+## Decisions
 
-- **For the user**: Confirm that `--dir <existing-file>` (e.g. `--dir .pebble/config.toml list`) should exit `2` (usage error) rather than `1` (runtime error). Note that `test_rust_backtrace_adds_the_source_line` in `crates/pebble/tests/integration/cli_errors.rs:368-382` currently uses `--dir .pebble/config.toml` as its runtime-error trigger and would need a different runtime error fixture (e.g. a non-directory `tasks-dir` in `config.toml`).
-- **For the user**: Should `pebble init --issue-prefix` / `--dir` on a project with an existing config file continue ignoring invalid values with a warning (current contract), or reject invalid values as usage errors?
+- **Usage (`2`) vs runtime (`1`) boundary**: Usage errors are only for syntactically/statically invalid invocations. Plausibly valid invocations that fail against filesystem state are runtime errors (exit `1`), applied uniformly across `--dir` (missing or non-directory), `--config` / `PEBBLE_CONFIG` (unreadable/missing/directory), and `-C` (cannot enter directory). They still fail closed rather than falling back to defaults.
+- **`pebble init` with existing config**: Keep the existing straightforward behavior (warn and ignore `--issue-prefix` / `--dir` when a config file already exists).
 
 ## Checklist
 
-- [ ] Settle open questions with the user and update `docs/cli-contract.md` if `--dir <file>` behavior is clarified
-- [ ] Write failing tests first (TDD) for `--dir <file>` and typed validator error mapping
-- [ ] Replace `is_explicit` / `is_tasks_dir_from_flag` with `ConfigSource` and `TasksDirSource` enums
-- [ ] Return typed domain error types from `validate_issue_prefix` and `validate_tasks_dir`
-- [ ] Update `test_rust_backtrace_adds_the_source_line` if `--dir <file>` changes to exit `2`
+- [x] Settle open questions with the user and update `docs/cli-contract.md`
+- [x] Write failing tests first (TDD) for `--dir`, `--config`, `-C` exit `1`, and typed validator error mapping
+- [x] Replace `is_explicit` / `is_tasks_dir_from_flag` with `ConfigSource` and `TasksDirSource` enums
+- [x] Return typed domain error types (`IssuePrefixError`, `TasksDirError`) from `validate_issue_prefix` and `validate_tasks_dir`
+- [x] Update `-C` handling and existing tests expecting exit `2` for `--dir` / `--config` / `-C` filesystem errors
 
 ## How to verify
 

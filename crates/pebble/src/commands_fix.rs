@@ -18,7 +18,7 @@ use eyre::eyre;
 /// Returns an error if `tasks-dir` is something other than a directory, writing a repaired file fails,
 /// or any unresolved diagnostic findings remain after repairs.
 pub fn run_fix(ctx: &RunContext) -> CliResult<()> {
-    let scan = scan_tasks_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let scan = scan_tasks_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let edits = scan
         .unique_nodes
         .into_values()

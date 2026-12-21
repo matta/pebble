@@ -226,7 +226,7 @@ fn test_init_uses_the_config_file_from_the_flag() {
     assert!(!root.join(".pebble/config.toml").exists());
 
     let output = pebble(&root, &["--config", "missing.toml", "init"]);
-    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(output.status.code(), Some(1));
 }
 
 #[test]

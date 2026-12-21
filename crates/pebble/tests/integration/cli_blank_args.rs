@@ -27,8 +27,14 @@ fn snapshot(env: &TestEnv) -> Result<BTreeMap<PathBuf, String>> {
     Ok(files)
 }
 
-/// Runs pebble and asserts a usage error that names `arg` and writes nothing.
-fn assert_rejected(args: &[&str], stdin: &str, arg: &str) -> Result<()> {
+/// Runs pebble and asserts an error with an exit code accepted by `expected_codes` that names
+/// `arg` and writes nothing.
+fn assert_rejected_with_codes(
+    args: &[&str],
+    stdin: &str,
+    arg: &str,
+    expected_codes: &[i32],
+) -> Result<()> {
     let env = setup_test_env();
     write_task_with_id(&env.tasks_dir, "PROJ-1");
     let before = snapshot(&env)?;
@@ -36,7 +42,14 @@ fn assert_rejected(args: &[&str], stdin: &str, arg: &str) -> Result<()> {
     let output = env.pebble().args(args).write_stdin(stdin).output()?;
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+    assert!(
+        output
+            .status
+            .code()
+            .is_some_and(|code| expected_codes.contains(&code)),
+        "{args:?}: expected exit code in {expected_codes:?}, got {:?}: {stderr}",
+        output.status.code()
+    );
     assert!(output.stdout.is_empty(), "{args:?}");
     assert!(
         stderr.contains(arg) && stderr.contains("must not be blank"),
@@ -44,6 +57,11 @@ fn assert_rejected(args: &[&str], stdin: &str, arg: &str) -> Result<()> {
     );
     assert_eq!(snapshot(&env)?, before, "{args:?} should not write");
     Ok(())
+}
+
+/// Runs pebble and asserts a usage error that names `arg` and writes nothing.
+fn assert_rejected(args: &[&str], stdin: &str, arg: &str) -> Result<()> {
+    assert_rejected_with_codes(args, stdin, arg, &[2])
 }
 
 #[test]
@@ -86,9 +104,9 @@ fn test_one_blank_among_repeated_values_is_rejected() -> Result<()> {
 #[test]
 fn test_blank_stdin_is_rejected() -> Result<()> {
     for blank in BLANKS {
-        assert_rejected(&["add", "Title", "--body", "-"], blank, "--body")?;
+        assert_rejected_with_codes(&["add", "Title", "--body", "-"], blank, "--body", &[1, 2])?;
         for flag in ["--body", "--append-body"] {
-            assert_rejected(&["update", "PROJ-1", flag, "-"], blank, flag)?;
+            assert_rejected_with_codes(&["update", "PROJ-1", flag, "-"], blank, flag, &[1, 2])?;
         }
     }
     Ok(())

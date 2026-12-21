@@ -1,7 +1,7 @@
 //! The `pebble init` command.
 
 use crate::cli_error::{CliError, CliResult};
-use crate::commands::load_config;
+use crate::commands::{ConfigSource, load_config};
 use crate::commands_add::new_task;
 use crate::commands_guide::KEY_RULES;
 use crate::config::{Config, validate_issue_prefix, validate_tasks_dir};
@@ -11,7 +11,7 @@ use crate::models::TaskStatus;
 use crate::output::{one_line, stderr, stdout, warn};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
-use eyre::{Result, WrapErr};
+use eyre::{Report, Result, WrapErr};
 use serde::Serialize;
 use std::fs::{self, File};
 use std::io::Write;
@@ -62,7 +62,9 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> CliResul
         return Err(CliError::runtime(format_load_failure(&scan)));
     }
     if !has_tasks {
-        validate_issue_prefix(&config.issue_prefix).map_err(CliError::runtime)?;
+        validate_issue_prefix(&config.issue_prefix)
+            .map_err(Report::new)
+            .map_err(CliError::runtime)?;
     }
 
     let mut created = Vec::new();
@@ -137,11 +139,11 @@ fn existing_config(
     input: RunInitInput,
     default_path: &Path,
 ) -> CliResult<Config> {
-    let is_explicit = input.config_file.is_some();
-    let path = input
-        .config_file
-        .unwrap_or_else(|| default_path.to_path_buf());
-    let loaded = load_config(&path, is_explicit)?;
+    let source = match input.config_file {
+        Some(path) => ConfigSource::Explicit(path),
+        None => ConfigSource::ProjectDefault(default_path.to_path_buf()),
+    };
+    let loaded = load_config(&source)?;
     let config = loaded.config;
 
     let ignored: Vec<&str> = [
@@ -155,7 +157,7 @@ fn existing_config(
         warn(format!(
             "ignored {}, because {} already exists",
             ignored.join(" and "),
-            display_path_from(current_dir, &current_dir.join(path))
+            display_path_from(current_dir, &current_dir.join(source.path()))
         ));
     }
     Ok(config)

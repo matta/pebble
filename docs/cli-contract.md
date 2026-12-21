@@ -26,6 +26,8 @@ Task files can hold anything, so text output shows their values safely:
 
 What a command prints on `stdout` is part of its result. If it can't be written, the command exits non-zero, and any change that it has already made stays. What a command prints on `stderr` is best effort: a failure to write it never changes the exit code.
 
+In situations where it is not clear whether an error is a runtime error or a usage error, favor whichever is more natural to implement. For example, `--body` must not be empty, but when read from stdin the command won't know its size until runtime. In such situations, valid implementations return either code, and tests must be written to accept either.
+
 ## Command Surface Principles
 
 - Every command has a **clear, distinct purpose**. Avoid redundant commands that do the same thing.
@@ -48,12 +50,12 @@ Pebble locates its configuration and task files using strict path resolution rul
         * `archive-threshold-days` (integer): how many days ago a closed task must have been resolved before `pebble archive` moves it (default: `30`). It runs from `0`, which archives closed tasks right away, to `36500`, which is 100 years. A value outside that range makes the config file invalid.
     * Commands ignore unknown keys, so that an older pebble can use a config file with newer keys. `pebble check` reports them and fails, which catches misspelled keys.
     * If the file doesn't exist, the defaults apply. If it exists but can't be read or isn't valid, the error names it.
-    * `--config <PATH>`, or the `PEBBLE_CONFIG` environment variable, names another file. If that file can't be read, for example because it is missing or a directory, commands that read the config fail with a usage error.
+    * `--config <PATH>`, or the `PEBBLE_CONFIG` environment variable, names another file. If that file can't be read, commands that read the config fail with a runtime error.
 * **`tasks-dir` Resolution**: The `tasks-dir` defined in `.pebble/config.toml` **MUST** be a relative path and is always resolved relative to the **project root**. If an absolute path is found in the config file, the CLI fails with a clear error.
 * **`--dir` Flag Resolution**: The `--dir <PATH>` flag can be used on any command to override `tasks-dir`.
     * If an absolute path is provided, it is used as-is.
     * If a relative path is provided, it is strictly resolved relative to the **user's current working directory (cwd)**.
-    * If nothing exists at the path, commands that use tasks fail with a usage error. For `pebble init`, the flag sets `tasks-dir` instead.
+    * If nothing exists at the path, or the path is not a directory, commands that use tasks fail with a runtime error. For `pebble init`, the flag sets `tasks-dir` instead.
 * **Precedence**: `--dir` flag > `tasks-dir` in config > default `docs/pebble/`.
 
 > [!WARNING]
@@ -69,7 +71,7 @@ Pebble locates its configuration and task files using strict path resolution rul
 
 A file path in command output is relative to the current directory, with `..` components where needed, so it opens from there as it is. This covers `path` in a `TaskObject`, `moved_to` in `archive --json`, `created` in `init --json`, `file` in `check --json`, and the human output of `init`, `add`, `show` and `check`.
 
-* `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`. If `<PATH>` can't be entered, pebble fails with a usage error.
+* `-C <PATH>` runs pebble as if it was started in `<PATH>`, so paths are relative to that directory, as with `git -C`. If `<PATH>` can't be entered, pebble fails with a runtime error.
 * In the example above, the paths start with `../notes/`.
 
 ## File Scanning & Error Handling
@@ -265,7 +267,7 @@ Case-insensitive substring search against task `title` (frontmatter) and raw Mar
 
 ## Mutation Commands
 
-`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. This includes text read from stdin with `-`, so an empty pipe does not erase a body. To clear a body, edit the task file.
+`pebble add` and `pebble update` reject blank (empty or whitespace-only) values for the title and for every body, tag and task ID flag, with a usage error (exit code `2`) and without writing any file. Text read from stdin with `-` is also rejected if blank (exit code `1` or `2`), so an empty pipe does not erase a body. To clear a body, edit the task file.
 
 `pebble add --tag` and `pebble update --add-tag` reject invalid tags (see [Tags](schema.md#tags)) with a usage error (exit code `2`) that suggests a valid spelling if there is one, without writing any file, and store each tag once. `pebble list --tag` and `pebble update --remove-tag` accept invalid tags so that existing tasks can be found and repaired.
 

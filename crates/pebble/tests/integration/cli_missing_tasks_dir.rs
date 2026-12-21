@@ -159,14 +159,56 @@ fn test_directory_from_flag_must_exist() -> Result<()> {
         &["--dir", "nope", "check"],
     ] {
         let output = run(&env, args)?;
-        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert_eq!(
             stderr(&output),
-            "Usage error: Tasks directory 'nope' (from --dir) does not exist\n",
+            "Error: Tasks directory 'nope' (from --dir) does not exist\n",
             "{args:?}"
         );
         assert!(!env.root.join("nope").exists(), "{args:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn test_directory_from_flag_must_be_a_directory() -> Result<()> {
+    let env = setup_test_env();
+    let file_path = env.root.join("not-a-dir");
+    fs::write(&file_path, "hello")?;
+
+    for args in [
+        &["--dir", "not-a-dir", "list"][..],
+        &["--dir", "not-a-dir", "add", "New"],
+        &["--dir", "not-a-dir", "check"],
+    ] {
+        let output = run(&env, args)?;
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert_eq!(
+            stderr(&output),
+            "Error: Tasks path 'not-a-dir' (from --dir) is not a directory\n",
+            "{args:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        let dangling = env.root.join("dangling-dir");
+        symlink("nowhere", &dangling)?;
+        for args in [
+            &["--dir", "dangling-dir", "list"][..],
+            &["--dir", "dangling-dir", "add", "New"],
+            &["--dir", "dangling-dir", "check"],
+        ] {
+            let output = run(&env, args)?;
+            assert_eq!(output.status.code(), Some(1), "{args:?}");
+            assert_eq!(
+                stderr(&output),
+                "Error: Tasks path 'dangling-dir' (from --dir) is not a directory\n",
+                "{args:?}"
+            );
+        }
+    }
+
     Ok(())
 }
 

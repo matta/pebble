@@ -148,7 +148,7 @@ fn invalid_issue_prefix_diagnostic(
 ///
 /// Returns an error if `tasks-dir` is something other than a directory.
 pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport> {
-    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
+    let scan = scan_tasks_dir(ctx.tasks_dir())?;
     let detected = scan.detected;
     let parsed = scan.parsed;
     let mut errors: Vec<DiagnosticError> = ctx
@@ -159,9 +159,9 @@ pub(crate) fn collect_diagnostics(ctx: &RunContext) -> Result<DiagnosticsReport>
     if let Some(invalid) = &ctx.invalid_issue_prefix {
         errors.push(invalid_issue_prefix_diagnostic(ctx, invalid));
     }
-    if is_missing(&ctx.tasks_dir) {
+    if is_missing(ctx.tasks_dir()) {
         errors.push(DiagnosticError {
-            file: display_path_from(&ctx.current_dir, &ctx.tasks_dir),
+            file: display_path_from(&ctx.current_dir, ctx.tasks_dir()),
             line: None,
             message: format!("Tasks directory does not exist. {}", ctx.init_hint()),
             code: Some("missing_tasks_dir".to_string()),
@@ -263,7 +263,7 @@ fn check_node_stage1_diagnostics(
 ) {
     let rel_path = display_path_from(&ctx.current_dir, &node.path);
 
-    let location = classify_task_location(&ctx.tasks_dir, &node.path);
+    let location = classify_task_location(ctx.tasks_dir(), &node.path);
     if location == TaskLocation::Archive && node.frontmatter.status.is_actionable() {
         errors.push(DiagnosticError {
             file: rel_path.clone(),

@@ -1,6 +1,6 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 use crate::cli::{BodyArg, NonBlank, ValidTag};
-use crate::commands::RunContext;
+use crate::commands::{RunContext, TasksDirSource};
 use crate::commands_add::{RunAddInput, run_add};
 use crate::commands_write::{RunUpdateInput, run_update};
 use crate::config::Config;
@@ -74,7 +74,6 @@ fn test_init_and_add() {
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
-        project_root: Some(current_dir.to_path_buf()),
         config: Config {
             issue_prefix: "TEST".to_string(),
             tasks_dir: PathBuf::from("docs/pebble"),
@@ -82,8 +81,10 @@ fn test_init_and_add() {
         },
         unknown_config_keys: Vec::new(),
         invalid_issue_prefix: None,
-        tasks_dir: current_dir.join("docs/pebble"),
-        is_tasks_dir_from_flag: false,
+        tasks_dir_source: TasksDirSource::Config {
+            path: current_dir.join("docs/pebble"),
+            project_root: Some(current_dir.to_path_buf()),
+        },
         json: false,
     };
 
@@ -101,7 +102,7 @@ fn test_init_and_add() {
     )
     .expect("command should execute successfully");
 
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).expect("graph should load successfully");
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).expect("graph should load successfully");
     assert_eq!(graph.nodes.len(), 1);
     let node = graph
         .nodes
@@ -140,7 +141,7 @@ fn test_init_and_add() {
     )
     .expect("command should execute successfully");
 
-    let graph2 = TaskGraph::load_from_dir(&ctx.tasks_dir).expect("graph should load successfully");
+    let graph2 = TaskGraph::load_from_dir(ctx.tasks_dir()).expect("graph should load successfully");
     let updated_node = graph2.nodes.get(&id).expect("updated node should exist");
 
     assert_eq!(updated_node.frontmatter.title, "Updated Title");
@@ -159,7 +160,6 @@ fn test_add_slug_filename() {
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
-        project_root: Some(current_dir.to_path_buf()),
         config: Config {
             issue_prefix: "TEST".to_string(),
             tasks_dir: PathBuf::from("docs/pebble"),
@@ -167,8 +167,10 @@ fn test_add_slug_filename() {
         },
         unknown_config_keys: Vec::new(),
         invalid_issue_prefix: None,
-        tasks_dir: tasks_dir.clone(),
-        is_tasks_dir_from_flag: false,
+        tasks_dir_source: TasksDirSource::Config {
+            path: tasks_dir.clone(),
+            project_root: Some(current_dir.to_path_buf()),
+        },
         json: false,
     };
 
@@ -232,7 +234,6 @@ fn test_add_writes_yaml_frontmatter() {
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
-        project_root: Some(current_dir.to_path_buf()),
         config: Config {
             issue_prefix: "TEST".to_string(),
             tasks_dir: PathBuf::from("docs/pebble"),
@@ -240,8 +241,10 @@ fn test_add_writes_yaml_frontmatter() {
         },
         unknown_config_keys: Vec::new(),
         invalid_issue_prefix: None,
-        tasks_dir: tasks_dir.clone(),
-        is_tasks_dir_from_flag: false,
+        tasks_dir_source: TasksDirSource::Config {
+            path: tasks_dir.clone(),
+            project_root: Some(current_dir.to_path_buf()),
+        },
         json: false,
     };
 
@@ -267,7 +270,6 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
 
     let ctx = RunContext {
         current_dir: current_dir.to_path_buf(),
-        project_root: Some(current_dir.to_path_buf()),
         config: Config {
             issue_prefix: "TEST".to_string(),
             tasks_dir: PathBuf::from("docs/pebble"),
@@ -275,8 +277,10 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
         },
         unknown_config_keys: Vec::new(),
         invalid_issue_prefix: None,
-        tasks_dir: tasks_dir.clone(),
-        is_tasks_dir_from_flag: false,
+        tasks_dir_source: TasksDirSource::Config {
+            path: tasks_dir.clone(),
+            project_root: Some(current_dir.to_path_buf()),
+        },
         json: false,
     };
 

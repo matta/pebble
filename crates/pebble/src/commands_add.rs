@@ -9,6 +9,7 @@ use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
+use eyre::Report;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
@@ -123,7 +124,9 @@ pub(crate) fn new_task(
 /// `input.blocks` doesn't exist, and [`CliError::Runtime`] if stdin or the tasks can't be read, the
 /// configured issue prefix is invalid, or a file can't be written.
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
-    validate_issue_prefix(&ctx.config.issue_prefix).map_err(CliError::runtime)?;
+    validate_issue_prefix(&ctx.config.issue_prefix)
+        .map_err(Report::new)
+        .map_err(CliError::runtime)?;
     let RunAddInput {
         title,
         status,
@@ -136,11 +139,11 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
     let body = body
         .map(|arg| resolve_body_arg(arg, "--body"))
         .transpose()?;
-    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let mut graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let deduped_blocks = validate_task_references(&graph, blocks, "--blocks")?;
 
     let mut node = new_task(
-        &ctx.tasks_dir,
+        ctx.tasks_dir(),
         &ctx.config,
         graph.nodes.len(),
         title.as_str(),

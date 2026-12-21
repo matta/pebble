@@ -203,7 +203,7 @@ fn test_blocks_missing_target_is_runtime_error() {
 }
 
 #[test]
-fn test_directory_flag_missing_path_is_usage_error() {
+fn test_directory_flag_missing_path_is_runtime_error() {
     let env = setup_test_env();
 
     for args in [
@@ -216,7 +216,7 @@ fn test_directory_flag_missing_path_is_usage_error() {
             .output()
             .expect("pebble command should execute successfully");
 
-        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert!(output.stdout.is_empty(), "{args:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("no-such-dir"), "{args:?}: {stderr}");
@@ -399,6 +399,6 @@ fn test_rust_backtrace_adds_the_source_line() -> Result<()> {
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.starts_with("Error: Tasks path"), "{stderr}");
-    assert!(stderr.contains("loader.rs:"), "{stderr}");
+    assert!(stderr.contains("context.rs:"), "{stderr}");
     Ok(())
 }

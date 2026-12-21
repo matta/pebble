@@ -111,9 +111,9 @@ fn edit_for_update(ctx: &RunContext, mut node: TaskNode, status_requested: bool)
     node.frontmatter.modified_at = Some(current_task_time());
     let reopened = status_requested
         && node.frontmatter.status.is_actionable()
-        && is_archived_path(&ctx.tasks_dir, &node.path);
+        && is_archived_path(ctx.tasks_dir(), &node.path);
     if reopened {
-        let to_dir = active_dir(&ctx.tasks_dir);
+        let to_dir = active_dir(ctx.tasks_dir());
         TaskEdit::Move { node, to_dir }
     } else {
         TaskEdit::Replace { node }
@@ -157,7 +157,7 @@ pub fn run_update(ctx: &RunContext, input: RunUpdateInput) -> CliResult<()> {
     let append_body = append_body
         .map(|arg| resolve_body_arg(arg, "--append-body"))
         .transpose()?;
-    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let mut graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let original = graph
         .nodes
         .get(&id)

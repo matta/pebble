@@ -14,8 +14,8 @@ use std::path::Path;
 
 mod context;
 mod listing;
-pub use context::RunContext;
-pub(crate) use context::load_config;
+pub(crate) use context::{ConfigSource, load_config};
+pub use context::{RunContext, TasksDirSource};
 pub use listing::{ListOptions, run_list, run_search};
 
 /// Resolves a [`BodyArg`] into non-blank text, reading standard input for [`BodyArg::Stdin`].
@@ -101,7 +101,7 @@ impl<'a> TaskObject<'a> {
 ///
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let next_tasks = graph.get_next_tasks();
     if next_tasks.is_empty() && !ctx.json {
         writeln!(stderr(), "No ready tasks found.");
@@ -120,7 +120,7 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
 /// Returns [`CliError::NotFound`] if there is no such task, and [`CliError::Runtime`] if the tasks
 /// can't be loaded.
 pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<()> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
+    let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let node = graph
         .nodes
         .get(id)
