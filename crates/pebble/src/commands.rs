@@ -96,6 +96,10 @@ impl<'a> TaskObject<'a> {
 }
 
 /// Emit the highest-scoring ready tasks according to the default ranking.
+///
+/// # Errors
+///
+/// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let next_tasks = graph.get_next_tasks();
@@ -110,6 +114,11 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
 }
 
 /// Show a task by ID, or just its path when `path_only` is set.
+///
+/// # Errors
+///
+/// Returns [`CliError::NotFound`] if there is no such task, and [`CliError::Runtime`] if the tasks
+/// can't be loaded.
 pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let node = graph
@@ -159,6 +168,10 @@ pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<()> {
 }
 
 /// Read a resolved configuration value by key.
+///
+/// # Errors
+///
+/// Returns [`CliError::Usage`] if there is no such key.
 pub fn run_config_get(ctx: &RunContext, key: &str) -> CliResult<()> {
     let config_values = config_values_map(&ctx.config).map_err(CliError::runtime)?;
     let value = config_values.get(key).cloned().ok_or_else(|| {

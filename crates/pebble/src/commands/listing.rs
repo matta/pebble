@@ -250,6 +250,11 @@ pub(super) fn emit_task_list(
 }
 
 /// List tasks using the default ordering, with optional filters.
+///
+/// # Errors
+///
+/// Returns [`CliError::Usage`] if the sort field is invalid, and [`CliError::Runtime`] if the tasks
+/// can't be loaded.
 pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
     let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
@@ -266,6 +271,10 @@ pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
 /// Search tasks by case-insensitive substring across title and body.
 ///
 /// `with_body` includes the bodies in JSON output.
+///
+/// # Errors
+///
+/// Returns [`CliError::Runtime`] if the tasks can't be loaded.
 pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<()> {
     let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let needle = query.to_lowercase();

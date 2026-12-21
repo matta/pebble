@@ -103,6 +103,15 @@ fn edit_for_update(ctx: &RunContext, mut node: TaskNode, status_requested: bool)
     }
 }
 
+/// Changes a task, and adds it to or removes it from the `needs` of other tasks.
+///
+/// A task in `archive/` that this reopens moves back to `active/`.
+///
+/// # Errors
+///
+/// Returns [`CliError::Usage`] if text read from stdin is blank, [`CliError::NotFound`] if the task
+/// or one that it should block doesn't exist, and [`CliError::Runtime`] if stdin or the tasks can't
+/// be read, or a file can't be written.
 pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> CliResult<()> {
     // Stdin can only be read once. If both flags ask for it, `--body` gets it.
     if input.body.as_deref() == Some("-") && input.append_body.as_deref() == Some("-") {

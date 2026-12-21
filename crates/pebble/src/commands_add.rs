@@ -106,6 +106,13 @@ pub(crate) fn new_task(
     TaskNode::new(path, frontmatter, String::new())
 }
 
+/// Creates a task in `active/`, and adds it to the `needs` of each task in `input.blocks`.
+///
+/// # Errors
+///
+/// Returns [`CliError::Usage`] if text read from stdin is blank, [`CliError::NotFound`] if a task in
+/// `input.blocks` doesn't exist, and [`CliError::Runtime`] if stdin or the tasks can't be read, the
+/// configured issue prefix is invalid, or a file can't be written.
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
     validate_issue_prefix(&ctx.config.issue_prefix).map_err(CliError::runtime)?;
     let RunAddInput {

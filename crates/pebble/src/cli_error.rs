@@ -9,6 +9,9 @@ use std::process::ExitCode;
 use std::result;
 
 /// Result alias for CLI and command-layer operations.
+///
+/// Any command that prints a result can return [`CliError::Stdout`], so the docs of each command
+/// list only its other errors.
 pub type CliResult<T = ()> = result::Result<T, CliError>;
 
 /// Process exit codes for the Pebble CLI.
