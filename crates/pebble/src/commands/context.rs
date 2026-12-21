@@ -7,7 +7,7 @@ use crate::config::{
 };
 use crate::output::{one_line, warn};
 use crate::task_io::{display_path_from, is_directory, is_missing};
-use eyre::{Report, WrapErr, eyre};
+use eyre::{WrapErr, eyre};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ pub(crate) fn load_config(source: &ConfigSource) -> CliResult<LoadedConfig> {
         Ok(toml_str) => toml_str,
         Err(e) => match source {
             ConfigSource::Explicit(_) => {
-                return Err(CliError::runtime(Report::new(e).wrap_err(format!(
+                return Err(CliError::runtime(eyre!(e).wrap_err(format!(
                     "{} (from --config or PEBBLE_CONFIG)",
                     load_error()
                 ))));
@@ -87,7 +87,7 @@ pub(crate) fn load_config(source: &ConfigSource) -> CliResult<LoadedConfig> {
             // An empty config has the defaults.
             ConfigSource::ProjectDefault(_) if e.kind() == ErrorKind::NotFound => String::new(),
             ConfigSource::ProjectDefault(_) => {
-                return Err(CliError::runtime(Report::new(e).wrap_err(load_error())));
+                return Err(CliError::runtime(eyre!(e).wrap_err(load_error())));
             }
         },
     };

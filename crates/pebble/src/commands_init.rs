@@ -11,7 +11,7 @@ use crate::models::TaskStatus;
 use crate::output::{one_line, stderr, stdout, warn};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
-use eyre::{Report, Result, WrapErr};
+use eyre::{Result, WrapErr, eyre};
 use serde::Serialize;
 use std::fs::{self, File};
 use std::io::Write;
@@ -62,9 +62,7 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> CliResul
         return Err(CliError::runtime(format_load_failure(&scan)));
     }
     if !has_tasks {
-        validate_issue_prefix(&config.issue_prefix)
-            .map_err(Report::new)
-            .map_err(CliError::runtime)?;
+        validate_issue_prefix(&config.issue_prefix).map_err(|err| CliError::runtime(eyre!(err)))?;
     }
 
     let mut created = Vec::new();

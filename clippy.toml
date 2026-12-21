@@ -5,4 +5,5 @@ type-complexity-threshold = 250
 disallowed-methods = [
     { path = "std::io::stdout", reason = "write through pebble::output::stdout() instead so stdout errors are typed as StdoutError" },
     { path = "anstream::stdout", reason = "write through pebble::output::stdout() instead so stdout errors are typed as StdoutError" },
+    { path = "eyre::Report::new", reason = "use eyre!(err) or wrap_err instead, because map_err(Report::new) makes RUST_BACKTRACE show a standard library line" },
 ]
