@@ -5,7 +5,7 @@ use crate::models::{Priority, TaskNode, TaskStatus};
 use crate::output::{TITLE, one_line, stderr, stdout};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
-use eyre::{Result, eyre};
+use eyre::{Result, WrapErr, eyre};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Read};
@@ -31,6 +31,7 @@ pub fn read_stdin_if_dash(value: Option<String>, flag_name: &str) -> CliResult<O
             let mut buffer = String::new();
             io::stdin()
                 .read_to_string(&mut buffer)
+                .wrap_err_with(|| format!("Can't read stdin for {flag_name}"))
                 .map_err(CliError::runtime)?;
             if buffer.trim().is_empty() {
                 return Err(CliError::usage(format!(

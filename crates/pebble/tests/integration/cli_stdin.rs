@@ -1,6 +1,8 @@
 #![expect(clippy::expect_used, reason = "TODO: remove all calls to expect")]
 
-use super::support::{pebble, remove_env_vars_that_change_output, setup_test_env};
+use super::support::{
+    pebble, remove_env_vars_that_change_output, setup_test_env, write_task_with_id,
+};
 use assert_cmd::cargo_bin;
 use serde_json::Value;
 use std::process::Command;
@@ -202,4 +204,49 @@ fn test_update_body_and_append_body_both_stdin() {
         json["body"], "New body from stdin",
         "Body from stdin should win and consume stdin"
     );
+}
+
+#[test]
+fn test_unreadable_stdin_error_names_the_flag() {
+    let env = setup_test_env();
+    write_task_with_id(&env.tasks_dir, "PROJ-1");
+
+    for (args, flag) in [
+        (["add", "Title", "--body", "-"], "--body"),
+        (["update", "PROJ-1", "--body", "-"], "--body"),
+        (["update", "PROJ-1", "--append-body", "-"], "--append-body"),
+    ] {
+        let output = env
+            .pebble()
+            .args(args)
+            .write_stdin(b"not UTF-8: \xff".as_slice())
+            .output()
+            .expect("pebble command should execute");
+
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.starts_with(&format!(
+                "Error: Can't read stdin for {flag}\n  Caused by: "
+            )),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_rust_backtrace_locates_an_unreadable_stdin() {
+    let env = setup_test_env();
+
+    let output = env
+        .pebble()
+        .env("RUST_BACKTRACE", "1")
+        .args(["add", "Title", "--body", "-"])
+        .write_stdin(b"\xff".as_slice())
+        .output()
+        .expect("pebble command should execute");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("commands.rs:"), "{stderr}");
+    assert!(!stderr.contains("cli_error.rs:"), "{stderr}");
 }

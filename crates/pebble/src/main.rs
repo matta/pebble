@@ -3,6 +3,7 @@
 
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
+use eyre::WrapErr;
 use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
 use pebble::cli_error::{CliError, CliExit, CliResult, ErrorMessage};
 use pebble::commands::{
@@ -234,7 +235,9 @@ fn run() -> CliResult<()> {
         })?;
     }
 
-    let current_dir = env::current_dir().map_err(CliError::runtime)?;
+    let current_dir = env::current_dir()
+        .wrap_err("Can't find the current directory")
+        .map_err(CliError::runtime)?;
 
     if let Some(command) = prepare_dispatch_command(
         &current_dir,

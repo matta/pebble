@@ -68,9 +68,13 @@ impl CliError {
         Self::NotFound(message.into())
     }
 
-    /// Constructs a runtime error from any error convertible into an [`eyre::Report`].
-    pub fn runtime(report: impl Into<Report>) -> Self {
-        Self::Runtime(report.into())
+    /// Constructs a runtime error (exit code `1`).
+    ///
+    /// Takes only a [`Report`], so that a [`CliError`] or [`StdoutError`] can't be reclassified by
+    /// mistake. Turn other errors into one where they occur, with `wrap_err`, to say what failed
+    /// and to record that source line for `RUST_BACKTRACE`.
+    pub fn runtime(report: Report) -> Self {
+        Self::Runtime(report)
     }
 
     /// Returns the [`CliExit`] corresponding to this error.
@@ -244,7 +248,7 @@ mod tests {
     #[test]
     fn non_stdout_broken_pipe_is_not_silenced() {
         let cause = io::Error::from(io::ErrorKind::BrokenPipe);
-        let err = CliError::runtime(io::Error::from(io::ErrorKind::BrokenPipe));
+        let err = CliError::runtime(Report::new(io::Error::from(io::ErrorKind::BrokenPipe)));
         assert_eq!(err.exit_code(), CliExit::RuntimeError);
         assert_eq!(
             err.format_message(false),
