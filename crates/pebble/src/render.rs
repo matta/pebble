@@ -206,13 +206,16 @@ fn render_human<O: OutStream, E: ErrStream>(
             }
         }
         CommandOutput::CheckFix(report) => {
+            match (report.fixed_tasks.len(), report.ok) {
+                (0, true) => writeln!(out, "No repairs needed.")?,
+                (0, false) => {}
+                (n, _) => {
+                    writeln!(out, "Fixed {n} task(s).")?;
+                    out.flush()?;
+                }
+            }
             if !report.ok {
                 print_diagnostics_stderr(&report.errors, err);
-            }
-            if report.fixed_tasks.is_empty() {
-                writeln!(out, "No repairs needed.")?;
-            } else {
-                writeln!(out, "Fixed {} task(s).", report.fixed_tasks.len())?;
             }
         }
         CommandOutput::Init(init) => {

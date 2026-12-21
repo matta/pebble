@@ -51,6 +51,10 @@ impl OutStream for BufferOut {
     fn write_json<T: Serialize>(&mut self, data: &T) -> result::Result<(), StdoutError> {
         write_json_to(&mut self.output.0, data)
     }
+
+    fn flush(&mut self) -> result::Result<(), StdoutError> {
+        Ok(())
+    }
 }
 
 pub(super) struct BufferErr {
@@ -95,6 +99,10 @@ impl OutStream for FailingOut {
     }
 
     fn write_json<T: Serialize>(&mut self, _data: &T) -> result::Result<(), StdoutError> {
+        Err(StdoutError::new(io::Error::from(self.0)))
+    }
+
+    fn flush(&mut self) -> result::Result<(), StdoutError> {
         Err(StdoutError::new(io::Error::from(self.0)))
     }
 }

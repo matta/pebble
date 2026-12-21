@@ -113,6 +113,8 @@ pub(crate) trait OutStream {
     fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError>;
     /// Writes compact terminal-safe JSON followed by a newline.
     fn write_json<T: Serialize>(&mut self, data: &T) -> result::Result<(), StdoutError>;
+    /// Flushes buffered output.
+    fn flush(&mut self) -> result::Result<(), StdoutError>;
 }
 
 impl OutStream for Stdout {
@@ -134,6 +136,10 @@ impl OutStream for Stdout {
 
     fn write_json<T: Serialize>(&mut self, data: &T) -> result::Result<(), StdoutError> {
         Stdout::write_json(self, data)
+    }
+
+    fn flush(&mut self) -> result::Result<(), StdoutError> {
+        Stdout::flush(self)
     }
 }
 

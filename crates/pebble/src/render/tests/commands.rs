@@ -98,6 +98,35 @@ fn render_check_fix_human_and_json() {
         })
     );
 
+    let clean = CommandOutput::CheckFix(CheckFixOutput {
+        ok: true,
+        detected: 2,
+        parsed: 2,
+        fixed_tasks: vec![],
+        errors: vec![],
+    });
+    let (out, err) = render_pair(clean, OutputFormat::Human);
+    assert_eq!(out.text(), "No repairs needed.\n");
+    assert_eq!(err.text(), "");
+
+    let partial = CommandOutput::CheckFix(CheckFixOutput {
+        ok: false,
+        detected: 2,
+        parsed: 2,
+        fixed_tasks: vec!["PROJ-1".to_string()],
+        errors: vec![DiagnosticError {
+            file: "docs/pebble/active/b.md".to_string(),
+            line: None,
+            message: "Unknown frontmatter key: 'weird'".to_string(),
+            code: Some("unknown_key".to_string()),
+        }],
+    });
+    let (out, err) = render_pair(partial, OutputFormat::Human);
+    assert_eq!(out.text(), "Fixed 1 task(s).\n");
+    assert!(err.text().contains("Graph is unhealthy."));
+    assert!(err.text().contains("Unknown frontmatter key: 'weird'"));
+    assert!(err.text().contains("Found 1 issue(s)."));
+
     let unresolved = CommandOutput::CheckFix(CheckFixOutput {
         ok: false,
         detected: 1,
@@ -111,7 +140,7 @@ fn render_check_fix_human_and_json() {
         }],
     });
     let (out, err) = render_pair(unresolved.clone(), OutputFormat::Human);
-    assert_eq!(out.text(), "No repairs needed.\n");
+    assert_eq!(out.text(), "");
     assert!(err.text().contains("Graph is unhealthy."));
     assert!(err.text().contains("Unknown frontmatter key: 'weird'"));
     assert!(err.text().contains("Found 1 issue(s)."));

@@ -1,12 +1,13 @@
 ---
 id: pebl-0cyf3pn67f5
 title: Don't say "No repairs needed" when check --fix leaves problems
-status: todo
+status: done
 created_at: 2026-12-21T01:08:53.054119+00:00
-modified_at: 2026-12-21T15:59:00.954364+00:00
+modified_at: 2026-12-21T19:11:59.060706+00:00
+resolved_at: 2026-12-21T19:11:59.060699+00:00
 tags:
-  - cli
   - bug
+  - cli
 ---
 
 ## Problem
@@ -34,13 +35,21 @@ pebl-h7wjjml46ml plans to move this output into a separate rendering step. Neith
 
 ## Checklist
 
-- [ ] Write a failing test first
-- [ ] Change the text
+- [x] Write a failing test first
+- [x] Change the text
 
 ## How to verify
 
 `just check && just test`
 
+## Decisions
+
+Made by the user on 2026-12-21:
+
+- When `check --fix` fixes nothing and problems remain, print nothing to `stdout` (matching `pebble check` on failure), letting the `stderr` diagnostics and final `Error:` line speak for themselves.
+- Print the `Fixed N task(s).` summary (and flush `stdout`) before printing remaining diagnostics to `stderr`, matching the order work happens.
+
 ## Progress
 
 - 2026-12-21: weighed against "What is worth doing" in `AGENTS.md`. Only the text is misleading, so it is below the bar. The user chose to leave this task open.
+- 2026-12-21: done. The user picked this as the one leftover fix of a session. Updated `CommandOutput::CheckFix` human rendering in `crates/pebble/src/render.rs` with `match (report.fixed_tasks.len(), report.ok)`, printing `"No repairs needed."` only when `(0, true)`, nothing to `stdout` on `(0, false)`, and `"Fixed N task(s)."` (flushed) before remaining `stderr` diagnostics when `n > 0`. Covered all four cases in `crates/pebble/src/render/tests/commands.rs`.
