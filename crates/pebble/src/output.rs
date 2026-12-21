@@ -54,21 +54,13 @@ impl Stdout {
 
     /// Writes `line` followed by a newline directly to stdout without sanitizing control
     /// characters (e.g. for `show --path-only`, whose output scripts open directly).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "output::Stdout seals raw unsanitized writes to standard output"
-    )]
     pub fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError> {
-        write_raw_line_to(&mut io::stdout().lock(), line)
+        write_raw_line_to(&mut self.0.0.as_inner().lock(), line)
     }
 
     /// Serializes `data` as compact terminal-safe JSON followed by a newline directly to stdout.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "output::Stdout seals JSON writes to standard output"
-    )]
     pub fn write_json<T: Serialize>(&mut self, data: &T) -> result::Result<(), StdoutError> {
-        write_json_to(&mut io::stdout().lock(), data)
+        write_json_to(&mut self.0.0.as_inner().lock(), data)
     }
 
     /// Flushes standard output, returning [`StdoutError`] if flushing fails.
