@@ -65,7 +65,7 @@ pub(crate) struct LoadedConfig {
 
 /// Loads the config file described by `source`, along with non-fatal diagnostics for `pebble check`.
 ///
-/// An [`ConfigSource::Explicit`] file must exist and be readable. A missing
+/// A [`ConfigSource::Explicit`] file must exist and be readable. A missing
 /// [`ConfigSource::ProjectDefault`] file falls back to [`Config::default`].
 ///
 /// # Errors

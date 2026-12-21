@@ -275,7 +275,8 @@ fn test_init_absolute_dir_is_usage_error() {
         .output()
         .expect("pebble command should execute successfully");
 
-    // validate_tasks_dir wraps in UsageError, so exit code is 2.
+    // `init` reports a tasks directory that its flags can't set as a usage error, so the exit code
+    // is 2. The same path in a config file is a runtime error.
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
     assert!(!output.stderr.is_empty());

@@ -1,4 +1,5 @@
-//! Blank task arguments are usage errors that leave every task file alone.
+//! Blank task arguments are rejected and leave every task file alone. The exit code is 2, or
+//! either 1 or 2 for text read from stdin.
 
 use super::support::{TestEnv, setup_test_env, write_task_with_id};
 use anyhow::{Context, Result};
