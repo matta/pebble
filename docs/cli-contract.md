@@ -1,6 +1,6 @@
 # Pebble CLI Contract
 
-This document lists what users and scripts can rely on: commands, flags, JSON output and configuration. Anything it doesn't mention is unspecified. It can change at any time, and it isn't a bug.
+This document lists what users and scripts can rely on: commands, flags, JSON output and configuration. Anything it doesn't mention is unspecified, can change at any time, and isn't a bug.
 
 [Task files](schema.md) and [readiness and order](graph-semantics.md) have their own documents.
 
@@ -9,15 +9,17 @@ This document lists what users and scripts can rely on: commands, flags, JSON ou
 - With `--json`, `stdout` holds one JSON value and nothing else.
 - Warnings and errors go to `stderr`. A warning doesn't change the exit code.
 - `--json` changes only the output format, never what a command does or its exit code.
-- Text output is for people, and its format may change. Scripts should use `--json`. Text never shows anything that the `--json` output of the same command lacks.
-- Task data in text output can't control the terminal, and a task line or a `check` finding is always one line.
+- Text output is for people, and its format may change.
+- JSON output is for scripts and agents. New fields may appear, but existing ones are renamed or removed only for a good reason.
+- Text never shows anything that the `--json` output of the same command lacks.
+- In text output, control characters in task data show as symbols, so a task can't send escape sequences to the terminal. There is no other protection against hostile text.
 - Pebble never prompts.
 
 ## Exit Codes
 
-`0` means success, and anything else means failure. Finding no matching tasks in `list`, `next`, `search` or `archive` is not a failure.
+`0` means success, and anything else means failure. An empty list is a success.
 
-If a command can't write its output to `stdout`, it fails, but any change that it has already made stays.
+If a command can't write its output to `stdout`, it fails. Writes to `stderr` are best effort and do not affect the exit code.
 
 ## Configuration and Paths
 
@@ -45,7 +47,7 @@ File paths in command output are relative to the current directory, so they open
 - Commands that load tasks fail if a task file can't be read or parsed, or if two files have the same `id`. A missing `created_at` is not an error, except in `pebble check`.
 - Pebble keeps frontmatter keys that it doesn't know. Only `pebble check` reports them.
 - If the configured `tasks-dir` doesn't exist, it holds no tasks, because Git doesn't keep empty directories. Commands warn and carry on, `pebble add` creates it, and `pebble check` fails.
-- Readers never see a half-written task. If a command that changes several tasks is interrupted, only some of them may have changed.
+- Each task file is replaced in one step, so readers never see a half-written task. Nothing else is atomic: a command that fails or is interrupted may leave some of its changes in place, and doesn't have to clean up.
 
 ## JSON Shape: `TaskObject`
 
@@ -77,7 +79,7 @@ Prints a value from the config file, or its default.
 
 ### `pebble help-json`
 
-Prints an overview of commands and options as JSON, to help agents discover them. Its format may change between versions.
+Prints an overview of commands and options as JSON, to help agents discover them.
 
 ### `pebble --version`
 
@@ -165,7 +167,7 @@ Checks the project, and fails if it finds any problem. It changes nothing withou
 
 JSON: `{"ok": bool, "detected": N, "parsed": M, "errors": [{"file": "<path>", "line": N|null, "message": "...", "code": "..."}]}`. `code` may be missing. `--fix` adds `"fixed_tasks": ["<id>", ...]`.
 
-## Adding Commands and Flags
+## Command and Flag Conventions
 
 - One command for each purpose, and one word for each concept: always `need`, never `needs` or `dep`.
 - Every command with output supports `--json`.
