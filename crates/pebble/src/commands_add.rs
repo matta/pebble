@@ -1,14 +1,13 @@
+use crate::cli_error::{CliError, CliResult};
 use crate::commands::{
-    RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
-    validate_task_references,
+    RunContext, TaskObject, edit_blocked_tasks, read_stdin_if_dash, validate_task_references,
 };
 use crate::config::{Config, validate_issue_prefix};
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
-use crate::output::{one_line, stderr};
+use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{active_dir, current_task_time, display_path_from};
 use crate::task_write::{TaskEdit, apply};
-use eyre::Result;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
@@ -107,8 +106,8 @@ pub(crate) fn new_task(
     TaskNode::new(path, frontmatter, String::new())
 }
 
-pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
-    validate_issue_prefix(&ctx.config.issue_prefix)?;
+pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<()> {
+    validate_issue_prefix(&ctx.config.issue_prefix).map_err(CliError::runtime)?;
     let RunAddInput {
         title,
         status,
@@ -119,7 +118,7 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         blocks,
     } = input;
     let body = read_stdin_if_dash(body, "--body")?;
-    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
+    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let deduped_blocks = validate_task_references(&graph, blocks, "--blocks")?;
 
     let mut node = new_task(
@@ -145,11 +144,11 @@ pub fn run_add(ctx: &RunContext, input: RunAddInput) -> Result<()> {
         &deduped_blocks,
         &[],
     ));
-    let updated_graph = graph.with_written(apply(edits)?);
+    let updated_graph = graph.with_written(apply(edits).map_err(CliError::runtime)?);
     let node = &updated_graph.nodes[&new_id];
 
     if ctx.json {
-        emit_json(&TaskObject::from_node(
+        stdout().write_json(&TaskObject::from_node(
             node,
             &updated_graph,
             &ctx.current_dir,

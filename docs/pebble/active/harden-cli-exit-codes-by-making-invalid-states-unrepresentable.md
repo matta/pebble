@@ -39,7 +39,7 @@ Apply type-driven design ("make invalid states unrepresentable") across the CLI 
 
 - [ ] `pebl-06wevugvi6i`: Parse CLI options into typed domain values in clap
 - [ ] `pebl-7tqipe17w3w`: Encode --dir and --config provenance in types and validate flag vs config errors
-- [ ] `pebl-t6tqnve98fb`: Replace eyre downcasting with typed CliError, CliExit, and StdoutError and seal io::stdout()
+- [x] `pebl-t6tqnve98fb`: Replace eyre downcasting with typed CliError, CliExit, and StdoutError and seal io::stdout()
 - [ ] `pebl-h7wjjml46ml`: Separate command execution from rendering so --json cannot affect exit codes (needs `pebl-t6tqnve98fb`)
 - [ ] `pebl-1gk2tn7o3mx`: Add an exhaustive exit-code and --json parity test matrix (needs `pebl-06wevugvi6i`, `pebl-7tqipe17w3w`, `pebl-h7wjjml46ml`)
 

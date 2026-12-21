@@ -1,13 +1,12 @@
+use crate::cli_error::{CliError, CliResult};
 use crate::commands::{
-    RunContext, TaskObject, edit_blocked_tasks, emit_json, read_stdin_if_dash,
-    validate_task_references,
+    RunContext, TaskObject, edit_blocked_tasks, read_stdin_if_dash, validate_task_references,
 };
 use crate::graph::TaskGraph;
-use crate::models::{NotFoundError, Priority, TaskNode, TaskStatus};
-use crate::output::{one_line, stderr};
+use crate::models::{Priority, TaskNode, TaskStatus};
+use crate::output::{one_line, stderr, stdout};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
-use eyre::Result;
 use std::collections::HashSet;
 
 #[derive(Default, PartialEq)]
@@ -40,7 +39,7 @@ pub struct RunUpdateInput {
     pub remove_blocks: Vec<String>,
 }
 
-fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Result<()> {
+fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) {
     if let Some(t) = mutations.title {
         node.frontmatter.title = t;
     }
@@ -86,8 +85,6 @@ fn apply_update_mutations(node: &mut TaskNode, mutations: UpdateMutations) -> Re
         // `set_body` drops the separator if the body was empty.
         node.set_body(&format!("{}\n\n{a}", node.body));
     }
-
-    Ok(())
 }
 
 /// Returns the edit that writes `node` with a new `modified_at`.
@@ -106,7 +103,7 @@ fn edit_for_update(ctx: &RunContext, mut node: TaskNode, status_requested: bool)
     }
 }
 
-pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
+pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> CliResult<()> {
     // Stdin can only be read once. If both flags ask for it, `--body` gets it.
     if input.body.as_deref() == Some("-") && input.append_body.as_deref() == Some("-") {
         input.append_body = None;
@@ -129,12 +126,12 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         blocks,
         remove_blocks,
     } = input;
-    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
+    let mut graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let original = graph
         .nodes
         .get(&id)
         .cloned()
-        .ok_or_else(|| NotFoundError(format!("Task '{}' not found", id)))?;
+        .ok_or_else(|| CliError::not_found(format!("Task '{}' not found", id)))?;
     let status_requested = status.is_some();
 
     let blocks = validate_task_references(&graph, blocks, "--blocks")?;
@@ -156,7 +153,7 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
         mutations == UpdateMutations::default() && !(blocks.is_empty() && remove_blocks.is_empty());
 
     let mut node = original.clone();
-    apply_update_mutations(&mut node, mutations)?;
+    apply_update_mutations(&mut node, mutations);
     graph.nodes.insert(id.clone(), node);
     let blocked_edits = edit_blocked_tasks(&mut graph.nodes, &id, &blocks, &remove_blocks);
 
@@ -167,11 +164,11 @@ pub fn run_update(ctx: &RunContext, mut input: RunUpdateInput) -> Result<()> {
     if !only_for_other_tasks || node != original {
         edits.push(edit_for_update(ctx, node, status_requested));
     }
-    let updated_graph = graph.with_written(apply(edits)?);
+    let updated_graph = graph.with_written(apply(edits).map_err(CliError::runtime)?);
 
     if ctx.json {
         let node = &updated_graph.nodes[&id];
-        emit_json(&TaskObject::from_node(
+        stdout().write_json(&TaskObject::from_node(
             node,
             &updated_graph,
             &ctx.current_dir,

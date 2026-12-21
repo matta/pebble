@@ -4,33 +4,10 @@ use eyre::Result;
 use serde::de::Error as SerdeDeError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::BTreeMap;
-use std::error;
 use std::fmt;
 use std::path::PathBuf;
 use std::result::Result as StdResult;
 use std::str::FromStr;
-
-/// Error representing an invalid user invocation or configuration value.
-/// Should results in exit code 2.
-#[derive(Debug)]
-pub struct UsageError(pub String);
-impl fmt::Display for UsageError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-impl error::Error for UsageError {}
-
-/// Error representing a search or retrieval failure when the item is not found.
-/// Should result in exit code 1 without a stack trace.
-#[derive(Debug)]
-pub struct NotFoundError(pub String);
-impl fmt::Display for NotFoundError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-impl error::Error for NotFoundError {}
 
 /// Represents the actionable lifecycle states of a task.
 #[derive(Debug, Deserialize, Serialize, PartialEq, Eq, Hash, Clone, Copy)]

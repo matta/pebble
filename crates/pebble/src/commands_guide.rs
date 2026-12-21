@@ -1,10 +1,9 @@
 //! The workflow guide, and the key rules that it shares with `.pebble/AGENTS.md`.
 
-use crate::commands::emit_json;
+use crate::cli_error::CliResult;
 use crate::config::find_project_root;
 use crate::output::stdout;
 use crate::task_io::display_path_from;
-use eyre::Result;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -21,8 +20,8 @@ const WORKFLOW: &str = include_str!("commands_guide/guide.md");
 ///
 /// # Errors
 ///
-/// Returns an error if JSON output cannot be written.
-pub fn run_guide(current_dir: &Path, json: bool) -> Result<()> {
+/// Returns [`crate::cli_error::CliError::Stdout`] if output cannot be written.
+pub fn run_guide(current_dir: &Path, json: bool) -> CliResult<()> {
     let mut guide = format!("# Pebble workflow guide\n\n{KEY_RULES}\n{WORKFLOW}");
     if let Some(suggestion) = update_suggestion(current_dir) {
         guide.push('\n');
@@ -30,11 +29,11 @@ pub fn run_guide(current_dir: &Path, json: bool) -> Result<()> {
     }
 
     if json {
-        emit_json(&serde_json::json!({ "guide": guide }))
+        stdout().write_json(&serde_json::json!({ "guide": guide }))?;
     } else {
         write!(stdout(), "{guide}")?;
-        Ok(())
     }
+    Ok(())
 }
 
 /// Returns a section that suggests an update, if the project's key rules are older or newer than

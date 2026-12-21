@@ -1,11 +1,12 @@
-use crate::commands::{RunContext, emit_json};
+use crate::cli_error::{CliError, CliResult};
+use crate::commands::RunContext;
 use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr};
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
 use crate::output::stdout;
 use crate::task_io::current_task_time;
 use crate::task_write::{TaskEdit, apply};
-use eyre::{Result, eyre};
+use eyre::eyre;
 
 /// Executes repair behavior for `pebble check --fix`.
 ///
@@ -16,21 +17,22 @@ use eyre::{Result, eyre};
 ///
 /// Returns an error if `tasks-dir` is something other than a directory, writing a repaired file fails,
 /// or any unresolved diagnostic findings remain after repairs.
-pub fn run_fix(ctx: &RunContext) -> Result<()> {
-    let scan = scan_tasks_dir(&ctx.tasks_dir)?;
+pub fn run_fix(ctx: &RunContext) -> CliResult<()> {
+    let scan = scan_tasks_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let edits = scan
         .unique_nodes
         .into_values()
         .filter_map(repair_node)
         .map(|node| TaskEdit::Replace { node })
         .collect();
-    let mut modified_ids: Vec<String> = apply(edits)?
+    let mut modified_ids: Vec<String> = apply(edits)
+        .map_err(CliError::runtime)?
         .into_iter()
         .map(|node| node.frontmatter.id)
         .collect();
     modified_ids.sort();
 
-    let report = collect_diagnostics(ctx)?;
+    let report = collect_diagnostics(ctx).map_err(CliError::runtime)?;
     let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if !ok {
@@ -38,7 +40,7 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     }
 
     if ctx.json {
-        emit_json(&serde_json::json!({
+        stdout().write_json(&serde_json::json!({
             "ok": ok,
             "detected": report.detected,
             "parsed": report.parsed,
@@ -54,7 +56,9 @@ pub fn run_fix(ctx: &RunContext) -> Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(eyre!("Check --fix failed: unresolved findings remain."))
+        Err(CliError::runtime(eyre!(
+            "Check --fix failed: unresolved findings remain."
+        )))
     }
 }
 

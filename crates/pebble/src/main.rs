@@ -3,10 +3,10 @@
 
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use eyre::{Report, Result};
 use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
+use pebble::cli_error::{CliError, CliExit, CliResult, ErrorMessage};
 use pebble::commands::{
-    ListOptions, RunContext, emit_json, run_config_get, run_list, run_next, run_search, run_show,
+    ListOptions, RunContext, run_config_get, run_list, run_next, run_search, run_show,
 };
 use pebble::commands_add::{RunAddInput, run_add};
 use pebble::commands_archive::run_archive;
@@ -16,20 +16,17 @@ use pebble::commands_guide::run_guide;
 use pebble::commands_init::{RunInitInput, run_init};
 use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::help_json::help_json_schema;
-use pebble::models::{NotFoundError, UsageError};
-use pebble::output::{ERROR, is_stdout_failure, one_line, stderr, stdout_failed};
+use pebble::output::{ERROR, StdoutError, one_line, stderr, stdout};
 use std::env;
-use std::fmt::Display;
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-fn run_help_json() -> Result<()> {
-    emit_json(&help_json_schema())?;
+fn run_help_json() -> CliResult<()> {
+    stdout().write_json(&help_json_schema())?;
     Ok(())
 }
 
-fn run_list_command(ctx: &RunContext, options: ListOptions) -> Result<()> {
+fn run_list_command(ctx: &RunContext, options: ListOptions) -> CliResult<()> {
     run_list(ctx, &options)
 }
 
@@ -51,7 +48,7 @@ fn prepare_dispatch_command(
     global_dir: Option<PathBuf>,
     config_file: Option<&PathBuf>,
     json: bool,
-) -> Result<Option<DispatchCommand>> {
+) -> CliResult<Option<DispatchCommand>> {
     match command {
         Commands::HelpJson => {
             run_help_json()?;
@@ -159,74 +156,51 @@ fn to_dispatch_command(command: Commands) -> DispatchCommand {
 
 fn main() -> ExitCode {
     // Rust flushes stdout at exit too, but ignores a failure.
-    match run().and_then(|()| Ok(io::stdout().flush().map_err(stdout_failed)?)) {
-        Ok(()) => ExitCode::SUCCESS,
+    let exit = match run().and_then(|()| stdout().flush().map_err(CliError::from)) {
+        Ok(()) => CliExit::Success,
         Err(err) => report_error(&err),
-    }
+    };
+    ExitCode::from(exit)
 }
 
 /// Prints `err` and returns its exit code.
-fn report_error(err: &Report) -> ExitCode {
-    if let Some(clap_err) = err.downcast_ref::<clap::Error>() {
-        return report_clap_error(clap_err);
-    }
-    if is_broken_pipe(err) {
-        // Whatever was reading the output, such as `head`, has seen enough.
-        return ExitCode::from(1);
-    }
-    if err.is::<UsageError>() {
-        writeln!(stderr(), "Usage error: {}", indent_after_first(err, "  "));
-        return ExitCode::from(2);
-    }
-
-    match plain_message(err) {
-        Some(message) => writeln!(stderr(), "{message}"),
-        None => print_runtime_error(err),
-    }
-    ExitCode::from(1)
-}
-
-/// Returns the message for an error that is printed as it is, without "Error:" and its causes.
-fn plain_message(err: &Report) -> Option<String> {
-    let failed_stdout = err
-        .downcast_ref::<io::Error>()
-        .is_some_and(is_stdout_failure);
-    (err.is::<NotFoundError>() || failed_stdout).then(|| indent_after_first(err, "  "))
-}
-
-/// Prints `err` and its causes, or eyre's full report if `RUST_BACKTRACE` is set.
-fn print_runtime_error(err: &Report) {
-    let mut out = stderr();
-    out.write_styled(ERROR, "Error:");
-    if env::var_os("RUST_BACKTRACE").is_some_and(|value| value != "0") {
-        let report = format!("{err:?}");
-        writeln!(out, " {}", indent_after_first(report, "  "));
-        return;
-    }
-    writeln!(out, " {}", indent_after_first(err, "  "));
-    for cause in err.chain().skip(1) {
-        writeln!(out, "  Caused by: {}", indent_after_first(cause, "    "));
+fn report_error(err: &CliError) -> CliExit {
+    match err {
+        CliError::Clap(clap_err) => report_clap_error(clap_err),
+        CliError::Usage(_) | CliError::NotFound(_) | CliError::Stdout(_) | CliError::Runtime(_) => {
+            let include_backtrace = env::var_os("RUST_BACKTRACE").is_some_and(|v| v != "0");
+            if let Some(message) = err.format_message(include_backtrace) {
+                print_error_message(&message);
+            }
+            err.exit_code()
+        }
     }
 }
 
-/// Indents every line of `message` but the first, so that none of them looks like a new message.
-fn indent_after_first(message: impl Display, indent: &str) -> String {
-    let message = message.to_string();
-    message.trim_end().replace('\n', &format!("\n{indent}"))
-}
-
-fn is_broken_pipe(err: &Report) -> bool {
-    err.downcast_ref::<io::Error>()
-        .is_some_and(|err| err.kind() == io::ErrorKind::BrokenPipe)
+/// Prints a formatted diagnostic message to stderr.
+fn print_error_message(message: &ErrorMessage) {
+    match message {
+        ErrorMessage::Plain(text) => {
+            writeln!(stderr(), "{text}");
+        }
+        ErrorMessage::Runtime { headline, causes } => {
+            let mut out = stderr();
+            out.write_styled(ERROR, "Error:");
+            writeln!(out, " {headline}");
+            for cause in causes {
+                writeln!(out, "  Caused by: {cause}");
+            }
+        }
+    }
 }
 
 /// Lets clap print its own error or help text, except to suggest a command that it doesn't know.
-fn report_clap_error(err: &clap::Error) -> ExitCode {
+fn report_clap_error(err: &clap::Error) -> CliExit {
     if err.kind() == ErrorKind::DisplayHelp || err.kind() == ErrorKind::DisplayVersion {
         // Clap prints these to stdout.
         return match err.print() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(print_err) => report_error(&stdout_failed(print_err).into()),
+            Ok(()) => CliExit::Success,
+            Err(print_err) => report_error(&CliError::from(StdoutError::new(print_err))),
         };
     }
     if err.kind() == ErrorKind::InvalidSubcommand
@@ -241,26 +215,26 @@ fn report_clap_error(err: &clap::Error) -> ExitCode {
                 stderr(),
                 "error: unrecognized subcommand '{invalid}'\n\n  tip: try '{suggestion}'\n\nFor more information, try '--help'."
             );
-            return ExitCode::from(2);
+            return CliExit::UsageError;
         }
     }
     let _ = err.print();
-    ExitCode::from(2)
+    CliExit::UsageError
 }
 
-fn run() -> Result<()> {
+fn run() -> CliResult<()> {
     let cli = Cli::try_parse()?;
 
     if let Some(ref dir) = cli.directory {
         env::set_current_dir(dir).map_err(|err| {
-            UsageError(format!(
+            CliError::usage(format!(
                 "Can't change directory to '{}' (from -C): {err}",
                 one_line(dir.display())
             ))
         })?;
     }
 
-    let current_dir = env::current_dir()?;
+    let current_dir = env::current_dir().map_err(CliError::runtime)?;
 
     if let Some(command) = prepare_dispatch_command(
         &current_dir,
@@ -276,7 +250,7 @@ fn run() -> Result<()> {
     }
 }
 
-fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> Result<()> {
+fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> CliResult<()> {
     match &command {
         DispatchCommand::Add(_)
         | DispatchCommand::List(_)
@@ -313,26 +287,5 @@ fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> Result<()> {
             }
         }
         DispatchCommand::Show { id, path_only } => run_show(ctx, &id, path_only),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_stdout_write_is_one_plain_line() {
-        let cause = io::Error::from(io::ErrorKind::StorageFull);
-        let err = Report::from(stdout_failed(io::Error::from(io::ErrorKind::StorageFull)));
-        assert_eq!(
-            plain_message(&err),
-            Some(format!("can't write to stdout: {cause}"))
-        );
-    }
-
-    #[test]
-    fn other_runtime_errors_are_not_plain() {
-        let err = Report::from(io::Error::from(io::ErrorKind::StorageFull));
-        assert_eq!(plain_message(&err), None);
     }
 }

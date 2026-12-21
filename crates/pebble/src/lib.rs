@@ -8,6 +8,7 @@
 #![warn(clippy::print_stdout, clippy::print_stderr)]
 
 pub mod cli;
+pub mod cli_error;
 pub mod commands;
 pub mod commands_add;
 pub mod commands_archive;

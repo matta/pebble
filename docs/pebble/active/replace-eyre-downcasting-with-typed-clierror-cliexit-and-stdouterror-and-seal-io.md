@@ -3,8 +3,10 @@ id: pebl-t6tqnve98fb
 title: >-
   Replace eyre downcasting with typed CliError, CliExit, and StdoutError and seal
   io::stdout()
-status: todo
+status: done
 created_at: 2026-12-21T00:43:54.609642+00:00
+modified_at: 2026-12-21T00:54:06.969012+00:00
+resolved_at: 2026-12-21T00:54:06.968972+00:00
 tags:
   - cli
   - exit-codes
@@ -40,17 +42,24 @@ Related open task: `pebl-9qpf83q2z79` ("Choose between eyre and anyhow, and use 
    - Eliminate all direct `io::stdout()` calls outside `output.rs` (and `clap`'s help/version printing in `main.rs`, which maps into `StdoutError`).
    - Remove `stdout_failed`, `is_stdout_failure`, and `is_broken_pipe` downcasting from `main.rs` and `output.rs`.
 
-## Open questions
+## Decisions
 
-- Confirm whether `clippy::disallowed_methods` (for `std::io::stdout`) is desirable; per `AGENTS.md`, any clippy config change requires explicit operator approval before applying.
+- **Clippy enforcement**: Operator approved adding `std::io::stdout` and `anstream::stdout` to `disallowed-methods` in `clippy.toml`, with `#[expect(clippy::disallowed_methods, reason = "...")]` restricted to `crates/pebble/src/output.rs`.
 
 ## Checklist
 
-- [ ] Write failing unit tests first (TDD) covering `CliExit` mapping, `CliError` formatting, and non-stdout `BrokenPipe` NOT being silenced
-- [ ] Introduce `StdoutError` and seal stdout operations (`write_raw_line`, `write_json`, `flush`) inside `crates/pebble/src/output.rs`
-- [ ] Introduce `CliExit` and `CliError` and update `main.rs` to match exhaustively without `eyre::Report` downcasting
-- [ ] Update command signatures and call sites to return `Result<_, CliError>` with explicit classification
-- [ ] Remove `UsageError`/`NotFoundError` ad-hoc report structs (or convert them into `CliError` variants)
+- [x] Write failing unit tests first (TDD) covering `CliExit` mapping, `CliError` formatting, and non-stdout `BrokenPipe` NOT being silenced
+- [x] Introduce `StdoutError` and seal stdout operations (`write_raw_line`, `write_json`, `flush`) inside `crates/pebble/src/output.rs`
+- [x] Introduce `CliExit` and `CliError` and update `main.rs` to match exhaustively without `eyre::Report` downcasting
+- [x] Update command signatures and call sites to return `Result<_, CliError>` with explicit classification
+- [x] Remove `UsageError`/`NotFoundError` ad-hoc report structs (or convert them into `CliError` variants)
+
+## Progress
+
+- Added `crates/pebble/src/cli_error.rs` with `CliExit`, `CliError`, `CliResult`, and `ErrorMessage` (no blanket `From<eyre::Report>`).
+- Sealed stdout operations in `crates/pebble/src/output.rs` (`StdoutError`, `Stdout::write_raw_line`, `Stdout::write_json`, `Stdout::flush`), removed `stdout_failed`/`is_stdout_failure`, and enforced via `clippy.toml` `disallowed-methods`.
+- Migrated all command handlers and `crates/pebble/src/main.rs` to `CliResult`, removing `UsageError`/`NotFoundError` from `crates/pebble/src/models.rs` and eliminating `eyre::Report` downcasting.
+- Verified with `just gauntlet` (fmt, clippy, xtask, pebble check, unit/integration/doc tests).
 
 ## How to verify
 

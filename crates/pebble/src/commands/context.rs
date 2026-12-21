@@ -1,13 +1,13 @@
 //! The paths and settings that a command runs with.
 
+use crate::cli_error::{CliError, CliResult};
 use crate::config::{
     Config, InvalidIssuePrefix, UnknownConfigKey, find_invalid_issue_prefix, find_project_root,
     find_unknown_config_keys, parse_config,
 };
-use crate::models::UsageError;
 use crate::output::{one_line, warn};
 use crate::task_io::{display_path_from, is_missing};
-use eyre::{Result, WrapErr, eyre};
+use eyre::{Report, WrapErr, eyre};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -30,26 +30,29 @@ pub(crate) struct LoadedConfig {
 /// # Errors
 ///
 /// Returns an error that names the file if it can't be read or isn't valid. For an explicit file
-/// that can't be read, it is a [`UsageError`].
-pub(crate) fn load_config(path: &Path, is_explicit: bool) -> Result<LoadedConfig> {
+/// that can't be read, it is [`CliError::Usage`].
+pub(crate) fn load_config(path: &Path, is_explicit: bool) -> CliResult<LoadedConfig> {
     let load_error = || format!("Can't load config file '{}'", path.display());
 
     let toml_str = match fs::read_to_string(path) {
         Ok(toml_str) => toml_str,
         Err(e) if is_explicit => {
-            return Err(UsageError(format!(
+            return Err(CliError::usage(format!(
                 "{} (from --config or PEBBLE_CONFIG): {e}",
                 load_error()
-            ))
-            .into());
+            )));
         }
         // An empty config has the defaults.
         Err(e) if e.kind() == ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e).wrap_err_with(load_error),
+        Err(e) => return Err(CliError::runtime(Report::new(e).wrap_err(load_error()))),
     };
-    let config = parse_config(&toml_str).wrap_err_with(load_error)?;
-    let unknown_config_keys = find_unknown_config_keys(path, &toml_str)?;
-    let invalid_issue_prefix = find_invalid_issue_prefix(path, &toml_str, &config)?;
+    let config = parse_config(&toml_str)
+        .wrap_err_with(load_error)
+        .map_err(CliError::runtime)?;
+    let unknown_config_keys =
+        find_unknown_config_keys(path, &toml_str).map_err(CliError::runtime)?;
+    let invalid_issue_prefix =
+        find_invalid_issue_prefix(path, &toml_str, &config).map_err(CliError::runtime)?;
     Ok(LoadedConfig {
         config,
         unknown_config_keys,
@@ -80,7 +83,7 @@ impl RunContext {
         cli_dir_override: Option<PathBuf>,
         cli_config_override: Option<PathBuf>,
         json: bool,
-    ) -> Result<Self> {
+    ) -> CliResult<Self> {
         let project_root = find_project_root(&current_dir);
 
         let is_explicit = cli_config_override.is_some();
@@ -128,22 +131,22 @@ impl RunContext {
     ///
     /// # Errors
     ///
-    /// Returns an error if there is neither, and a [`UsageError`] if `--dir` names a missing path.
-    pub fn ensure_project(&self) -> Result<()> {
+    /// Returns [`CliError::Runtime`] if there is neither, and [`CliError::Usage`] if `--dir` names
+    /// a missing path.
+    pub fn ensure_project(&self) -> CliResult<()> {
         if !is_missing(&self.tasks_dir) {
             return Ok(());
         }
         if self.is_tasks_dir_from_flag {
-            return Err(UsageError(format!(
+            return Err(CliError::usage(format!(
                 "Tasks directory '{}' (from --dir) does not exist",
                 one_line(display_path_from(&self.current_dir, &self.tasks_dir))
-            ))
-            .into());
+            )));
         }
         if self.project_root.is_none() {
-            return Err(eyre!(
+            return Err(CliError::runtime(eyre!(
                 "No pebble project found. Run 'pebble init' to create one, or use '--dir' to specify a tasks directory."
-            ));
+            )));
         }
         Ok(())
     }

@@ -1,11 +1,13 @@
+use crate::cli_error::{CliError, CliResult};
 use crate::graph::TaskGraph;
-use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus, UsageError};
-use crate::output::{one_line, stderr, stdout};
+use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus};
+use crate::output::{StdoutError, one_line, stderr, stdout};
 use eyre::Result;
 use std::cmp::Ordering;
 use std::collections::HashSet;
+use std::result;
 
-use super::{RunContext, TaskObject, emit_json};
+use super::{RunContext, TaskObject};
 
 /// Filters and switches accepted by `pebble list`.
 pub struct ListOptions {
@@ -46,7 +48,7 @@ struct SortSpec {
 }
 
 impl SortSpec {
-    fn parse(raw: &str) -> Result<Self> {
+    fn parse(raw: &str) -> CliResult<Self> {
         let (descending, field_str) = if let Some(stripped) = raw.strip_prefix('-') {
             (true, stripped)
         } else {
@@ -61,11 +63,10 @@ impl SortSpec {
             "status" => ListSortField::Status,
             "title" => ListSortField::Title,
             _ => {
-                return Err(UsageError(format!(
+                return Err(CliError::usage(format!(
                     "Invalid sort field '{}'. Valid fields: priority, blocking, created_at, modified_at, status, title",
                     raw
-                ))
-                .into());
+                )));
             }
         };
 
@@ -226,7 +227,7 @@ pub(super) fn emit_task_list(
     tasks: Vec<&TaskNode>,
     with_body: bool,
     sorted_by: Option<ListSortField>,
-) -> Result<()> {
+) -> result::Result<(), StdoutError> {
     if ctx.json {
         let objects: Vec<TaskObject> = tasks
             .into_iter()
@@ -238,7 +239,7 @@ pub(super) fn emit_task_list(
                 object
             })
             .collect();
-        emit_json(&serde_json::json!({ "tasks": objects }))?;
+        stdout().write_json(&serde_json::json!({ "tasks": objects }))?;
     } else {
         let mut out = stdout();
         for task in tasks {
@@ -249,23 +250,24 @@ pub(super) fn emit_task_list(
 }
 
 /// List tasks using the default ordering, with optional filters.
-pub fn run_list(ctx: &RunContext, options: &ListOptions) -> Result<()> {
+pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
     let sort = options.sort.as_deref().map(SortSpec::parse).transpose()?;
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
+    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let tasks = filter_list_tasks(&graph, options);
-    let mut tasks = sort_list_tasks(&graph, tasks, sort)?;
+    let mut tasks = sort_list_tasks(&graph, tasks, sort).map_err(CliError::runtime)?;
     if let Some(limit) = options.limit {
         tasks.truncate(limit);
     }
     let sorted_by = sort.map(|spec| spec.field);
-    emit_task_list(ctx, &graph, tasks, options.with_body, sorted_by)
+    emit_task_list(ctx, &graph, tasks, options.with_body, sorted_by)?;
+    Ok(())
 }
 
 /// Search tasks by case-insensitive substring across title and body.
 ///
 /// `with_body` includes the bodies in JSON output.
-pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> Result<()> {
-    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir)?;
+pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<()> {
+    let graph = TaskGraph::load_from_dir(&ctx.tasks_dir).map_err(CliError::runtime)?;
     let needle = query.to_lowercase();
 
     let tasks: Vec<&TaskNode> = graph
@@ -287,6 +289,7 @@ pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> Result<()> 
         return Ok(());
     }
 
-    let tasks = graph.default_order(tasks)?;
-    emit_task_list(ctx, &graph, tasks, with_body, None)
+    let tasks = graph.default_order(tasks).map_err(CliError::runtime)?;
+    emit_task_list(ctx, &graph, tasks, with_body, None)?;
+    Ok(())
 }

@@ -5,16 +5,17 @@
 //! characters as symbols such as `␛`. Don't escape values yourself, and color them with
 //! `write_styled`. JSON goes through [`TerminalSafeJson`] instead, which keeps the values.
 //!
-//! What a command prints on stdout is part of its result, so a failure to write it is an error,
-//! which says that writing to stdout failed. Code that writes to stdout without [`stdout`] passes
-//! its errors through [`stdout_failed`]. What a command prints on stderr is best effort, and a
-//! failure to write it is ignored.
+//! What a command prints on stdout is part of its result, so every write through [`Stdout`]
+//! returns [`StdoutError`]. What a command prints on stderr is best effort, and a failure to
+//! write it is ignored.
 
 use anstyle::{AnsiColor, Style};
+use serde::Serialize;
 use serde_json::ser::Formatter;
 use std::error::Error;
 use std::fmt::{self, Display};
 use std::io::{self, Write};
+use std::result;
 
 /// The style of a task title.
 pub const TITLE: Style = Style::new().bold();
@@ -25,51 +26,108 @@ pub const ERROR: Style = AnsiColor::Red.on_default().bold();
 pub struct Output<W: Write>(W);
 
 /// Returns a sanitizing writer for standard output.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "output::stdout is the single sealed entry point for standard output"
+)]
 pub fn stdout() -> Stdout {
     Stdout(Output(anstream::stdout()))
 }
 
-/// Standard output, whose errors say that writing to it failed.
+/// Standard output, whose operations return [`StdoutError`] on failure.
 pub struct Stdout(Output<anstream::Stdout>);
 
 impl Stdout {
     /// Makes `write!` and `writeln!` work on this type.
-    pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> io::Result<()> {
-        self.0.write_fmt(args).map_err(stdout_failed)
+    pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> result::Result<(), StdoutError> {
+        self.0.write_fmt(args).map_err(StdoutError::new)
     }
 
     /// Writes `text` in `style`. See [`Output::styled`].
-    pub fn write_styled(&mut self, style: Style, text: impl Display) -> io::Result<()> {
-        write!(self.0.styled(style), "{text}").map_err(stdout_failed)
+    pub fn write_styled(
+        &mut self,
+        style: Style,
+        text: impl Display,
+    ) -> result::Result<(), StdoutError> {
+        write!(self.0.styled(style), "{text}").map_err(StdoutError::new)
+    }
+
+    /// Writes `line` followed by a newline directly to stdout without sanitizing control
+    /// characters (e.g. for `show --path-only`, whose output scripts open directly).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "output::Stdout seals raw unsanitized writes to standard output"
+    )]
+    pub fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError> {
+        write_raw_line_to(&mut io::stdout().lock(), line)
+    }
+
+    /// Serializes `data` as compact terminal-safe JSON followed by a newline directly to stdout.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "output::Stdout seals JSON writes to standard output"
+    )]
+    pub fn write_json<T: Serialize>(&mut self, data: &T) -> result::Result<(), StdoutError> {
+        write_json_to(&mut io::stdout().lock(), data)
+    }
+
+    /// Flushes standard output, returning [`StdoutError`] if flushing fails.
+    pub fn flush(&mut self) -> result::Result<(), StdoutError> {
+        self.0.0.flush().map_err(StdoutError::new)
     }
 }
 
-/// Wraps an error from writing to stdout, so that its message says what failed.
-///
-/// Keeps the kind of `err`, so that `main` still recognizes a broken pipe.
-pub fn stdout_failed(err: io::Error) -> io::Error {
-    io::Error::new(err.kind(), StdoutFailed(err))
-}
-
-/// Returns whether `err` came from [`stdout_failed`].
-///
-/// `main` prints its message as it is, on one line in the traditional style.
-pub fn is_stdout_failure(err: &io::Error) -> bool {
-    err.get_ref()
-        .is_some_and(|inner| inner.is::<StdoutFailed>())
-}
-
-/// The error that [`stdout_failed`] returns.
+/// Error from writing to or flushing standard output.
 #[derive(Debug)]
-struct StdoutFailed(io::Error);
+pub struct StdoutError(io::Error);
 
-impl Display for StdoutFailed {
+impl StdoutError {
+    /// Wraps an I/O error returned while writing to standard output.
+    pub fn new(err: io::Error) -> Self {
+        Self(err)
+    }
+
+    /// Returns whether the underlying failure was a broken pipe.
+    pub fn is_broken_pipe(&self) -> bool {
+        self.0.kind() == io::ErrorKind::BrokenPipe
+    }
+
+    /// Returns the underlying I/O error kind.
+    pub fn kind(&self) -> io::ErrorKind {
+        self.0.kind()
+    }
+}
+
+impl Display for StdoutError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "can't write to stdout: {}", self.0)
     }
 }
 
-impl Error for StdoutFailed {}
+impl Error for StdoutError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        Some(&self.0)
+    }
+}
+
+fn write_json_to<W: Write, T: Serialize>(
+    writer: &mut W,
+    data: &T,
+) -> result::Result<(), StdoutError> {
+    let mut serializer = serde_json::Serializer::with_formatter(&mut *writer, TerminalSafeJson);
+    // Keeps the `io::Error` of a failed write, so broken pipes remain distinguishable.
+    data.serialize(&mut serializer)
+        .map_err(io::Error::from)
+        .map_err(StdoutError::new)?;
+    writeln!(writer).map_err(StdoutError::new)
+}
+
+fn write_raw_line_to<W: Write>(
+    writer: &mut W,
+    line: impl Display,
+) -> result::Result<(), StdoutError> {
+    writeln!(writer, "{line}").map_err(StdoutError::new)
+}
 
 /// Returns a sanitizing writer for standard error.
 pub fn stderr() -> Stderr {
@@ -229,14 +287,90 @@ mod tests {
         }
     }
 
+    struct FailingWriter(io::ErrorKind);
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(self.0))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
     #[test]
-    fn stdout_failed_says_what_failed_and_keeps_the_kind() {
-        let err = stdout_failed(io::Error::from(io::ErrorKind::StorageFull));
-        assert_eq!(err.kind(), io::ErrorKind::StorageFull);
+    fn stdout_error_formats_and_detects_broken_pipe() {
+        let broken = StdoutError::new(io::Error::from(io::ErrorKind::BrokenPipe));
+        assert!(broken.is_broken_pipe());
+        assert_eq!(broken.kind(), io::ErrorKind::BrokenPipe);
+
         let cause = io::Error::from(io::ErrorKind::StorageFull);
-        assert_eq!(err.to_string(), format!("can't write to stdout: {cause}"));
-        assert!(is_stdout_failure(&err));
-        assert!(!is_stdout_failure(&cause));
+        let full = StdoutError::new(io::Error::from(io::ErrorKind::StorageFull));
+        assert!(!full.is_broken_pipe());
+        assert_eq!(full.kind(), io::ErrorKind::StorageFull);
+        assert_eq!(full.to_string(), format!("can't write to stdout: {cause}"));
+    }
+
+    #[test]
+    fn write_json_to_writes_compact_json_with_trailing_newline() {
+        let value = serde_json::json!({ "id": "pebble-1", "count": 2 });
+        let mut buf = Vec::new();
+        assert!(write_json_to(&mut buf, &value).is_ok());
+        assert_eq!(
+            String::from_utf8(buf).ok().as_deref(),
+            Some("{\"count\":2,\"id\":\"pebble-1\"}\n")
+        );
+    }
+
+    #[test]
+    fn write_json_to_escapes_what_could_control_a_terminal() {
+        let text = "a\u{1b}b\u{7f}c\u{9b}d\u{202e}e\u{2069}";
+        let value = serde_json::json!({ text: [text] });
+        let mut buf = Vec::new();
+        assert!(write_json_to(&mut buf, &value).is_ok());
+
+        let escaped = "\"a\\u001bb\\u007fc\\u009bd\u{202e}e\u{2069}\"";
+        assert_eq!(
+            String::from_utf8(buf.clone()).ok().as_deref(),
+            Some(format!("{{{escaped}:[{escaped}]}}\n").as_str())
+        );
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&buf).ok(),
+            Some(value)
+        );
+    }
+
+    #[test]
+    fn write_json_to_keeps_other_text_as_it_is() {
+        for text in ["naïve 日本語 👩‍💻 ␛ \u{a0}", "\"quoted\"\n\ttab", r"\u009b"] {
+            let mut buf = Vec::new();
+            assert!(write_json_to(&mut buf, &text).is_ok());
+            assert_eq!(
+                String::from_utf8(buf).ok(),
+                serde_json::to_string(text).ok().map(|s| format!("{s}\n"))
+            );
+        }
+    }
+
+    #[test]
+    fn write_json_to_preserves_broken_pipe_in_stdout_error() {
+        let value = serde_json::json!({ "ok": true });
+        let mut writer = FailingWriter(io::ErrorKind::BrokenPipe);
+        let err = write_json_to(&mut writer, &value).err();
+        assert!(err.as_ref().is_some_and(StdoutError::is_broken_pipe));
+    }
+
+    #[test]
+    fn write_raw_line_to_preserves_escape_sequences_and_reports_stdout_error() {
+        let raw = "tasks/\u{1b}[31mred.md";
+        let mut buf = Vec::new();
+        assert!(write_raw_line_to(&mut buf, raw).is_ok());
+        assert_eq!(buf, format!("{raw}\n").as_bytes());
+
+        let mut writer = FailingWriter(io::ErrorKind::StorageFull);
+        let err = write_raw_line_to(&mut writer, raw).err();
+        assert!(err.is_some_and(|e| e.kind() == io::ErrorKind::StorageFull));
     }
 
     #[test]

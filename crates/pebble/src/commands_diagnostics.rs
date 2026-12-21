@@ -1,14 +1,16 @@
-use crate::commands::{RunContext, emit_json};
+use crate::cli_error::{CliError, CliResult};
+use crate::commands::RunContext;
 use crate::config::{InvalidIssuePrefix, UnknownConfigKey};
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::{TaskNode, is_valid_id, is_valid_tag, suggest_tag};
-use crate::output::{one_line, stderr, stdout};
+use crate::output::{StdoutError, one_line, stderr, stdout};
 use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
 use eyre::{Result, eyre};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
+use std::result;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
 /// Contains a human-readable message, an identifier for the file (if applicable),
@@ -69,19 +71,22 @@ pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
 ///
 /// Returns an error if `tasks-dir` is something other than a directory, JSON serialization fails,
 /// or any diagnostic finding is present.
-pub fn run_check(ctx: &RunContext) -> Result<()> {
-    let report = collect_diagnostics(ctx)?;
+pub fn run_check(ctx: &RunContext) -> CliResult<()> {
+    let report = collect_diagnostics(ctx).map_err(CliError::runtime)?;
     let ok = report_diagnostics(ctx, report)?;
 
     if !ok {
-        return Err(eyre!("Check failed: graph has issues."));
+        return Err(CliError::runtime(eyre!("Check failed: graph has issues.")));
     }
 
     Ok(())
 }
 
 /// Reports diagnostic results to the user based on the requested output format.
-fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<bool> {
+fn report_diagnostics(
+    ctx: &RunContext,
+    report: DiagnosticsReport,
+) -> result::Result<bool, StdoutError> {
     let ok = report.errors.is_empty() && report.detected == report.parsed;
 
     if ctx.json {
@@ -91,7 +96,7 @@ fn report_diagnostics(ctx: &RunContext, report: DiagnosticsReport) -> Result<boo
             parsed: report.parsed,
             errors: report.errors,
         };
-        emit_json(&out)?;
+        stdout().write_json(&out)?;
     } else if ok {
         writeln!(
             stdout(),

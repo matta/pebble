@@ -2,3 +2,7 @@ cognitive-complexity-threshold = 25
 too-many-arguments-threshold = 5
 too-many-lines-threshold = 80
 type-complexity-threshold = 250
+disallowed-methods = [
+    { path = "std::io::stdout", reason = "write through pebble::output::stdout() instead so stdout errors are typed as StdoutError" },
+    { path = "anstream::stdout", reason = "write through pebble::output::stdout() instead so stdout errors are typed as StdoutError" },
+]

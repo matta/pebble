@@ -1,13 +1,14 @@
 //! The `pebble init` command.
 
-use crate::commands::{emit_json, load_config};
+use crate::cli_error::{CliError, CliResult};
+use crate::commands::load_config;
 use crate::commands_add::new_task;
 use crate::commands_guide::KEY_RULES;
 use crate::config::{Config, validate_issue_prefix, validate_tasks_dir};
 use crate::graph::loader::format_load_failure;
 use crate::graph::scan_tasks_dir;
-use crate::models::{TaskStatus, UsageError};
-use crate::output::{one_line, stderr, warn};
+use crate::models::TaskStatus;
+use crate::output::{one_line, stderr, stdout, warn};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
 use eyre::{Result, WrapErr};
@@ -37,7 +38,7 @@ pub struct RunInitInput {
 ///
 /// Returns an error if the options or the config file are invalid, if the tasks directory can't be
 /// read, or if a file can't be written. Nothing has been written in the first two cases.
-pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<()> {
+pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> CliResult<()> {
     let pebble_dir = current_dir.join(".pebble");
     let default_config_path = pebble_dir.join("config.toml");
     let is_new_project = is_missing(&pebble_dir);
@@ -49,34 +50,38 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
         existing_config(current_dir, input, &default_config_path)?
     };
 
-    let config_content = is_new_config.then(|| config_toml(&config)).transpose()?;
+    let config_content = is_new_config
+        .then(|| config_toml(&config))
+        .transpose()
+        .map_err(CliError::runtime)?;
 
     let tasks_dir = current_dir.join(&config.tasks_dir);
-    let scan = scan_tasks_dir(&tasks_dir)?;
+    let scan = scan_tasks_dir(&tasks_dir).map_err(CliError::runtime)?;
     let has_tasks = scan.detected > 0;
     if !has_tasks && !scan.errors.is_empty() {
-        return Err(format_load_failure(&scan));
+        return Err(CliError::runtime(format_load_failure(&scan)));
     }
     if !has_tasks {
-        validate_issue_prefix(&config.issue_prefix)?;
+        validate_issue_prefix(&config.issue_prefix).map_err(CliError::runtime)?;
     }
 
     let mut created = Vec::new();
     fs::create_dir_all(&pebble_dir)
-        .wrap_err_with(|| format!("Cannot create {}", pebble_dir.display()))?;
+        .wrap_err_with(|| format!("Cannot create {}", pebble_dir.display()))
+        .map_err(CliError::runtime)?;
     if let Some(content) = config_content {
-        create_file(&default_config_path, &content)?;
+        create_file(&default_config_path, &content).map_err(CliError::runtime)?;
         created.push(default_config_path);
     }
     let agents_path = pebble_dir.join("AGENTS.md");
     if is_missing(&agents_path) {
-        create_file(&agents_path, &agents_md(&config))?;
+        create_file(&agents_path, &agents_md(&config)).map_err(CliError::runtime)?;
         created.push(agents_path);
     }
     if !has_tasks {
         let mut node = new_task(&tasks_dir, &config, 0, FIRST_TASK_TITLE, TaskStatus::done());
         node.set_body(FIRST_TASK_BODY);
-        let written = apply(vec![TaskEdit::Create { node }])?;
+        let written = apply(vec![TaskEdit::Create { node }]).map_err(CliError::runtime)?;
         created.extend(written.into_iter().map(|node| node.path));
     }
 
@@ -85,13 +90,14 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
         .map(|path| display_path_from(current_dir, path))
         .collect();
     if json {
-        return emit_json(&serde_json::json!({
+        stdout().write_json(&serde_json::json!({
             "status": "success",
             "project_root": path_to_lossy_json_string(current_dir),
             "tasks_dir": path_to_lossy_json_string(&config.tasks_dir),
             "issue_prefix": config.issue_prefix,
             "created": created,
-        }));
+        }))?;
+        return Ok(());
     }
     let outcome = if is_new_project {
         "Initialized pebble project"
@@ -107,27 +113,30 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> Result<(
 }
 
 /// Returns the settings for a project that has no config file yet.
-fn new_config(issue_prefix: Option<String>, dir: Option<PathBuf>) -> Result<Config> {
+fn new_config(issue_prefix: Option<String>, dir: Option<PathBuf>) -> CliResult<Config> {
     let defaults = Config::default();
     let config = Config {
         issue_prefix: issue_prefix.unwrap_or(defaults.issue_prefix),
         tasks_dir: dir.unwrap_or(defaults.tasks_dir),
         ..defaults
     };
-    validate_issue_prefix(&config.issue_prefix).map_err(|err| UsageError(err.to_string()))?;
-    validate_tasks_dir(&config.tasks_dir).map_err(|err| UsageError(err.to_string()))?;
+    validate_issue_prefix(&config.issue_prefix).map_err(|err| CliError::usage(err.to_string()))?;
+    validate_tasks_dir(&config.tasks_dir).map_err(|err| CliError::usage(err.to_string()))?;
     if config.tasks_dir.to_str().is_none() {
-        return Err(UsageError(format!(
+        return Err(CliError::usage(format!(
             "Configuration error: 'tasks-dir' must be valid UTF-8. Found: {}",
             config.tasks_dir.display()
-        ))
-        .into());
+        )));
     }
     Ok(config)
 }
 
 /// Loads the settings of a project that has a config file, and warns about options that it overrules.
-fn existing_config(current_dir: &Path, input: RunInitInput, default_path: &Path) -> Result<Config> {
+fn existing_config(
+    current_dir: &Path,
+    input: RunInitInput,
+    default_path: &Path,
+) -> CliResult<Config> {
     let is_explicit = input.config_file.is_some();
     let path = input
         .config_file
