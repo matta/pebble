@@ -2,7 +2,7 @@
 
 use crate::cli_error::CliResult;
 use crate::config::find_project_root;
-use crate::output::stdout;
+use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::display_path_from;
 use std::cmp::Ordering;
 use std::fs;
@@ -16,24 +16,15 @@ pub const KEY_RULES: &str = include_str!("commands_guide/rules.md");
 
 const WORKFLOW: &str = include_str!("commands_guide/guide.md");
 
-/// Prints the workflow guide. It needs no project, and reads no configuration.
-///
-/// # Errors
-///
-/// Returns [`crate::cli_error::CliError::Stdout`] if output cannot be written.
-pub fn run_guide(current_dir: &Path, json: bool) -> CliResult<()> {
+/// Builds the workflow guide output. It needs no project, and reads no configuration.
+pub fn run_guide(current_dir: &Path) -> CliResult<CommandOutcome> {
     let mut guide = format!("# Pebble workflow guide\n\n{KEY_RULES}\n{WORKFLOW}");
     if let Some(suggestion) = update_suggestion(current_dir) {
         guide.push('\n');
         guide.push_str(&suggestion);
     }
 
-    if json {
-        stdout().write_json(&serde_json::json!({ "guide": guide }))?;
-    } else {
-        write!(stdout(), "{guide}")?;
-    }
-    Ok(())
+    Ok(CommandOutcome::Ok(CommandOutput::Guide(guide)))
 }
 
 /// Returns a section that suggests an update, if the project's key rules are older or newer than

@@ -1,23 +1,23 @@
 use crate::cli_error::{CliError, CliResult};
 use crate::commands::RunContext;
-use crate::commands_diagnostics::{collect_diagnostics, print_diagnostics_stderr};
+use crate::commands_diagnostics::collect_diagnostics;
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskNode;
-use crate::output::stdout;
+use crate::render::{CheckFixOutput, CommandOutcome, CommandOutput};
 use crate::task_io::current_task_time;
 use crate::task_write::{TaskEdit, apply};
-use eyre::eyre;
 
 /// Executes repair behavior for `pebble check --fix`.
 ///
 /// Refuses to mutate unparseable files or ambiguous duplicate-ID copies, applies deterministic
-/// repairs to unambiguous valid tasks, and fails if any findings remain.
+/// repairs to unambiguous valid tasks, and returns [`CommandOutcome::FailedWithOutput`] if any
+/// findings remain.
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is something other than a directory, writing a repaired file fails,
-/// or any unresolved diagnostic findings remain after repairs.
-pub fn run_fix(ctx: &RunContext) -> CliResult<()> {
+/// Returns an error if `tasks-dir` is something other than a directory or writing a repaired file
+/// fails.
+pub fn run_fix(ctx: &RunContext) -> CliResult<CommandOutcome> {
     let scan = scan_tasks_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let edits = scan
         .unique_nodes
@@ -34,31 +34,21 @@ pub fn run_fix(ctx: &RunContext) -> CliResult<()> {
 
     let report = collect_diagnostics(ctx).map_err(CliError::runtime)?;
     let ok = report.errors.is_empty() && report.detected == report.parsed;
-
-    if !ok {
-        print_diagnostics_stderr(&report.errors);
-    }
-
-    if ctx.json {
-        stdout().write_json(&serde_json::json!({
-            "ok": ok,
-            "detected": report.detected,
-            "parsed": report.parsed,
-            "fixed_tasks": modified_ids,
-            "errors": report.errors,
-        }))?;
-    } else if modified_ids.is_empty() {
-        writeln!(stdout(), "No repairs needed.")?;
-    } else {
-        writeln!(stdout(), "Fixed {} task(s).", modified_ids.len())?;
-    }
+    let output = CommandOutput::CheckFix(CheckFixOutput {
+        ok,
+        detected: report.detected,
+        parsed: report.parsed,
+        fixed_tasks: modified_ids,
+        errors: report.errors,
+    });
 
     if ok {
-        Ok(())
+        Ok(CommandOutcome::Ok(output))
     } else {
-        Err(CliError::runtime(eyre!(
-            "Check --fix failed: unresolved findings remain."
-        )))
+        Ok(CommandOutcome::FailedWithOutput {
+            output,
+            failure: "Check --fix failed: unresolved findings remain.",
+        })
     }
 }
 

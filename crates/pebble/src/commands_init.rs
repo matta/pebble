@@ -8,7 +8,8 @@ use crate::config::{Config, validate_issue_prefix, validate_tasks_dir};
 use crate::graph::loader::format_load_failure;
 use crate::graph::scan_tasks_dir;
 use crate::models::TaskStatus;
-use crate::output::{one_line, stderr, stdout, warn};
+use crate::output::warn;
+use crate::render::{CommandOutcome, CommandOutput, InitOutput};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
 use eyre::{Result, WrapErr, eyre};
@@ -38,7 +39,7 @@ pub struct RunInitInput {
 ///
 /// Returns an error if the options or the config file are invalid, if the tasks directory can't be
 /// read, or if a file can't be written. Nothing has been written in the first two cases.
-pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> CliResult<()> {
+pub fn run_init(current_dir: &Path, input: RunInitInput) -> CliResult<CommandOutcome> {
     let pebble_dir = current_dir.join(".pebble");
     let default_config_path = pebble_dir.join("config.toml");
     let is_new_project = is_missing(&pebble_dir);
@@ -89,27 +90,13 @@ pub fn run_init(current_dir: &Path, input: RunInitInput, json: bool) -> CliResul
         .iter()
         .map(|path| display_path_from(current_dir, path))
         .collect();
-    if json {
-        stdout().write_json(&serde_json::json!({
-            "status": "success",
-            "project_root": path_to_lossy_json_string(current_dir),
-            "tasks_dir": path_to_lossy_json_string(&config.tasks_dir),
-            "issue_prefix": config.issue_prefix,
-            "created": created,
-        }))?;
-        return Ok(());
-    }
-    let outcome = if is_new_project {
-        "Initialized pebble project"
-    } else {
-        "Pebble project already exists"
-    };
-    let mut out = stderr();
-    writeln!(out, "{outcome} in {}", one_line(current_dir.display()));
-    for path in created {
-        writeln!(out, "Created {}", one_line(path));
-    }
-    Ok(())
+    Ok(CommandOutcome::Ok(CommandOutput::Init(InitOutput {
+        is_new_project,
+        project_root: path_to_lossy_json_string(current_dir),
+        tasks_dir: path_to_lossy_json_string(&config.tasks_dir),
+        issue_prefix: config.issue_prefix,
+        created,
+    })))
 }
 
 /// Returns the settings for a project that has no config file yet.

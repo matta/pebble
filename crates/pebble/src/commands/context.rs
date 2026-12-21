@@ -117,8 +117,6 @@ pub struct RunContext {
     pub invalid_issue_prefix: Option<InvalidIssuePrefix>,
     /// Resolved tasks directory together with whether it came from `--dir` or config.
     pub tasks_dir_source: TasksDirSource,
-    /// Whether structured JSON output was requested.
-    pub json: bool,
 }
 
 impl RunContext {
@@ -131,7 +129,6 @@ impl RunContext {
         current_dir: PathBuf,
         cli_dir_override: Option<PathBuf>,
         cli_config_override: Option<PathBuf>,
-        json: bool,
     ) -> CliResult<Self> {
         let project_root = find_project_root(&current_dir);
 
@@ -171,7 +168,6 @@ impl RunContext {
             unknown_config_keys,
             invalid_issue_prefix,
             tasks_dir_source,
-            json,
         })
     }
 
@@ -310,7 +306,6 @@ mod tests {
             unknown_config_keys: Vec::new(),
             invalid_issue_prefix: None,
             tasks_dir_source: source,
-            json: false,
         };
 
         let missing_ctx = make_ctx(TasksDirSource::Flag(root.join("missing")));

@@ -1,6 +1,7 @@
 //! Typed errors and exit codes at the CLI and command boundary.
 
 use crate::output::StdoutError;
+use crate::render::ArchivedTask;
 use clap::error::ErrorKind as ClapErrorKind;
 use eyre::Report;
 use std::error::Error;
@@ -9,9 +10,6 @@ use std::process::ExitCode;
 use std::result;
 
 /// Result alias for CLI and command-layer operations.
-///
-/// Any command that prints a result can return [`CliError::Stdout`], so the docs of each command
-/// list only its other errors.
 pub type CliResult<T = ()> = result::Result<T, CliError>;
 
 /// Process exit codes for the Pebble CLI.
@@ -58,6 +56,15 @@ pub enum CliError {
     Stdout(StdoutError),
     /// Unexpected runtime, I/O, config parse, or domain failure (exit `1`).
     Runtime(Report),
+    /// `pebble archive` stopped at a task that it couldn't move (exit `1`).
+    ///
+    /// The top-level runner renders `archived` before reporting `cause`.
+    PartialArchive {
+        /// Tasks moved into `archive/` before the failure, if any.
+        archived: Vec<ArchivedTask>,
+        /// The move failure that stopped archiving.
+        cause: Report,
+    },
 }
 
 impl CliError {
@@ -81,6 +88,11 @@ impl CliError {
         Self::Runtime(report)
     }
 
+    /// Constructs a partial-archive error (exit code `1`) carrying the tasks moved before `cause`.
+    pub fn partial_archive(archived: Vec<ArchivedTask>, cause: Report) -> Self {
+        Self::PartialArchive { archived, cause }
+    }
+
     /// Returns the [`CliExit`] corresponding to this error.
     pub fn exit_code(&self) -> CliExit {
         match self {
@@ -93,7 +105,10 @@ impl CliError {
                 CliExit::Success
             }
             Self::Clap(_) | Self::Usage(_) => CliExit::UsageError,
-            Self::NotFound(_) | Self::Stdout(_) | Self::Runtime(_) => CliExit::RuntimeError,
+            Self::NotFound(_)
+            | Self::Stdout(_)
+            | Self::Runtime(_)
+            | Self::PartialArchive { .. } => CliExit::RuntimeError,
         }
     }
 
@@ -113,7 +128,7 @@ impl CliError {
                     Some(ErrorMessage::Plain(indent_after_first(err, "  ")))
                 }
             }
-            Self::Runtime(report) => {
+            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
                 if include_backtrace {
                     Some(ErrorMessage::Runtime {
                         headline: indent_after_first(format!("{report:?}"), "  "),
@@ -140,7 +155,9 @@ impl Display for CliError {
             Self::Clap(err) => Display::fmt(err, f),
             Self::Usage(msg) | Self::NotFound(msg) => f.write_str(msg),
             Self::Stdout(err) => Display::fmt(err, f),
-            Self::Runtime(report) => Display::fmt(report, f),
+            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
+                Display::fmt(report, f)
+            }
         }
     }
 }
@@ -151,7 +168,9 @@ impl Error for CliError {
             Self::Clap(err) => Some(err),
             Self::Usage(_) | Self::NotFound(_) => None,
             Self::Stdout(err) => Some(err),
-            Self::Runtime(report) => Some(report.as_ref()),
+            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
+                Some(report.as_ref())
+            }
         }
     }
 }
@@ -307,5 +326,25 @@ mod tests {
         assert_eq!(CliError::from(help_err).exit_code(), CliExit::Success);
         assert_eq!(CliError::from(version_err).exit_code(), CliExit::Success);
         assert_eq!(CliError::from(bad_arg_err).exit_code(), CliExit::UsageError);
+    }
+
+    #[test]
+    fn partial_archive_exits_1_and_formats_cause_like_runtime_error() {
+        let report = eyre!("permission denied").wrap_err("cannot move PROJ-2.md");
+        let err = CliError::partial_archive(
+            vec![ArchivedTask {
+                id: "PROJ-1".to_string(),
+                moved_to: "docs/pebble/archive/PROJ-1.md".to_string(),
+            }],
+            report,
+        );
+        assert_eq!(err.exit_code(), CliExit::RuntimeError);
+        assert_eq!(
+            err.format_message(false),
+            Some(ErrorMessage::Runtime {
+                headline: "cannot move PROJ-2.md".to_string(),
+                causes: vec!["permission denied".to_string()],
+            })
+        );
     }
 }

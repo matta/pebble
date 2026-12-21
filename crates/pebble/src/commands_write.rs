@@ -5,7 +5,7 @@ use crate::commands::{
 };
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskNode, TaskStatus};
-use crate::output::{one_line, stderr, stdout};
+use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{active_dir, current_task_time, is_archived_path};
 use crate::task_write::{TaskEdit, apply};
 use std::collections::HashSet;
@@ -129,7 +129,7 @@ fn edit_for_update(ctx: &RunContext, mut node: TaskNode, status_requested: bool)
 /// Returns [`CliError::Usage`] if text read from stdin is blank, [`CliError::NotFound`] if the task
 /// or one that it should block doesn't exist, and [`CliError::Runtime`] if stdin or the tasks can't
 /// be read, or a file can't be written.
-pub fn run_update(ctx: &RunContext, input: RunUpdateInput) -> CliResult<()> {
+pub fn run_update(ctx: &RunContext, input: RunUpdateInput) -> CliResult<CommandOutcome> {
     let RunUpdateInput {
         id,
         title,
@@ -196,17 +196,10 @@ pub fn run_update(ctx: &RunContext, input: RunUpdateInput) -> CliResult<()> {
         edits.push(edit_for_update(ctx, node, status_requested));
     }
     let updated_graph = graph.with_written(apply(edits).map_err(CliError::runtime)?);
+    let node = &updated_graph.nodes[&id];
+    let task = TaskObject::from_node(node, &updated_graph, &ctx.current_dir);
 
-    if ctx.json {
-        let node = &updated_graph.nodes[&id];
-        stdout().write_json(&TaskObject::from_node(
-            node,
-            &updated_graph,
-            &ctx.current_dir,
-        ))?;
-    } else {
-        writeln!(stderr(), "Updated task {}", one_line(&id));
-    }
-
-    Ok(())
+    Ok(CommandOutcome::Ok(CommandOutput::UpdatedTask(Box::new(
+        task,
+    ))))
 }

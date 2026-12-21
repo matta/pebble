@@ -26,5 +26,6 @@ pub mod help_json;
 pub mod models;
 pub mod output;
 pub mod parser;
+pub mod render;
 pub mod task_io;
 pub(crate) mod task_write;

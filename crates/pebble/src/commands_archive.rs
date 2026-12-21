@@ -3,23 +3,19 @@ use crate::commands::RunContext;
 use crate::config::archive_threshold;
 use crate::graph::TaskGraph;
 use crate::models::TaskNode;
-use crate::output::{StdoutError, one_line, stderr, stdout};
+use crate::render::{ArchivedTask, CommandOutcome, CommandOutput};
 use crate::task_io::{archive_dir, create_task_dir, display_path_from, is_archived_path};
 use crate::task_write::move_file;
-use std::path::PathBuf;
-use std::result;
 
 /// Moves completed and canceled tasks into `<tasks-dir>/archive/` once they were resolved at least
 /// `archive-threshold-days` ago.
 ///
-/// Prints the tasks that moved: as a JSON object `{ "archived": [...] }` on stdout if `ctx.json` is
-/// set, otherwise as a line for each on stderr.
-///
 /// # Errors
 ///
-/// Stops at the first task that can't be moved. The ones before it stay archived, and are still
-/// printed.
-pub fn run_archive(ctx: &RunContext) -> CliResult<()> {
+/// Stops at the first task that can't be moved. Tasks moved before the failure stay archived and
+/// are returned in [`CliError::PartialArchive`] so the caller can still render them before
+/// reporting the move failure.
+pub fn run_archive(ctx: &RunContext) -> CliResult<CommandOutcome> {
     let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let archive_dir = archive_dir(ctx.tasks_dir());
 
@@ -44,37 +40,16 @@ pub fn run_archive(ctx: &RunContext) -> CliResult<()> {
         create_task_dir(&archive_dir).map_err(CliError::runtime)?;
     }
 
-    // Print only after moving, so that a closed stdout can't stop the command halfway.
     let mut archived = Vec::new();
-    let moved = eligible.into_iter().try_for_each(|node| {
-        let new_path = move_file(&node.path, &archive_dir).map_err(CliError::runtime)?;
-        archived.push((node.frontmatter.id.as_str(), new_path));
-        Ok(())
-    });
-    let printed = print_archived(ctx, &archived).map_err(CliError::from);
-    // If both failed, the failed move is the one to report.
-    moved.and(printed)
-}
+    for node in eligible {
+        match move_file(&node.path, &archive_dir) {
+            Ok(new_path) => archived.push(ArchivedTask {
+                id: node.frontmatter.id.clone(),
+                moved_to: display_path_from(&ctx.current_dir, &new_path),
+            }),
+            Err(cause) => return Err(CliError::partial_archive(archived, cause)),
+        }
+    }
 
-/// Prints the ID and new path of each archived task.
-fn print_archived(
-    ctx: &RunContext,
-    archived: &[(&str, PathBuf)],
-) -> result::Result<(), StdoutError> {
-    if ctx.json {
-        let archived: Vec<_> = archived
-            .iter()
-            .map(|(id, new_path)| {
-                serde_json::json!({
-                    "id": id,
-                    "moved_to": display_path_from(&ctx.current_dir, new_path)
-                })
-            })
-            .collect();
-        return stdout().write_json(&serde_json::json!({ "archived": archived }));
-    }
-    for (id, _) in archived {
-        writeln!(stderr(), "Archived {}", one_line(id));
-    }
-    Ok(())
+    Ok(CommandOutcome::Ok(CommandOutput::ArchivedTasks(archived)))
 }

@@ -4,18 +4,17 @@ use crate::config::{InvalidIssuePrefix, UnknownConfigKey};
 use crate::graph::loader::TaskDirScan;
 use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::{TaskNode, is_valid_id, is_valid_tag, suggest_tag};
-use crate::output::{StdoutError, one_line, stderr, stdout};
+use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
-use eyre::{Result, eyre};
+use eyre::Result;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;
-use std::result;
 
 /// A standard error shape emitted by diagnostics checks (suitable for JSON).
 /// Contains a human-readable message, an identifier for the file (if applicable),
 /// an optional 1-based line number, and an optional machine-readable error code.
-#[derive(Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DiagnosticError {
     pub file: String,
     pub line: Option<usize>,
@@ -35,7 +34,7 @@ impl fmt::Display for DiagnosticError {
 
 /// Represents the JSON payload containing diagnostics results.
 /// Includes an overall health indicator, detected/parsed file counts, and individual findings.
-#[derive(Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DiagnosticsOutput {
     pub ok: bool,
     pub detected: usize,
@@ -53,61 +52,32 @@ pub(crate) struct DiagnosticsReport {
     pub errors: Vec<DiagnosticError>,
 }
 
-/// Prints diagnostic findings to stderr in human-readable form.
-pub(crate) fn print_diagnostics_stderr(errors: &[DiagnosticError]) {
-    let mut out = stderr();
-    writeln!(out, "Graph is unhealthy.");
-    for err in errors {
-        writeln!(out, "{}", one_line(err));
-    }
-    writeln!(out, "\nFound {} issue(s).", errors.len());
-}
-
 /// Executes a strict health check for `pebble check`.
 ///
-/// Fails with exit code 1 if any file cannot be parsed or any contract finding is present.
+/// Returns [`CommandOutcome::FailedWithOutput`] if any file cannot be parsed or any contract
+/// finding is present.
 ///
 /// # Errors
 ///
-/// Returns an error if `tasks-dir` is something other than a directory, JSON serialization fails,
-/// or any diagnostic finding is present.
-pub fn run_check(ctx: &RunContext) -> CliResult<()> {
+/// Returns an error if `tasks-dir` is something other than a directory.
+pub fn run_check(ctx: &RunContext) -> CliResult<CommandOutcome> {
     let report = collect_diagnostics(ctx).map_err(CliError::runtime)?;
-    let ok = report_diagnostics(ctx, report)?;
-
-    if !ok {
-        return Err(CliError::runtime(eyre!("Check failed: graph has issues.")));
-    }
-
-    Ok(())
-}
-
-/// Reports diagnostic results to the user based on the requested output format.
-fn report_diagnostics(
-    ctx: &RunContext,
-    report: DiagnosticsReport,
-) -> result::Result<bool, StdoutError> {
     let ok = report.errors.is_empty() && report.detected == report.parsed;
+    let output = CommandOutput::Check(DiagnosticsOutput {
+        ok,
+        detected: report.detected,
+        parsed: report.parsed,
+        errors: report.errors,
+    });
 
-    if ctx.json {
-        let out = DiagnosticsOutput {
-            ok,
-            detected: report.detected,
-            parsed: report.parsed,
-            errors: report.errors,
-        };
-        stdout().write_json(&out)?;
-    } else if ok {
-        writeln!(
-            stdout(),
-            "Checked {} task files. No problems found.",
-            report.detected
-        )?;
+    if ok {
+        Ok(CommandOutcome::Ok(output))
     } else {
-        print_diagnostics_stderr(&report.errors);
+        Ok(CommandOutcome::FailedWithOutput {
+            output,
+            failure: "Check failed: graph has issues.",
+        })
     }
-
-    Ok(ok)
 }
 
 fn unknown_config_key_diagnostic(ctx: &RunContext, unknown: &UnknownConfigKey) -> DiagnosticError {

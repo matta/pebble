@@ -1,0 +1,387 @@
+//! Format-agnostic command output types and centralized rendering.
+//!
+//! Commands return [`CommandOutcome`] without seeing [`OutputFormat`], making it impossible at
+//! compile time for `--json` to change a command's exit code. All formatting lives in [`render`],
+//! which can fail only with [`StdoutError`].
+
+use crate::cli::ListSortField;
+use crate::commands::TaskObject;
+use crate::commands_diagnostics::{DiagnosticError, DiagnosticsOutput};
+use crate::config::ConfigKey;
+use crate::output::{ErrStream, OutStream, Stdout, StdoutError, TITLE, one_line, stderr};
+use serde::Serialize;
+use std::result;
+
+/// Output representation selected by the caller (`--json` vs human-readable).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputFormat {
+    /// Human-readable text output on stdout/stderr.
+    Human,
+    /// Machine-readable compact terminal-safe JSON on stdout.
+    Json,
+}
+
+impl OutputFormat {
+    /// Converts the `--json` CLI flag into an [`OutputFormat`].
+    pub const fn from_json_flag(json: bool) -> Self {
+        if json { Self::Json } else { Self::Human }
+    }
+}
+
+/// Optional human-mode notice emitted to stderr when a query returns no tasks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmptyListNotice {
+    /// `pebble next` found no ready tasks.
+    NoReadyTasks,
+    /// `pebble search <query>` matched no open tasks.
+    NoSearchMatches(String),
+}
+
+/// One task moved into `archive/` by `pebble archive`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArchivedTask {
+    /// Task identifier.
+    pub id: String,
+    /// Destination file path relative to the invocation directory.
+    pub moved_to: String,
+}
+
+/// Output payload for `pebble check --fix`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CheckFixOutput {
+    /// Whether the task graph has no remaining findings after repairs.
+    pub ok: bool,
+    /// Total task files detected under `tasks-dir`.
+    pub detected: usize,
+    /// Total detected task files that parsed cleanly.
+    pub parsed: usize,
+    /// Sorted IDs of tasks repaired during this run.
+    pub fixed_tasks: Vec<String>,
+    /// Remaining diagnostic findings after repairs.
+    pub errors: Vec<DiagnosticError>,
+}
+
+/// Output payload for `pebble init`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitOutput {
+    /// Whether `.pebble/` did not exist before this invocation.
+    pub is_new_project: bool,
+    /// Lossy UTF-8 string representation of the project root directory.
+    pub project_root: String,
+    /// Lossy UTF-8 string representation of the configured tasks directory.
+    pub tasks_dir: String,
+    /// Configured issue ID prefix.
+    pub issue_prefix: String,
+    /// Relative paths of files created by `pebble init`.
+    pub created: Vec<String>,
+}
+
+/// Format-agnostic payload produced by executing a CLI command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandOutput {
+    /// Ordered list of tasks from `list`, `next`, or `search`.
+    TaskList {
+        /// Tasks to render, in display order.
+        tasks: Vec<TaskObject>,
+        /// Explicit `--sort` field, used to include dates in human task lines.
+        sorted_by: Option<ListSortField>,
+        /// Optional human-mode stderr notice when `tasks` is empty.
+        empty_notice: Option<EmptyListNotice>,
+    },
+    /// Full details of a single task from `show`.
+    ShowTask(Box<TaskObject>),
+    /// Unsanitized file path of a single task from `show --path-only`.
+    TaskPath(String),
+    /// Newly created task from `add`.
+    CreatedTask(Box<TaskObject>),
+    /// Modified task from `update`.
+    UpdatedTask(Box<TaskObject>),
+    /// Tasks moved into `archive/` by `archive`.
+    ArchivedTasks(Vec<ArchivedTask>),
+    /// Diagnostic report from `check`.
+    Check(DiagnosticsOutput),
+    /// Repair summary and remaining findings from `check --fix`.
+    CheckFix(CheckFixOutput),
+    /// Project initialization result from `init`.
+    Init(InitOutput),
+    /// Single configuration value from `config get`.
+    ConfigValue {
+        /// Configuration key that was queried.
+        key: ConfigKey,
+        /// Resolved configuration value.
+        value: String,
+    },
+    /// Workflow guide markdown from `guide`.
+    Guide(String),
+    /// Machine-readable CLI schema from `help-json` (always rendered as JSON).
+    HelpJson(serde_json::Value),
+}
+
+/// Result of executing a command, independent of [`OutputFormat`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandOutcome {
+    /// Command succeeded; render `CommandOutput` and exit `0`.
+    Ok(CommandOutput),
+    /// Command completed with findings (e.g. `check` / `check --fix`); render `output`,
+    /// report `failure` on stderr as a runtime error, and exit `1`.
+    FailedWithOutput {
+        /// Output payload to render before reporting `failure`.
+        output: CommandOutput,
+        /// Runtime failure message printed to stderr after rendering `output`.
+        failure: &'static str,
+    },
+}
+
+/// Renders `output` in the requested `format` to `out` (and stderr where applicable).
+///
+/// Exhaustively handles [`OutputFormat::Human`] and [`OutputFormat::Json`], and can fail only
+/// with [`StdoutError`].
+///
+/// # Errors
+///
+/// Returns [`StdoutError`] if writing to standard output fails.
+pub fn render(
+    output: CommandOutput,
+    format: OutputFormat,
+    out: &mut Stdout,
+) -> result::Result<(), StdoutError> {
+    render_to(output, format, out, &mut stderr())
+}
+
+/// Does the work of [`render`], with both streams passed in so that tests can capture them.
+fn render_to<O: OutStream, E: ErrStream>(
+    output: CommandOutput,
+    format: OutputFormat,
+    out: &mut O,
+    err: &mut E,
+) -> result::Result<(), StdoutError> {
+    match format {
+        OutputFormat::Human => render_human(output, out, err),
+        OutputFormat::Json => render_json(output, out, err),
+    }
+}
+
+/// Renders `output` in human-readable text format.
+fn render_human<O: OutStream, E: ErrStream>(
+    output: CommandOutput,
+    out: &mut O,
+    err: &mut E,
+) -> result::Result<(), StdoutError> {
+    match output {
+        CommandOutput::TaskList {
+            tasks,
+            sorted_by,
+            empty_notice,
+        } => render_task_list_human(&tasks, sorted_by, empty_notice, out, err)?,
+        CommandOutput::ShowTask(task) => render_show_task_human(&task, out)?,
+        CommandOutput::TaskPath(path) => {
+            // Not sanitized, because scripts open this path directly.
+            out.write_raw_line(&path)?;
+        }
+        CommandOutput::CreatedTask(task) => {
+            writeln!(
+                err,
+                "Created task {} at {}",
+                one_line(&task.id),
+                one_line(&task.path)
+            );
+        }
+        CommandOutput::UpdatedTask(task) => {
+            writeln!(err, "Updated task {}", one_line(&task.id));
+        }
+        CommandOutput::ArchivedTasks(archived) => {
+            for task in &archived {
+                writeln!(err, "Archived {}", one_line(&task.id));
+            }
+        }
+        CommandOutput::Check(report) => {
+            if report.ok {
+                writeln!(
+                    out,
+                    "Checked {} task files. No problems found.",
+                    report.detected
+                )?;
+            } else {
+                print_diagnostics_stderr(&report.errors, err);
+            }
+        }
+        CommandOutput::CheckFix(report) => {
+            if !report.ok {
+                print_diagnostics_stderr(&report.errors, err);
+            }
+            if report.fixed_tasks.is_empty() {
+                writeln!(out, "No repairs needed.")?;
+            } else {
+                writeln!(out, "Fixed {} task(s).", report.fixed_tasks.len())?;
+            }
+        }
+        CommandOutput::Init(init) => {
+            let outcome = if init.is_new_project {
+                "Initialized pebble project"
+            } else {
+                "Pebble project already exists"
+            };
+            writeln!(err, "{outcome} in {}", one_line(&init.project_root));
+            for path in &init.created {
+                writeln!(err, "Created {}", one_line(path));
+            }
+        }
+        CommandOutput::ConfigValue { value, .. } => {
+            writeln!(out, "{value}")?;
+        }
+        CommandOutput::Guide(guide) => {
+            write!(out, "{guide}")?;
+        }
+        CommandOutput::HelpJson(schema) => {
+            out.write_json(&schema)?;
+        }
+    }
+    Ok(())
+}
+
+/// Renders `output` as compact terminal-safe JSON on stdout.
+fn render_json<O: OutStream, E: ErrStream>(
+    output: CommandOutput,
+    out: &mut O,
+    err: &mut E,
+) -> result::Result<(), StdoutError> {
+    match output {
+        CommandOutput::TaskList { tasks, .. } => {
+            out.write_json(&serde_json::json!({ "tasks": tasks }))?;
+        }
+        CommandOutput::ShowTask(task)
+        | CommandOutput::CreatedTask(task)
+        | CommandOutput::UpdatedTask(task) => {
+            out.write_json(&*task)?;
+        }
+        CommandOutput::TaskPath(path) => {
+            out.write_json(&serde_json::json!({ "path": path }))?;
+        }
+        CommandOutput::ArchivedTasks(archived) => {
+            out.write_json(&serde_json::json!({ "archived": archived }))?;
+        }
+        CommandOutput::Check(report) => {
+            out.write_json(&report)?;
+        }
+        CommandOutput::CheckFix(report) => {
+            if !report.ok {
+                print_diagnostics_stderr(&report.errors, err);
+            }
+            out.write_json(&report)?;
+        }
+        CommandOutput::Init(init) => {
+            out.write_json(&serde_json::json!({
+                "status": "success",
+                "project_root": init.project_root,
+                "tasks_dir": init.tasks_dir,
+                "issue_prefix": init.issue_prefix,
+                "created": init.created,
+            }))?;
+        }
+        CommandOutput::ConfigValue { key, value } => {
+            out.write_json(&serde_json::json!({ "key": key.as_str(), "value": value }))?;
+        }
+        CommandOutput::Guide(guide) => {
+            out.write_json(&serde_json::json!({ "guide": guide }))?;
+        }
+        CommandOutput::HelpJson(schema) => {
+            out.write_json(&schema)?;
+        }
+    }
+    Ok(())
+}
+
+/// Renders a task list in human mode, emitting `empty_notice` on stderr when empty.
+fn render_task_list_human<O: OutStream, E: ErrStream>(
+    tasks: &[TaskObject],
+    sorted_by: Option<ListSortField>,
+    empty_notice: Option<EmptyListNotice>,
+    out: &mut O,
+    err: &mut E,
+) -> result::Result<(), StdoutError> {
+    if tasks.is_empty() {
+        match empty_notice {
+            Some(EmptyListNotice::NoReadyTasks) => {
+                writeln!(err, "No ready tasks found.");
+            }
+            Some(EmptyListNotice::NoSearchMatches(query)) => {
+                writeln!(err, "No tasks found matching query '{}'", one_line(query));
+            }
+            None => {}
+        }
+        return Ok(());
+    }
+    for task in tasks {
+        writeln!(out, "{}", task_line(task, sorted_by))?;
+    }
+    Ok(())
+}
+
+/// Formats a task as one line, such as `ID Title (todo, priority 5, blocked)`.
+///
+/// Priority is left out when unset, and `blocked` is only for open tasks. If the list is sorted by a
+/// date, the line ends with the day, such as `modified 2026-03-02`.
+fn task_line(task: &TaskObject, sorted_by: Option<ListSortField>) -> String {
+    let mut details = task.status.to_string();
+    if let Some(priority) = task.priority {
+        details.push_str(&format!(", priority {priority}"));
+    }
+    if task.status.is_actionable() && !task.is_ready {
+        details.push_str(", blocked");
+    }
+    let (label, date) = match sorted_by {
+        Some(ListSortField::CreatedAt) => ("created", task.created_at),
+        Some(ListSortField::ModifiedAt) => ("modified", task.modified_at),
+        _ => ("", None),
+    };
+    if let Some(date) = date {
+        details.push_str(&format!(", {label} {}", date.date_naive()));
+    }
+    format!(
+        "{} {} ({details})",
+        one_line(&task.id),
+        one_line(&task.title)
+    )
+}
+
+/// Renders full human-readable details for `pebble show`.
+fn render_show_task_human<O: OutStream>(
+    task: &TaskObject,
+    out: &mut O,
+) -> result::Result<(), StdoutError> {
+    write!(out, "Task: ")?;
+    out.write_styled(TITLE, one_line(&task.title))?;
+    writeln!(out, " ({})", one_line(&task.id))?;
+    writeln!(out, "Status: {}", task.status)?;
+    if let Some(priority) = task.priority {
+        writeln!(out, "Priority: {priority}")?;
+    }
+    for (label, date) in [
+        ("Created", task.created_at),
+        ("Modified", task.modified_at),
+        ("Resolved", task.resolved_at),
+    ] {
+        if let Some(date) = date {
+            writeln!(out, "{label}: {}", date.date_naive())?;
+        }
+    }
+    writeln!(out, "Path: {}", one_line(&task.path))?;
+    if !task.tags.is_empty() {
+        writeln!(out, "Tags: {:?}", task.tags)?;
+    }
+    writeln!(out, "Blocked by: {:?}", task.blocked_by)?;
+    writeln!(out, "Blocking: {:?}", task.blocking)?;
+    writeln!(out, "\n{}", task.body.as_deref().unwrap_or(""))
+}
+
+/// Prints diagnostic findings to stderr in human-readable form.
+fn print_diagnostics_stderr<E: ErrStream>(errors: &[DiagnosticError], err: &mut E) {
+    writeln!(err, "Graph is unhealthy.");
+    for finding in errors {
+        writeln!(err, "{}", one_line(finding));
+    }
+    writeln!(err, "\nFound {} issue(s).", errors.len());
+}
+
+#[cfg(test)]
+mod tests;

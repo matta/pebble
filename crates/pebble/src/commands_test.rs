@@ -85,7 +85,6 @@ fn test_init_and_add() {
             path: current_dir.join("docs/pebble"),
             project_root: Some(current_dir.to_path_buf()),
         },
-        json: false,
     };
 
     run_add(
@@ -171,7 +170,6 @@ fn test_add_slug_filename() {
             path: tasks_dir.clone(),
             project_root: Some(current_dir.to_path_buf()),
         },
-        json: false,
     };
 
     let active_dir = tasks_dir.join("active");
@@ -245,7 +243,6 @@ fn test_add_writes_yaml_frontmatter() {
             path: tasks_dir.clone(),
             project_root: Some(current_dir.to_path_buf()),
         },
-        json: false,
     };
 
     add_task(&ctx, "YAML frontmatter from add");
@@ -281,7 +278,6 @@ fn test_update_migrates_legacy_json_to_yaml_frontmatter() {
             path: tasks_dir.clone(),
             project_root: Some(current_dir.to_path_buf()),
         },
-        json: false,
     };
 
     let task_path = tasks_dir.join("task-1.md");

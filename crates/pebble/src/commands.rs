@@ -3,14 +3,16 @@ use crate::cli_error::{CliError, CliResult};
 use crate::config::ConfigKey;
 use crate::graph::TaskGraph;
 use crate::models::{Priority, TaskNode, TaskStatus};
-use crate::output::{TITLE, one_line, stderr, stdout};
+use crate::render::{CommandOutcome, CommandOutput, EmptyListNotice};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
+use chrono::{DateTime, Utc};
 use eyre::{WrapErr, eyre};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Read};
 use std::path::Path;
+use std::result;
 
 mod context;
 mod listing;
@@ -44,73 +46,97 @@ pub fn resolve_body_arg(value: BodyArg, flag_name: &str) -> CliResult<NonBlank> 
     }
 }
 
-/// Serialized version of a TaskObject as expected by the JSON API contract.
-#[derive(Serialize)]
-pub struct TaskObject<'a> {
-    pub id: &'a str,
-    pub title: &'a str,
+fn serialize_opt_rfc3339<S: Serializer>(
+    value: &Option<DateTime<Utc>>,
+    serializer: S,
+) -> result::Result<S::Ok, S::Error> {
+    match value {
+        Some(dt) => serializer.serialize_str(&dt.to_rfc3339()),
+        None => serializer.serialize_none(),
+    }
+}
+
+/// Serialized version of a `TaskObject` as expected by the JSON API contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TaskObject {
+    /// Immutable task identifier.
+    pub id: String,
+    /// Human-readable task title.
+    pub title: String,
+    /// Current workflow status.
     pub status: TaskStatus,
+    /// Optional task priority (`0..=99`).
     pub priority: Option<Priority>,
-    pub created_at: Option<String>,
-    pub modified_at: Option<String>,
-    pub resolved_at: Option<String>,
-    pub needs: &'a Vec<String>,
-    pub tags: &'a Vec<String>,
+    /// Creation timestamp (serialized as RFC 3339).
+    #[serde(serialize_with = "serialize_opt_rfc3339")]
+    pub created_at: Option<DateTime<Utc>>,
+    /// Effective last-modified timestamp (falls back to `created_at` when never modified).
+    #[serde(serialize_with = "serialize_opt_rfc3339")]
+    pub modified_at: Option<DateTime<Utc>>,
+    /// Resolution timestamp when closed, if set.
+    #[serde(serialize_with = "serialize_opt_rfc3339")]
+    pub resolved_at: Option<DateTime<Utc>>,
+    /// Prerequisite task IDs.
+    pub needs: Vec<String>,
+    /// Tags attached to the task.
+    pub tags: Vec<String>,
+    /// Whether the task is actionable and all prerequisites are satisfied.
     pub is_ready: bool,
+    /// Prerequisite IDs currently blocking this task.
     pub blocked_by: Vec<String>,
+    /// Direct non-terminal dependents whose `needs` include this task.
     pub blocking: Vec<String>,
-    /// `None` leaves the key out, so that it can't be mistaken for an empty body.
+    /// Markdown body; `None` omits the key in JSON so it is never confused with an empty body.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub body: Option<&'a str>,
+    pub body: Option<String>,
+    /// File path relative to the invocation directory.
     pub path: String,
 }
 
-impl<'a> TaskObject<'a> {
+impl TaskObject {
     /// Build a serializable task view from a graph node, with its path relative to `current_dir`.
-    pub fn from_node(node: &'a TaskNode, graph: &TaskGraph, current_dir: &Path) -> Self {
+    pub fn from_node(node: &TaskNode, graph: &TaskGraph, current_dir: &Path) -> Self {
         let is_ready = graph.is_ready(&node.frontmatter.id);
         let blocked_by = graph.blocked_by(&node.frontmatter.id);
         let blocking = graph.blocking(&node.frontmatter.id);
 
         TaskObject {
-            id: &node.frontmatter.id,
-            title: &node.frontmatter.title,
+            id: node.frontmatter.id.clone(),
+            title: node.frontmatter.title.clone(),
             status: node.frontmatter.status,
             priority: node.frontmatter.priority,
-            created_at: node.frontmatter.created_at.map(|dt| dt.to_rfc3339()),
-            modified_at: node.frontmatter.last_modified().map(|dt| dt.to_rfc3339()),
-            resolved_at: node
-                .frontmatter
-                .resolved_at
-                .as_ref()
-                .map(|dt| dt.to_rfc3339()),
-            needs: &node.frontmatter.needs,
-            tags: &node.frontmatter.tags,
+            created_at: node.frontmatter.created_at,
+            modified_at: node.frontmatter.last_modified(),
+            resolved_at: node.frontmatter.resolved_at,
+            needs: node.frontmatter.needs.clone(),
+            tags: node.frontmatter.tags.clone(),
             is_ready,
             blocked_by,
             blocking,
-            body: Some(&node.body),
+            body: Some(node.body.clone()),
             path: display_path_from(current_dir, &node.path),
         }
     }
 }
 
-/// Emit the highest-scoring ready tasks according to the default ranking.
+/// Return the highest-scoring ready tasks according to the default ranking.
 ///
 /// # Errors
 ///
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
-pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
+pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<CommandOutcome> {
     let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let next_tasks = graph.get_next_tasks();
-    if next_tasks.is_empty() && !ctx.json {
-        writeln!(stderr(), "No ready tasks found.");
-        return Ok(());
-    }
+    let empty_notice = next_tasks
+        .is_empty()
+        .then_some(EmptyListNotice::NoReadyTasks);
     let tasks: Vec<&TaskNode> = next_tasks.into_iter().take(limit).collect();
-
-    listing::emit_task_list(ctx, &graph, tasks, true, None)?;
-    Ok(())
+    let tasks = listing::build_task_objects(ctx, &graph, tasks, true);
+    Ok(CommandOutcome::Ok(CommandOutput::TaskList {
+        tasks,
+        sorted_by: None,
+        empty_notice,
+    }))
 }
 
 /// Show a task by ID, or just its path when `path_only` is set.
@@ -119,65 +145,32 @@ pub fn run_next(ctx: &RunContext, limit: usize) -> CliResult<()> {
 ///
 /// Returns [`CliError::NotFound`] if there is no such task, and [`CliError::Runtime`] if the tasks
 /// can't be loaded.
-pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<()> {
+pub fn run_show(ctx: &RunContext, id: &str, path_only: bool) -> CliResult<CommandOutcome> {
     let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let node = graph
         .nodes
         .get(id)
         .ok_or_else(|| CliError::not_found(format!("Task '{}' not found", id)))?;
 
-    if path_only {
-        let path = display_path_from(&ctx.current_dir, &node.path);
-        if ctx.json {
-            stdout().write_json(&serde_json::json!({ "path": path }))?;
-        } else {
-            // Not sanitized, because scripts open this path.
-            stdout().write_raw_line(&path)?;
-        }
-    } else if ctx.json {
-        let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
-        stdout().write_json(&obj)?;
+    let output = if path_only {
+        CommandOutput::TaskPath(display_path_from(&ctx.current_dir, &node.path))
     } else {
-        let obj = TaskObject::from_node(node, &graph, &ctx.current_dir);
-        let mut out = stdout();
-        write!(out, "Task: ")?;
-        out.write_styled(TITLE, one_line(obj.title))?;
-        writeln!(out, " ({})", one_line(obj.id))?;
-        writeln!(out, "Status: {}", obj.status)?;
-        if let Some(priority) = obj.priority {
-            writeln!(out, "Priority: {priority}")?;
-        }
-        for (label, date) in [
-            ("Created", node.frontmatter.created_at),
-            ("Modified", node.frontmatter.last_modified()),
-            ("Resolved", node.frontmatter.resolved_at),
-        ] {
-            if let Some(date) = date {
-                writeln!(out, "{label}: {}", date.date_naive())?;
-            }
-        }
-        writeln!(out, "Path: {}", one_line(&obj.path))?;
-        if !obj.tags.is_empty() {
-            writeln!(out, "Tags: {:?}", obj.tags)?;
-        }
-        writeln!(out, "Blocked by: {:?}", obj.blocked_by)?;
-        writeln!(out, "Blocking: {:?}", obj.blocking)?;
-        writeln!(out, "\n{}", node.body)?;
-    }
-    Ok(())
+        CommandOutput::ShowTask(Box::new(TaskObject::from_node(
+            node,
+            &graph,
+            &ctx.current_dir,
+        )))
+    };
+    Ok(CommandOutcome::Ok(output))
 }
 
 /// Read a resolved configuration value by key.
-pub fn run_config_get(ctx: &RunContext, key: ConfigKey) -> CliResult<()> {
+pub fn run_config_get(ctx: &RunContext, key: ConfigKey) -> CliResult<CommandOutcome> {
     let value = ctx.config.get(key);
-
-    if ctx.json {
-        stdout().write_json(&serde_json::json!({ "key": key.as_str(), "value": value }))?;
-    } else {
-        writeln!(stdout(), "{value}")?;
-    }
-
-    Ok(())
+    Ok(CommandOutcome::Ok(CommandOutput::ConfigValue {
+        key,
+        value,
+    }))
 }
 
 /// Validates and deduplicates a list of task IDs against the graph.

@@ -1,8 +1,10 @@
 ---
 id: pebl-h7wjjml46ml
 title: Separate command execution from rendering so --json cannot affect exit codes
-status: todo
+status: done
 created_at: 2026-12-21T00:44:06.052469+00:00
+modified_at: 2026-12-21T03:42:41.144495+00:00
+resolved_at: 2026-12-21T03:42:41.144467+00:00
 needs:
   - pebl-t6tqnve98fb
 tags:
@@ -36,17 +38,17 @@ Make "`--json` changes the exit code" unrepresentable at compile time by splitti
 
 Because execution never sees `OutputFormat`, a command cannot branch its success/failure on `--json`.
 
-## Open questions
+## Decisions
 
-- **For the user**: For `pebble check` / `pebble check --fix` with findings, `cli_check.rs:52, 278` currently asserts stderr contains `"Check failed: graph has issues."` (from `Err(eyre!(...))` after diagnostics already printed). Confirm whether `CommandOutcome::FailedWithOutput` should preserve that trailing stderr line or drop it (updating `cli_check.rs`).
+- Preserve the trailing `Error: Check failed: graph has issues.` / `Error: Check --fix failed: unresolved findings remain.` stderr line when `CommandOutcome::FailedWithOutput` reports `check` / `check --fix` findings, keeping the refactor strictly behavior-preserving, leaving `cli_check.rs` untouched, and keeping `stderr` non-empty on `check --json` failures.
 
 ## Checklist
 
-- [ ] Settle `check` / `check --fix` trailing stderr message question with the user
-- [ ] Define `OutputFormat`, `CommandOutput`, and `CommandOutcome`
-- [ ] Write unit tests (TDD) verifying `render` produces identical text/JSON output for each `CommandOutput` variant
-- [ ] Refactor command handlers (`list`, `next`, `search`, `show`, `add`, `update`, `archive`, `check`, `fix`, `init`, `config get`, `guide`, `help-json`) to return `Result<CommandOutcome, CliError>` without seeing `OutputFormat`
-- [ ] Remove `json: bool` from `RunContext` and route all stdout rendering through `render(..., &mut Stdout)` in `main.rs`
+- [x] Settle `check` / `check --fix` trailing stderr message question with the user
+- [x] Define `OutputFormat`, `CommandOutput`, and `CommandOutcome`
+- [x] Write unit tests (TDD) verifying `render` produces identical text/JSON output for each `CommandOutput` variant
+- [x] Refactor command handlers (`list`, `next`, `search`, `show`, `add`, `update`, `archive`, `check`, `fix`, `init`, `config get`, `guide`, `help-json`) to return `Result<CommandOutcome, CliError>` without seeing `OutputFormat`
+- [x] Remove `json: bool` from `RunContext` and route all stdout rendering through `render(..., &mut Stdout)` in `main.rs`
 
 ## How to verify
 

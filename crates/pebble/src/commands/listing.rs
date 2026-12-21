@@ -2,11 +2,10 @@ use crate::cli::{ListSortField, SortSpec};
 use crate::cli_error::{CliError, CliResult};
 use crate::graph::TaskGraph;
 use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus};
-use crate::output::{StdoutError, one_line, stderr, stdout};
+use crate::render::{CommandOutcome, CommandOutput, EmptyListNotice};
 use eyre::Result;
 use std::cmp::Ordering;
 use std::collections::HashSet;
-use std::result;
 
 use super::{RunContext, TaskObject};
 
@@ -148,63 +147,24 @@ fn sort_list_tasks<'a>(
     Ok(tasks)
 }
 
-/// Formats a task as one line, such as `ID Title (todo, priority 5, blocked)`.
-///
-/// Priority is left out when unset, and `blocked` is only for open tasks. If the list is sorted by a
-/// date, the line ends with the day, such as `modified 2026-03-02`.
-fn task_line(graph: &TaskGraph, task: &TaskNode, sorted_by: Option<ListSortField>) -> String {
-    let frontmatter = &task.frontmatter;
-    let mut details = frontmatter.status.to_string();
-    if let Some(priority) = frontmatter.priority {
-        details.push_str(&format!(", priority {priority}"));
-    }
-    if frontmatter.status.is_actionable() && !graph.is_ready(&frontmatter.id) {
-        details.push_str(", blocked");
-    }
-    let (label, date) = match sorted_by {
-        Some(ListSortField::CreatedAt) => ("created", frontmatter.created_at),
-        Some(ListSortField::ModifiedAt) => ("modified", frontmatter.last_modified()),
-        _ => ("", None),
-    };
-    if let Some(date) = date {
-        details.push_str(&format!(", {label} {}", date.date_naive()));
-    }
-    format!(
-        "{} {} ({details})",
-        one_line(&frontmatter.id),
-        one_line(&frontmatter.title)
-    )
-}
-
-/// Prints tasks in the given order, as JSON or as one line of text each.
-///
-/// `with_body` only affects JSON, and `sorted_by` only affects text. See [`task_line`].
-pub(super) fn emit_task_list(
+/// Builds owned [`TaskObject`] views for the given task nodes, omitting `body` unless `with_body`
+/// is set.
+pub(super) fn build_task_objects(
     ctx: &RunContext,
     graph: &TaskGraph,
     tasks: Vec<&TaskNode>,
     with_body: bool,
-    sorted_by: Option<ListSortField>,
-) -> result::Result<(), StdoutError> {
-    if ctx.json {
-        let objects: Vec<TaskObject> = tasks
-            .into_iter()
-            .map(|n| {
-                let mut object = TaskObject::from_node(n, graph, &ctx.current_dir);
-                if !with_body {
-                    object.body = None;
-                }
-                object
-            })
-            .collect();
-        stdout().write_json(&serde_json::json!({ "tasks": objects }))?;
-    } else {
-        let mut out = stdout();
-        for task in tasks {
-            writeln!(out, "{}", task_line(graph, task, sorted_by))?;
-        }
-    }
-    Ok(())
+) -> Vec<TaskObject> {
+    tasks
+        .into_iter()
+        .map(|node| {
+            let mut object = TaskObject::from_node(node, graph, &ctx.current_dir);
+            if !with_body {
+                object.body = None;
+            }
+            object
+        })
+        .collect()
 }
 
 /// List tasks using the default ordering, with optional filters.
@@ -212,7 +172,7 @@ pub(super) fn emit_task_list(
 /// # Errors
 ///
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
-pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
+pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<CommandOutcome> {
     let sort = options.sort;
     let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let tasks = filter_list_tasks(&graph, options);
@@ -221,8 +181,12 @@ pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
         tasks.truncate(limit);
     }
     let sorted_by = sort.map(|spec| spec.field);
-    emit_task_list(ctx, &graph, tasks, options.with_body, sorted_by)?;
-    Ok(())
+    let tasks = build_task_objects(ctx, &graph, tasks, options.with_body);
+    Ok(CommandOutcome::Ok(CommandOutput::TaskList {
+        tasks,
+        sorted_by,
+        empty_notice: None,
+    }))
 }
 
 /// Search tasks by case-insensitive substring across title and body.
@@ -232,7 +196,7 @@ pub fn run_list(ctx: &RunContext, options: &ListOptions) -> CliResult<()> {
 /// # Errors
 ///
 /// Returns [`CliError::Runtime`] if the tasks can't be loaded.
-pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<()> {
+pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<CommandOutcome> {
     let graph = TaskGraph::load_from_dir(ctx.tasks_dir()).map_err(CliError::runtime)?;
     let needle = query.to_lowercase();
 
@@ -246,16 +210,14 @@ pub fn run_search(ctx: &RunContext, query: &str, with_body: bool) -> CliResult<(
         })
         .collect();
 
-    if tasks.is_empty() && !ctx.json {
-        writeln!(
-            stderr(),
-            "No tasks found matching query '{}'",
-            one_line(query)
-        );
-        return Ok(());
-    }
-
+    let empty_notice = tasks
+        .is_empty()
+        .then(|| EmptyListNotice::NoSearchMatches(query.to_string()));
     let tasks = graph.default_order(tasks).map_err(CliError::runtime)?;
-    emit_task_list(ctx, &graph, tasks, with_body, None)?;
-    Ok(())
+    let tasks = build_task_objects(ctx, &graph, tasks, with_body);
+    Ok(CommandOutcome::Ok(CommandOutput::TaskList {
+        tasks,
+        sorted_by: None,
+        empty_notice,
+    }))
 }

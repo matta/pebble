@@ -3,7 +3,7 @@
 
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use eyre::WrapErr;
+use eyre::{WrapErr, eyre};
 use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
 use pebble::cli_error::{CliError, CliExit, CliResult, ErrorMessage};
 use pebble::commands::{
@@ -19,16 +19,12 @@ use pebble::commands_write::{RunUpdateInput, run_update};
 use pebble::config::ConfigKey;
 use pebble::help_json::help_json_schema;
 use pebble::output::{ERROR, StdoutError, one_line, stderr, stdout};
+use pebble::render::{CommandOutcome, CommandOutput, OutputFormat, render};
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
-fn run_help_json() -> CliResult<()> {
-    stdout().write_json(&help_json_schema())?;
-    Ok(())
-}
-
-fn run_list_command(ctx: &RunContext, options: ListOptions) -> CliResult<()> {
+fn run_list_command(ctx: &RunContext, options: ListOptions) -> CliResult<CommandOutcome> {
     run_list(ctx, &options)
 }
 
@@ -42,35 +38,6 @@ enum DispatchCommand {
     Archive,
     Check { fix: bool },
     Show { id: String, path_only: bool },
-}
-
-fn prepare_dispatch_command(
-    current_dir: &Path,
-    command: Commands,
-    global_dir: Option<PathBuf>,
-    config_file: Option<&PathBuf>,
-    json: bool,
-) -> CliResult<Option<DispatchCommand>> {
-    match command {
-        Commands::HelpJson => {
-            run_help_json()?;
-            Ok(None)
-        }
-        Commands::Guide => {
-            run_guide(current_dir, json)?;
-            Ok(None)
-        }
-        Commands::Init { issue_prefix, dir } => {
-            let input = RunInitInput {
-                issue_prefix,
-                dir: global_dir.or(dir),
-                config_file: config_file.cloned(),
-            };
-            run_init(current_dir, input, json)?;
-            Ok(None)
-        }
-        cmd => Ok(Some(to_dispatch_command(cmd))),
-    }
 }
 
 fn to_dispatch_command(command: Commands) -> DispatchCommand {
@@ -157,12 +124,51 @@ fn to_dispatch_command(command: Commands) -> DispatchCommand {
 }
 
 fn main() -> ExitCode {
-    // Rust flushes stdout at exit too, but ignores a failure.
-    let exit = match run().and_then(|()| stdout().flush().map_err(CliError::from)) {
-        Ok(()) => CliExit::Success,
+    let exit = match execute_and_render() {
+        Ok(exit) => exit,
         Err(err) => report_error(&err),
     };
     ExitCode::from(exit)
+}
+
+/// Parses CLI flags, executes the format-agnostic command, and renders its output.
+fn execute_and_render() -> CliResult<CliExit> {
+    let Cli {
+        json,
+        dir,
+        directory,
+        config,
+        command,
+    } = Cli::try_parse()?;
+    let format = OutputFormat::from_json_flag(json);
+
+    let outcome = match run(directory, dir, config, command) {
+        Ok(outcome) => outcome,
+        Err(CliError::PartialArchive { archived, cause }) => {
+            let mut out = stdout();
+            // Best-effort: if both archiving and writing stdout failed, the move failure wins.
+            if render(CommandOutput::ArchivedTasks(archived), format, &mut out).is_ok() {
+                let _ = out.flush();
+            }
+            return Err(CliError::runtime(cause));
+        }
+        Err(err) => return Err(err),
+    };
+
+    // Rust flushes stdout at exit too, but ignores a failure.
+    let mut out = stdout();
+    match outcome {
+        CommandOutcome::Ok(output) => {
+            render(output, format, &mut out)?;
+            out.flush()?;
+            Ok(CliExit::Success)
+        }
+        CommandOutcome::FailedWithOutput { output, failure } => {
+            render(output, format, &mut out)?;
+            out.flush()?;
+            Err(CliError::runtime(eyre!(failure)))
+        }
+    }
 }
 
 /// Prints `err` and returns its exit code.
@@ -173,7 +179,11 @@ fn report_error(err: &CliError) -> CliExit {
                 return report_error(&CliError::from(stdout_err));
             }
         }
-        CliError::Usage(_) | CliError::NotFound(_) | CliError::Stdout(_) | CliError::Runtime(_) => {
+        CliError::Usage(_)
+        | CliError::NotFound(_)
+        | CliError::Stdout(_)
+        | CliError::Runtime(_)
+        | CliError::PartialArchive { .. } => {
             let include_backtrace = env::var_os("RUST_BACKTRACE").is_some_and(|v| v != "0");
             if let Some(message) = err.format_message(include_backtrace) {
                 print_error_message(&message);
@@ -228,10 +238,14 @@ fn print_clap_error(err: &clap::Error) -> Result<(), StdoutError> {
     Ok(())
 }
 
-fn run() -> CliResult<()> {
-    let cli = Cli::try_parse()?;
-
-    if let Some(ref dir) = cli.directory {
+/// Runs `command` after applying `-C`, and returns its outcome without printing it.
+fn run(
+    directory: Option<PathBuf>,
+    global_dir: Option<PathBuf>,
+    config_file: Option<PathBuf>,
+    command: Commands,
+) -> CliResult<CommandOutcome> {
+    if let Some(ref dir) = directory {
         env::set_current_dir(dir)
             .wrap_err_with(|| {
                 format!(
@@ -246,21 +260,27 @@ fn run() -> CliResult<()> {
         .wrap_err("Can't find the current directory")
         .map_err(CliError::runtime)?;
 
-    if let Some(command) = prepare_dispatch_command(
-        &current_dir,
-        cli.command,
-        cli.dir.clone(),
-        cli.config.as_ref(),
-        cli.json,
-    )? {
-        let ctx = RunContext::load(current_dir, cli.dir.clone(), cli.config, cli.json)?;
-        dispatch_command(&ctx, command)
-    } else {
-        Ok(())
+    match command {
+        Commands::HelpJson => Ok(CommandOutcome::Ok(CommandOutput::HelpJson(
+            help_json_schema(),
+        ))),
+        Commands::Guide => run_guide(&current_dir),
+        Commands::Init { issue_prefix, dir } => {
+            let input = RunInitInput {
+                issue_prefix,
+                dir: global_dir.or(dir),
+                config_file,
+            };
+            run_init(&current_dir, input)
+        }
+        cmd => {
+            let ctx = RunContext::load(current_dir, global_dir, config_file)?;
+            dispatch_command(&ctx, to_dispatch_command(cmd))
+        }
     }
 }
 
-fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> CliResult<()> {
+fn dispatch_command(ctx: &RunContext, command: DispatchCommand) -> CliResult<CommandOutcome> {
     match &command {
         DispatchCommand::Add(_)
         | DispatchCommand::List(_)
