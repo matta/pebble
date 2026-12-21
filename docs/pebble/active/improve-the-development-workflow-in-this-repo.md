@@ -36,7 +36,7 @@ Made by the user on 2026-12-21:
 
 Suggested by Claude, not yet confirmed by the user:
 
-- **One nit per session.** This answers the correctness point. Agents don't guess which nits matter: they mention them, and the user picks at most one per session. If the user picks more, the agent reminds them of the limit once, then does what they say.
+- **One nit per session** (confirmed, see Progress)**.** This answers the correctness point. Agents don't guess which nits matter: they mention them, and the user picks at most one per session. If the user picks more, the agent reminds them of the limit once, then does what they say.
 - **Keep `pebl-457uapuuael`** (repeated `--need` and `--tag` values in `add`) as the user's first pick, since they named duplicate tags. Its scope stays `add`. Reporting duplicates in `check` would be a separate choice.
 - **Leave `pebble guide` alone.** It also tells agents to file what they notice, but it ships to other repositories and says that a project's own rules win.
 - **No new structure:** no protected test tier, because the specification decides which tests are protected. No decision records with trust levels, no `ARCHITECTURE.md` and no new Pebble features either. History shows no problem that they would have prevented. They were proposed in `docs/spike-workflow.md`, which was never committed.
@@ -76,8 +76,8 @@ One commit per step.
   - `docs/graph-semantics.md` and `docs/schema.md` repeat some of these promises, such as the full sort order. Trim them to match. Make `.agents/checks/specifications.md` agree with the new rule.
   - Don't change code or existing tests for this. Exit codes 1 and 2 can stay, just not as a promise. Tests get loosened only when they get in the way.
 - [x] **Test the wording:** have a fresh agent judge the 12 older open tasks by the new rules. Don't show it this task, which holds the expected answers. If it disagrees with the list below, fix the wording or ask the user.
-- [ ] **Cancel** the tasks below the bar, with the reason in each. If a promise that one of them cites is still in the specification, propose looser wording to the user, or the next review will find it again.
-- [ ] **Archive:** run `cargo pebble archive`, in a commit with nothing else. About 55 closed tasks are old enough.
+- [x] **Cancel** the tasks below the bar, with the reason in each. If a promise that one of them cites is still in the specification, propose looser wording to the user, or the next review will find it again.
+- [x] **Archive:** run `cargo pebble archive`, in a commit with nothing else. About 55 closed tasks are old enough.
 
 Expected result for the 12 older tasks:
 
@@ -101,15 +101,19 @@ Expected result for the 12 older tasks:
 2026-12-21:
 
 - A fresh agent judged the 12 older tasks by the new rules at `06ce66b` plus the trimmed specification. It keeps `pebl-9qpf83q2z79` and puts the other 11 below the bar, including the borderline `pebl-0cyf3pn67f5`. That matches the list above, so the wording stays as it is.
-- Nine tasks are canceled. `pebl-457uapuuael` and `pebl-0cyf3pn67f5` wait for the user.
+- Nine tasks are canceled.
 - `add` already stores a repeated `--tag` once. Only a repeated `--need` is still stored twice, which is harmless: `blocked_by` lists it once. So the reason to keep `pebl-457uapuuael`, duplicate tags, no longer applies.
 - `docs/cli-contract.md` went from 4,568 words to about 1,400. The user still has to review that diff.
 
-## Open questions
+Decided by the user on 2026-12-21, after seeing the result:
 
-- Confirm or drop the suggestions by Claude under Decisions, mainly the limit of one nit per session, which is already in `AGENTS.md`.
-- Cancel `pebl-457uapuuael` and `pebl-0cyf3pn67f5`, or fix them?
-- `docs/cli-contract.md` says "`show --path-only` prints the path unchanged", which is wrong for names that aren't UTF-8 (`pebl-u0n6ycqtzut`). Drop that sentence, so that the next review doesn't report it again?
+- Keep the limit of one nit per session.
+- Leave `pebl-457uapuuael` and `pebl-0cyf3pn67f5` open. Neither is to be canceled or fixed now.
+- Drop the promise that `show --path-only` prints the path unchanged.
+
+## Next step
+
+The user reviews the diff of `docs/cli-contract.md`, `docs/graph-semantics.md` and `docs/schema.md` line by line. After that, mark this task `done`.
 
 ## How to verify
 

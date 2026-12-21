@@ -3,6 +3,7 @@ id: pebl-0cyf3pn67f5
 title: Don't say "No repairs needed" when check --fix leaves problems
 status: todo
 created_at: 2026-12-21T01:08:53.054119+00:00
+modified_at: 2026-12-21T15:59:00.954364+00:00
 tags:
   - cli
   - bug
@@ -39,3 +40,7 @@ pebl-h7wjjml46ml plans to move this output into a separate rendering step. Neith
 ## How to verify
 
 `just check && just test`
+
+## Progress
+
+- 2026-12-21: weighed against "What is worth doing" in `AGENTS.md`. Only the text is misleading, so it is below the bar. The user chose to leave this task open.

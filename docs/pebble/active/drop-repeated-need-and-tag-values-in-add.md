@@ -3,6 +3,7 @@ id: pebl-457uapuuael
 title: Drop repeated --need and --tag values in add
 status: todo
 created_at: 2026-12-20T10:56:13.390527+00:00
+modified_at: 2026-12-21T15:59:00.552127+00:00
 tags:
   - cli
   - bug
@@ -27,3 +28,7 @@ Suggested by Claude, not decided: remove repeats from `needs` and `tags` in `run
 ## How to verify
 
 A failing test first: the command above stores and prints each value once.
+
+## Progress
+
+- 2026-12-21, at `06ce66b`: `add` now stores a repeated `--tag` once. Only a repeated `--need` is still stored twice. It is harmless, because `blocked_by` lists the ID once. The user chose to leave this task open.

@@ -10,7 +10,7 @@ This document lists what users and scripts can rely on: commands, flags, JSON ou
 - Warnings and errors go to `stderr`. A warning doesn't change the exit code.
 - `--json` changes only the output format, never what a command does or its exit code.
 - Text output is for people, and its format may change. Scripts should use `--json`. Text never shows anything that the `--json` output of the same command lacks.
-- Task data in text output can't control the terminal, and a task line or a `check` finding is always one line. `show --path-only` prints the path unchanged.
+- Task data in text output can't control the terminal, and a task line or a `check` finding is always one line.
 - Pebble never prompts.
 
 ## Exit Codes
