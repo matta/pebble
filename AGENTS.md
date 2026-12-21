@@ -117,8 +117,11 @@ This workflow prepares the codebase for a push (`just gauntlet` runs `check` and
 This repository uses a **no-rebase** workflow. Preserve commit history; do not rebase branches to land them. Pull requests are optional and used only when the operator asks for one.
 
 Where to work:
-- **Directly on `main`**: default for small, obvious changes (task filings, doc tweaks, single-commit fixes).
-- **Short-lived branch (or `git worktree`)**: for multi-commit work or anything to review as a unit before it touches `main`. Keep branches short-lived, since Pebble task state (`docs/pebble/`) stays invisible to `main` until merged.
+
+- Commit to a short-lived branch (or `git worktree`), never directly on `main`. This includes task filings, doc tweaks and one-line fixes: put them on the current branch, or on a small branch of their own.
+- Give each line of work its own branch, before the first commit.
+- Commit to the branch in targeted steps, without waiting for review. The operator says when to land it.
+- Offer to land when the work is done.
 
 Syncing a long-lived branch:
 - Back-merge `main` (`git merge main`) only when the branch actually needs changes from `main`, or to resolve conflicts when landing.
