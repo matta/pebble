@@ -1,8 +1,10 @@
 ---
 id: pebl-bunvz0866wx
 title: Keep tasks without a priority last in list --sort -priority
-status: todo
+status: canceled
 created_at: 2026-12-20T10:56:13.346840+00:00
+modified_at: 2026-12-21T15:50:53.386756+00:00
+resolved_at: 2026-12-21T15:50:53.386716+00:00
 tags:
   - cli
   - bug
@@ -27,3 +29,7 @@ Suggested by Claude, not decided: reverse only the comparison between two set pr
 ## How to verify
 
 A failing test first: `--sort -priority` prints P9, P0, U1, U2.
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). The specification now says only that a leading `-` reverses the sort, which is what the code does. Nobody met this in real use.

@@ -1,8 +1,10 @@
 ---
 id: pebl-u0n6ycqtzut
 title: Print the exact path in show --path-only when it isn't valid UTF-8
-status: todo
+status: canceled
 created_at: 2026-12-21T01:08:52.601088+00:00
+modified_at: 2026-12-21T15:50:54.958169+00:00
+resolved_at: 2026-12-21T15:50:54.958130+00:00
 tags:
   - cli
   - bug
@@ -37,3 +39,7 @@ Found by a code review at commit `a7d1907`, from reading the code. **Not reprodu
 ## How to verify
 
 `just check && just test`
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). Names that aren't UTF-8 aren't ordinary use, and this was never reproduced.

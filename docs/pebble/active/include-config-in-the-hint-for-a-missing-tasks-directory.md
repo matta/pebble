@@ -1,8 +1,10 @@
 ---
 id: pebl-x0sd8i02fb0
 title: Include --config in the hint for a missing tasks directory
-status: todo
+status: canceled
 created_at: 2026-12-21T03:15:02.918350+00:00
+modified_at: 2026-12-21T15:50:56.142348+00:00
+resolved_at: 2026-12-21T15:50:56.142304+00:00
 tags:
   - cli
   - bug
@@ -36,3 +38,7 @@ The hint can also contain `-C <root>`. Check which directory a relative `--confi
 ## How to verify
 
 A failing test first: running the command from the hint creates the directory, and the warning is gone. Cover a run from a subdirectory too.
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). Only a hint in a warning is wrong, in a rare setup, and nobody met this in real use.

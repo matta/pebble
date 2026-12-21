@@ -75,7 +75,7 @@ One commit per step.
   - Cut: exit 1 versus 2, detailed tie-breaking, how filenames are built, which stream `init` writes to, and most of the `help-json` section, which already says it isn't a contract.
   - `docs/graph-semantics.md` and `docs/schema.md` repeat some of these promises, such as the full sort order. Trim them to match. Make `.agents/checks/specifications.md` agree with the new rule.
   - Don't change code or existing tests for this. Exit codes 1 and 2 can stay, just not as a promise. Tests get loosened only when they get in the way.
-- [ ] **Test the wording:** have a fresh agent judge the 12 older open tasks by the new rules. Don't show it this task, which holds the expected answers. If it disagrees with the list below, fix the wording or ask the user.
+- [x] **Test the wording:** have a fresh agent judge the 12 older open tasks by the new rules. Don't show it this task, which holds the expected answers. If it disagrees with the list below, fix the wording or ask the user.
 - [ ] **Cancel** the tasks below the bar, with the reason in each. If a promise that one of them cites is still in the specification, propose looser wording to the user, or the next review will find it again.
 - [ ] **Archive:** run `cargo pebble archive`, in a commit with nothing else. About 55 closed tasks are old enough.
 
@@ -95,6 +95,21 @@ Expected result for the 12 older tasks:
 | `pebl-tz019ai6jfb` empty `tasks-dir` | Cancel |
 | `pebl-yzjndv07elt` `config get` with `--dir` | Cancel, cites the contract |
 | `pebl-x0sd8i02fb0` `--config` in the hint | Cancel |
+
+## Progress
+
+2026-12-21:
+
+- A fresh agent judged the 12 older tasks by the new rules at `06ce66b` plus the trimmed specification. It keeps `pebl-9qpf83q2z79` and puts the other 11 below the bar, including the borderline `pebl-0cyf3pn67f5`. That matches the list above, so the wording stays as it is.
+- Nine tasks are canceled. `pebl-457uapuuael` and `pebl-0cyf3pn67f5` wait for the user.
+- `add` already stores a repeated `--tag` once. Only a repeated `--need` is still stored twice, which is harmless: `blocked_by` lists it once. So the reason to keep `pebl-457uapuuael`, duplicate tags, no longer applies.
+- `docs/cli-contract.md` went from 4,568 words to about 1,400. The user still has to review that diff.
+
+## Open questions
+
+- Confirm or drop the suggestions by Claude under Decisions, mainly the limit of one nit per session, which is already in `AGENTS.md`.
+- Cancel `pebl-457uapuuael` and `pebl-0cyf3pn67f5`, or fix them?
+- `docs/cli-contract.md` says "`show --path-only` prints the path unchanged", which is wrong for names that aren't UTF-8 (`pebl-u0n6ycqtzut`). Drop that sentence, so that the next review doesn't report it again?
 
 ## How to verify
 

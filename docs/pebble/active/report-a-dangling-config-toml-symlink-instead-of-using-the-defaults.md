@@ -1,8 +1,10 @@
 ---
 id: pebl-q1rxj8w8w1x
 title: Report a dangling config.toml symlink instead of using the defaults
-status: todo
+status: canceled
 created_at: 2026-12-21T01:08:52.170634+00:00
+modified_at: 2026-12-21T15:50:54.563048+00:00
+resolved_at: 2026-12-21T15:50:54.563009+00:00
 tags:
   - cli
   - bug
@@ -41,3 +43,7 @@ pebl-7tqipe17w3w plans to replace the `is_explicit` parameter of `load_config`. 
 ## How to verify
 
 `just check && just test`
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). A broken symlink isn't ordinary use. The specification no longer promises an error for it.

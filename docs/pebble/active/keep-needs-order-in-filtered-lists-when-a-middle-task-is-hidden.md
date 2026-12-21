@@ -1,8 +1,10 @@
 ---
 id: pebl-5u22h18my4f
 title: Keep needs order in filtered lists when a middle task is hidden
-status: todo
+status: canceled
 created_at: 2026-12-20T10:56:13.319593+00:00
+modified_at: 2026-12-21T15:50:52.993292+00:00
+resolved_at: 2026-12-21T15:50:52.993251+00:00
 tags:
   - cli
   - bug
@@ -33,3 +35,7 @@ Suggested by Claude, not decided. Either of these:
 
 - A failing test first, with the three tasks above.
 - `default_order_respects_topology_and_cycle_grouping` in `crates/pebble/src/graph/tests/properties/ordering_props.rs` checks only direct `needs` between listed tasks. Extend it to indirect ones.
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). The specification now promises only that `pebble list` shows a task after the tasks in its own `needs`, and a hidden middle task isn't covered. Nobody met this in real use.

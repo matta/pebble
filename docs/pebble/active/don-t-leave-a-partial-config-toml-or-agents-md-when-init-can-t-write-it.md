@@ -1,8 +1,10 @@
 ---
 id: pebl-7bt3kjtek45
 title: Don't leave a partial config.toml or AGENTS.md when init can't write it
-status: todo
+status: canceled
 created_at: 2026-12-21T01:08:51.327179+00:00
+modified_at: 2026-12-21T15:50:53.787778+00:00
+resolved_at: 2026-12-21T15:50:53.787736+00:00
 tags:
   - cli
   - bug
@@ -43,3 +45,7 @@ Write to a temporary file in `.pebble/` and rename it into place without overwri
 ## How to verify
 
 `just check && just test`
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). It takes a full disk or something like it, which isn't ordinary use. The failing `init` reports its error, and no task is lost.

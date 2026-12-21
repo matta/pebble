@@ -1,8 +1,10 @@
 ---
 id: pebl-tz019ai6jfb
 title: Reject an empty tasks-dir in the config file
-status: todo
+status: canceled
 created_at: 2026-12-21T03:15:02.392843+00:00
+modified_at: 2026-12-21T15:50:55.362848+00:00
+resolved_at: 2026-12-21T15:50:55.362808+00:00
 tags:
   - cli
   - bug
@@ -33,3 +35,7 @@ Suggested by Claude, not decided: add an `Empty` variant to `TasksDirError` and 
 ## How to verify
 
 A failing test first: with `tasks-dir = ""`, `pebble list` and `pebble add` exit 1 with an error that names the config file, and write nothing.
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). It takes an odd config value that nobody has used. Tasks are written to and read from the same directory, so none are lost.

@@ -1,8 +1,10 @@
 ---
 id: pebl-o3c306yisov
 title: Keep an existing resolved_at when update closes a task
-status: todo
+status: canceled
 created_at: 2026-12-21T01:08:51.754708+00:00
+modified_at: 2026-12-21T15:50:54.179774+00:00
+resolved_at: 2026-12-21T15:50:54.179734+00:00
 tags:
   - cli
   - bug
@@ -39,3 +41,7 @@ Follow the contract: use `get_or_insert_with(current_task_time)`. Reopening a ta
 ## How to verify
 
 `just check && just test`
+
+## Result
+
+Canceled on 2026-12-21, because it falls below the bar in "What is worth doing" in `AGENTS.md` (`pebl-bcy9uneidqn`). It takes a hand-edited date on an open task. The specification no longer promises to keep that date.
