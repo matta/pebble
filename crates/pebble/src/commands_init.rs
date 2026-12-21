@@ -12,7 +12,7 @@ use crate::output::warn;
 use crate::render::{CommandOutcome, CommandOutput, InitOutput};
 use crate::task_io::{display_path_from, is_missing};
 use crate::task_write::{TaskEdit, apply};
-use eyre::{Result, WrapErr, eyre};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 use std::fs::{self, File};
 use std::io::Write;
@@ -63,12 +63,13 @@ pub fn run_init(current_dir: &Path, input: RunInitInput) -> CliResult<CommandOut
         return Err(CliError::runtime(format_load_failure(&scan)));
     }
     if !has_tasks {
-        validate_issue_prefix(&config.issue_prefix).map_err(|err| CliError::runtime(eyre!(err)))?;
+        validate_issue_prefix(&config.issue_prefix)
+            .map_err(|err| CliError::runtime(anyhow!(err)))?;
     }
 
     let mut created = Vec::new();
     fs::create_dir_all(&pebble_dir)
-        .wrap_err_with(|| format!("Cannot create {}", pebble_dir.display()))
+        .with_context(|| format!("Cannot create {}", pebble_dir.display()))
         .map_err(CliError::runtime)?;
     if let Some(content) = config_content {
         create_file(&default_config_path, &content).map_err(CliError::runtime)?;
@@ -161,7 +162,7 @@ fn config_toml(config: &Config) -> Result<String> {
         issue_prefix: &config.issue_prefix,
         tasks_dir: &config.tasks_dir,
     };
-    toml::to_string(&initial).wrap_err("Cannot serialize config.toml")
+    toml::to_string(&initial).context("Cannot serialize config.toml")
 }
 
 /// Returns the text of `.pebble/AGENTS.md`.
@@ -187,7 +188,7 @@ Tasks are stored as Markdown files under `{tasks_dir}`:
 fn create_file(path: &Path, content: &str) -> Result<()> {
     File::create_new(path)
         .and_then(|mut file| file.write_all(content.as_bytes()))
-        .wrap_err_with(|| format!("Cannot create {}", path.display()))
+        .with_context(|| format!("Cannot create {}", path.display()))
 }
 
 fn path_to_lossy_json_string(path: &Path) -> String {
@@ -198,7 +199,7 @@ fn path_to_lossy_json_string(path: &Path) -> String {
 mod tests {
     use super::config_toml;
     use crate::config::Config;
-    use eyre::Result;
+    use anyhow::Result;
     #[cfg(unix)]
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};

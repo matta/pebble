@@ -9,7 +9,7 @@ use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus};
 use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{active_dir, current_task_time};
 use crate::task_write::{TaskEdit, apply};
-use eyre::eyre;
+use anyhow::anyhow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -124,7 +124,8 @@ pub(crate) fn new_task(
 /// `input.blocks` doesn't exist, and [`CliError::Runtime`] if stdin or the tasks can't be read, the
 /// configured issue prefix is invalid, or a file can't be written.
 pub fn run_add(ctx: &RunContext, input: RunAddInput) -> CliResult<CommandOutcome> {
-    validate_issue_prefix(&ctx.config.issue_prefix).map_err(|err| CliError::runtime(eyre!(err)))?;
+    validate_issue_prefix(&ctx.config.issue_prefix)
+        .map_err(|err| CliError::runtime(anyhow!(err)))?;
     let RunAddInput {
         title,
         status,

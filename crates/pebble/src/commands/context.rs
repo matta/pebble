@@ -7,7 +7,7 @@ use crate::config::{
 };
 use crate::output::{one_line, warn};
 use crate::task_io::{display_path_from, is_directory, is_missing};
-use eyre::{WrapErr, eyre};
+use anyhow::{Context, anyhow};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ pub(crate) fn load_config(source: &ConfigSource) -> CliResult<LoadedConfig> {
         Ok(toml_str) => toml_str,
         Err(e) => match source {
             ConfigSource::Explicit(_) => {
-                return Err(CliError::runtime(eyre!(e).wrap_err(format!(
+                return Err(CliError::runtime(anyhow!(e).context(format!(
                     "{} (from --config or PEBBLE_CONFIG)",
                     load_error()
                 ))));
@@ -87,12 +87,12 @@ pub(crate) fn load_config(source: &ConfigSource) -> CliResult<LoadedConfig> {
             // An empty config has the defaults.
             ConfigSource::ProjectDefault(_) if e.kind() == ErrorKind::NotFound => String::new(),
             ConfigSource::ProjectDefault(_) => {
-                return Err(CliError::runtime(eyre!(e).wrap_err(load_error())));
+                return Err(CliError::runtime(anyhow!(e).context(load_error())));
             }
         },
     };
     let config = parse_config(&toml_str)
-        .wrap_err_with(load_error)
+        .with_context(load_error)
         .map_err(CliError::runtime)?;
     let unknown_config_keys =
         find_unknown_config_keys(path, &toml_str).map_err(CliError::runtime)?;
@@ -191,13 +191,13 @@ impl RunContext {
         match &self.tasks_dir_source {
             TasksDirSource::Flag(path) => {
                 if is_missing(path) {
-                    return Err(CliError::runtime(eyre!(
+                    return Err(CliError::runtime(anyhow!(
                         "Tasks directory '{}' (from --dir) does not exist",
                         one_line(display_path_from(&self.current_dir, path))
                     )));
                 }
                 let is_dir = is_directory(path)
-                    .wrap_err_with(|| {
+                    .with_context(|| {
                         format!(
                             "Can't access tasks path '{}' (from --dir)",
                             one_line(display_path_from(&self.current_dir, path))
@@ -205,7 +205,7 @@ impl RunContext {
                     })
                     .map_err(CliError::runtime)?;
                 if !is_dir {
-                    return Err(CliError::runtime(eyre!(
+                    return Err(CliError::runtime(anyhow!(
                         "Tasks path '{}' (from --dir) is not a directory",
                         one_line(display_path_from(&self.current_dir, path))
                     )));
@@ -214,7 +214,7 @@ impl RunContext {
             }
             TasksDirSource::Config { path, project_root } => {
                 if is_missing(path) && project_root.is_none() {
-                    return Err(CliError::runtime(eyre!(
+                    return Err(CliError::runtime(anyhow!(
                         "No pebble project found. Run 'pebble init' to create one, or use '--dir' to specify a tasks directory."
                     )));
                 }
@@ -259,7 +259,7 @@ impl RunContext {
 mod tests {
     use super::*;
     use crate::cli_error::CliExit;
-    use eyre::Result;
+    use anyhow::Result;
     use tempfile::tempdir;
 
     #[test]

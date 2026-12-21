@@ -6,7 +6,7 @@ use crate::graph::{TaskGraph, scan_tasks_dir};
 use crate::models::{TaskNode, is_valid_id, is_valid_tag, suggest_tag};
 use crate::render::{CommandOutcome, CommandOutput};
 use crate::task_io::{TaskLocation, classify_task_location, display_path_from, is_missing};
-use eyre::Result;
+use anyhow::Result;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::fmt;

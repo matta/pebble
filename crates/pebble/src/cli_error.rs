@@ -2,8 +2,8 @@
 
 use crate::output::StdoutError;
 use crate::render::ArchivedTask;
+use anyhow::Error as AnyhowError;
 use clap::error::ErrorKind as ClapErrorKind;
-use eyre::Report;
 use std::error::Error;
 use std::fmt::{self, Display};
 use std::process::ExitCode;
@@ -42,7 +42,7 @@ impl From<CliExit> for ExitCode {
 
 /// Typed error returned by CLI parsing and command handlers.
 ///
-/// Intentionally does not implement `From<eyre::Report>` so command handlers classify runtime
+/// Intentionally does not implement `From<anyhow::Error>` so command handlers classify runtime
 /// errors explicitly instead of silently defaulting to exit `1`.
 #[derive(Debug)]
 pub enum CliError {
@@ -55,7 +55,7 @@ pub enum CliError {
     /// Writing or flushing standard output failed (exit `1`; silent on broken pipe).
     Stdout(StdoutError),
     /// Unexpected runtime, I/O, config parse, or domain failure (exit `1`).
-    Runtime(Report),
+    Runtime(AnyhowError),
     /// `pebble archive` stopped at a task that it couldn't move (exit `1`).
     ///
     /// The top-level runner renders `archived` before reporting `cause`.
@@ -63,7 +63,7 @@ pub enum CliError {
         /// Tasks moved into `archive/` before the failure, if any.
         archived: Vec<ArchivedTask>,
         /// The move failure that stopped archiving.
-        cause: Report,
+        cause: AnyhowError,
     },
 }
 
@@ -80,16 +80,14 @@ impl CliError {
 
     /// Constructs a runtime error (exit code `1`).
     ///
-    /// Takes only a [`Report`], so that a [`CliError`] or [`StdoutError`] can't be reclassified by
-    /// mistake. Turn other errors into one where they occur, to record that source line for
-    /// `RUST_BACKTRACE`: with `wrap_err` to say what failed, or with `eyre!(err)` if the error
-    /// already says it.
-    pub fn runtime(report: Report) -> Self {
-        Self::Runtime(report)
+    /// Takes only an [`anyhow::Error`], so that a [`CliError`] or [`StdoutError`] can't be
+    /// reclassified by mistake.
+    pub fn runtime(err: AnyhowError) -> Self {
+        Self::Runtime(err)
     }
 
     /// Constructs a partial-archive error (exit code `1`) carrying the tasks moved before `cause`.
-    pub fn partial_archive(archived: Vec<ArchivedTask>, cause: Report) -> Self {
+    pub fn partial_archive(archived: Vec<ArchivedTask>, cause: AnyhowError) -> Self {
         Self::PartialArchive { archived, cause }
     }
 
@@ -128,16 +126,16 @@ impl CliError {
                     Some(ErrorMessage::Plain(indent_after_first(err, "  ")))
                 }
             }
-            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
+            Self::Runtime(err) | Self::PartialArchive { cause: err, .. } => {
                 if include_backtrace {
                     Some(ErrorMessage::Runtime {
-                        headline: indent_after_first(format!("{report:?}"), "  "),
+                        headline: indent_after_first(format!("{err:?}"), "  "),
                         causes: Vec::new(),
                     })
                 } else {
                     Some(ErrorMessage::Runtime {
-                        headline: indent_after_first(report, "  "),
-                        causes: report
+                        headline: indent_after_first(err, "  "),
+                        causes: err
                             .chain()
                             .skip(1)
                             .map(|cause| indent_after_first(cause, "    "))
@@ -155,9 +153,7 @@ impl Display for CliError {
             Self::Clap(err) => Display::fmt(err, f),
             Self::Usage(msg) | Self::NotFound(msg) => f.write_str(msg),
             Self::Stdout(err) => Display::fmt(err, f),
-            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
-                Display::fmt(report, f)
-            }
+            Self::Runtime(err) | Self::PartialArchive { cause: err, .. } => Display::fmt(err, f),
         }
     }
 }
@@ -168,9 +164,7 @@ impl Error for CliError {
             Self::Clap(err) => Some(err),
             Self::Usage(_) | Self::NotFound(_) => None,
             Self::Stdout(err) => Some(err),
-            Self::Runtime(report) | Self::PartialArchive { cause: report, .. } => {
-                Some(report.as_ref())
-            }
+            Self::Runtime(err) | Self::PartialArchive { cause: err, .. } => Some(err.as_ref()),
         }
     }
 }
@@ -210,8 +204,8 @@ fn indent_after_first(message: impl Display, indent: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::anyhow;
     use clap::Command;
-    use eyre::eyre;
     use std::io;
 
     #[test]
@@ -271,7 +265,7 @@ mod tests {
     #[test]
     fn non_stdout_broken_pipe_is_not_silenced() {
         let cause = io::Error::from(io::ErrorKind::BrokenPipe);
-        let err = CliError::runtime(eyre!(io::Error::from(io::ErrorKind::BrokenPipe)));
+        let err = CliError::runtime(anyhow!(io::Error::from(io::ErrorKind::BrokenPipe)));
         assert_eq!(err.exit_code(), CliExit::RuntimeError);
         assert_eq!(
             err.format_message(false),
@@ -284,8 +278,8 @@ mod tests {
 
     #[test]
     fn runtime_error_formats_cause_chain_with_indentation() {
-        let report = eyre!("inner line 1\ninner line 2").wrap_err("outer line 1\nouter line 2");
-        let err = CliError::runtime(report);
+        let cause = anyhow!("inner line 1\ninner line 2").context("outer line 1\nouter line 2");
+        let err = CliError::runtime(cause);
         assert_eq!(err.exit_code(), CliExit::RuntimeError);
         assert_eq!(
             err.format_message(false),
@@ -297,10 +291,10 @@ mod tests {
     }
 
     #[test]
-    fn runtime_error_with_backtrace_formats_debug_report() {
-        let report = eyre!("inner").wrap_err("outer");
-        let expected_headline = format!("{report:?}").trim_end().replace('\n', "\n  ");
-        let err = CliError::runtime(report);
+    fn runtime_error_with_backtrace_formats_debug_error() {
+        let cause = anyhow!("inner").context("outer");
+        let expected_headline = format!("{cause:?}").trim_end().replace('\n', "\n  ");
+        let err = CliError::runtime(cause);
         assert_eq!(
             err.format_message(true),
             Some(ErrorMessage::Runtime {
@@ -330,13 +324,13 @@ mod tests {
 
     #[test]
     fn partial_archive_exits_1_and_formats_cause_like_runtime_error() {
-        let report = eyre!("permission denied").wrap_err("cannot move PROJ-2.md");
+        let cause = anyhow!("permission denied").context("cannot move PROJ-2.md");
         let err = CliError::partial_archive(
             vec![ArchivedTask {
                 id: "PROJ-1".to_string(),
                 moved_to: "docs/pebble/archive/PROJ-1.md".to_string(),
             }],
-            report,
+            cause,
         );
         assert_eq!(err.exit_code(), CliExit::RuntimeError);
         assert_eq!(

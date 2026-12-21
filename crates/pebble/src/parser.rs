@@ -1,6 +1,6 @@
 use crate::models::{Priority, TaskFrontmatter, TaskNode, TaskStatus, trim_body};
+use anyhow::{Result, anyhow};
 use chrono::{DateTime, Datelike, Utc};
-use eyre::{Result, eyre};
 use serde::Deserialize;
 use serde_saphyr::granit_parser::{Event as YamlEvent, Parser as YamlEventParser};
 use serde_saphyr::{DuplicateKeyPolicy, MergeKeyPolicy};
@@ -335,7 +335,7 @@ pub fn parse_task_file_detailed(path: &Path, content: &str) -> StdResult<TaskNod
 /// # }
 /// ```
 pub fn parse_task_file(path: &Path, content: &str) -> Result<TaskNode> {
-    parse_task_file_detailed(path, content).map_err(|err| eyre!("{err}"))
+    parse_task_file_detailed(path, content).map_err(|err| anyhow!("{err}"))
 }
 
 #[cfg(test)]

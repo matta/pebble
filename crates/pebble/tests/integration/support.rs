@@ -22,6 +22,7 @@ pub fn remove_env_vars_that_change_output(cmd: &mut process::Command) -> &mut pr
         "NO_COLOR",
         "PEBBLE_CONFIG",
         "RUST_BACKTRACE",
+        "RUST_LIB_BACKTRACE",
     ] {
         cmd.env_remove(name);
     }
@@ -201,6 +202,7 @@ fn test_pebble_removes_env_vars_that_change_output() {
         "NO_COLOR",
         "PEBBLE_CONFIG",
         "RUST_BACKTRACE",
+        "RUST_LIB_BACKTRACE",
     ] {
         assert!(removed.contains(&name.as_ref()), "{name} should be cleared");
     }

@@ -1,5 +1,5 @@
+use anyhow::{Result, anyhow};
 use clap::ValueEnum;
-use eyre::{Result, eyre};
 use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt;
@@ -196,7 +196,7 @@ pub fn archive_threshold(days: i64) -> Result<chrono::Duration> {
     chrono::Duration::try_days(days)
         .filter(|_| (0..=MAX_ARCHIVE_THRESHOLD_DAYS).contains(&days))
         .ok_or_else(|| {
-            eyre!(
+            anyhow!(
                 "Configuration error: '{ARCHIVE_THRESHOLD_DAYS_KEY}' must be between 0 and {MAX_ARCHIVE_THRESHOLD_DAYS}. Found: {days}"
             )
         })

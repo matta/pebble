@@ -1,5 +1,5 @@
 use super::*;
-use eyre::Result;
+use anyhow::Result;
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::symlink;

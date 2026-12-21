@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-eyre.workspace = true
+anyhow.workspace = true
 anstream.workspace = true
 anstyle.workspace = true
 chrono = { workspace = true, features = ["serde"] }
@@ -24,7 +24,6 @@ tempfile.workspace = true
 assert_cmd.workspace = true
 predicates.workspace = true
 proptest.workspace = true
-anyhow.workspace = true
 
 [lints]
 workspace = true

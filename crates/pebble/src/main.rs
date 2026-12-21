@@ -1,9 +1,9 @@
 // Print through `pebble::output` instead, which sanitizes the text.
 #![warn(clippy::print_stdout, clippy::print_stderr)]
 
+use anyhow::{Context, anyhow};
 use clap::Parser;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use eyre::{WrapErr, eyre};
 use pebble::cli::{Cli, Commands, ConfigCommands, suggested_command};
 use pebble::cli_error::{CliError, CliExit, CliResult, ErrorMessage};
 use pebble::commands::{
@@ -166,7 +166,7 @@ fn execute_and_render() -> CliResult<CliExit> {
         CommandOutcome::FailedWithOutput { output, failure } => {
             render(output, format, &mut out)?;
             out.flush()?;
-            Err(CliError::runtime(eyre!(failure)))
+            Err(CliError::runtime(anyhow!(failure)))
         }
     }
 }
@@ -247,7 +247,7 @@ fn run(
 ) -> CliResult<CommandOutcome> {
     if let Some(ref dir) = directory {
         env::set_current_dir(dir)
-            .wrap_err_with(|| {
+            .with_context(|| {
                 format!(
                     "Can't change directory to '{}' (from -C)",
                     one_line(dir.display())
@@ -257,7 +257,7 @@ fn run(
     }
 
     let current_dir = env::current_dir()
-        .wrap_err("Can't find the current directory")
+        .context("Can't find the current directory")
         .map_err(CliError::runtime)?;
 
     match command {

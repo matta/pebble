@@ -2,7 +2,7 @@
 
 use crate::models::TaskNode;
 use crate::task_io::{create_task_dir, numbered_paths};
-use eyre::{Report, Result, WrapErr, eyre};
+use anyhow::{Context, Error, Result, anyhow};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::{ErrorKind, Write};
@@ -114,7 +114,7 @@ impl StagedEdit {
             }
         };
         temp.persist(&node.path)
-            .wrap_err_with(|| format!("Cannot replace task file {}", node.path.display()))?;
+            .with_context(|| format!("Cannot replace task file {}", node.path.display()))?;
         Ok(node)
     }
 }
@@ -124,7 +124,7 @@ fn stage_new(node: &TaskNode) -> Result<TempPath> {
     let dir = parent_dir(&node.path);
     create_task_dir(dir)?;
     write_temp_file(dir, node, None)
-        .wrap_err_with(|| format!("Cannot write a task file in {}", dir.display()))
+        .with_context(|| format!("Cannot write a task file in {}", dir.display()))
 }
 
 /// Stages new content for an existing file.
@@ -139,7 +139,7 @@ fn stage_existing(node: &TaskNode) -> Result<TempPath> {
             .permissions();
         write_temp_file(parent_dir(path), node, Some(permissions))
     };
-    stage().wrap_err_with(|| format!("Cannot write task file {}", path.display()))
+    stage().with_context(|| format!("Cannot write task file {}", path.display()))
 }
 
 /// Renames `temp` to `path`, or to the next numbered name that isn't taken. Returns the path used.
@@ -150,7 +150,7 @@ fn commit_new(mut temp: TempPath, path: &Path) -> Result<PathBuf> {
             Err(err) if err.error.kind() == ErrorKind::AlreadyExists => temp = err.path,
             Err(err) => {
                 return Err(err)
-                    .wrap_err_with(|| format!("Cannot create task file {}", candidate.display()));
+                    .with_context(|| format!("Cannot create task file {}", candidate.display()));
             }
         }
     }
@@ -173,7 +173,7 @@ pub(crate) fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
     let to = numbered_paths(&wanted)
         .find(|path| !path.exists())
         .ok_or_else(|| no_free_name(&wanted))?;
-    fs::rename(from, &to).wrap_err_with(|| {
+    fs::rename(from, &to).with_context(|| {
         format!(
             "Cannot move task file {} to {}",
             from.display(),
@@ -183,8 +183,8 @@ pub(crate) fn move_file(from: &Path, to_dir: &Path) -> Result<PathBuf> {
     Ok(to)
 }
 
-fn no_free_name(path: &Path) -> Report {
-    eyre!("No free filename found for {}", path.display())
+fn no_free_name(path: &Path) -> Error {
+    anyhow!("No free filename found for {}", path.display())
 }
 
 /// Renames `temp` to `path`, failing with `AlreadyExists` if `path` is taken.

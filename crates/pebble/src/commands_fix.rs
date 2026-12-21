@@ -70,8 +70,8 @@ fn repair_node(mut node: TaskNode) -> Option<TaskNode> {
 mod tests {
     use super::repair_node;
     use crate::models::{TaskFrontmatter, TaskNode, TaskStatus};
+    use anyhow::{Context, Result};
     use chrono::{DateTime, Utc};
-    use eyre::{OptionExt, Result};
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
 
@@ -114,7 +114,7 @@ mod tests {
     fn repair_node_uses_modified_at_when_only_modified_at_is_set() -> Result<()> {
         let modified = ts("2026-03-02T00:00:00Z")?;
         let repaired = repair_node(make_node(None, Some(modified), None))
-            .ok_or_eyre("missing created_at should be repaired")?;
+            .context("missing created_at should be repaired")?;
         assert_eq!(repaired.frontmatter.created_at, Some(modified));
         assert_eq!(repaired.frontmatter.modified_at, Some(modified));
         Ok(())
@@ -124,7 +124,7 @@ mod tests {
     fn repair_node_uses_resolved_at_when_only_resolved_at_is_set() -> Result<()> {
         let resolved = ts("2026-03-05T12:00:00Z")?;
         let repaired = repair_node(make_node(None, None, Some(resolved)))
-            .ok_or_eyre("missing created_at should be repaired")?;
+            .context("missing created_at should be repaired")?;
         assert_eq!(repaired.frontmatter.created_at, Some(resolved));
         assert_eq!(repaired.frontmatter.resolved_at, Some(resolved));
         Ok(())
@@ -136,11 +136,11 @@ mod tests {
         let later = ts("2026-03-10T00:00:00Z")?;
 
         let mod_first = repair_node(make_node(None, Some(earlier), Some(later)))
-            .ok_or_eyre("missing created_at should be repaired")?;
+            .context("missing created_at should be repaired")?;
         assert_eq!(mod_first.frontmatter.created_at, Some(earlier));
 
         let res_first = repair_node(make_node(None, Some(later), Some(earlier)))
-            .ok_or_eyre("missing created_at should be repaired")?;
+            .context("missing created_at should be repaired")?;
         assert_eq!(res_first.frontmatter.created_at, Some(earlier));
         Ok(())
     }
@@ -149,12 +149,12 @@ mod tests {
     fn repair_node_falls_back_to_current_time_when_neither_timestamp_is_set() -> Result<()> {
         let before = Utc::now();
         let repaired = repair_node(make_node(None, None, None))
-            .ok_or_eyre("missing created_at should be repaired")?;
+            .context("missing created_at should be repaired")?;
         let after = Utc::now();
         let created = repaired
             .frontmatter
             .created_at
-            .ok_or_eyre("created_at should be populated")?;
+            .context("created_at should be populated")?;
         assert!(
             created >= before && created <= after,
             "expected created_at {created} to fall within [{before}, {after}]"

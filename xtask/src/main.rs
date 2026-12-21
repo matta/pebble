@@ -2,10 +2,8 @@
 //!
 //! Provides CI-style checks that are run via `just check`: forbidden-word scanning,
 //! and Rust file token-count enforcement.
-use anyhow::Result as AnyhowResult;
+use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use color_eyre::Result;
-use color_eyre::eyre::{bail, eyre};
 use ra_ap_rustc_lexer::{FrontmatterAllowed, TokenKind};
 use regex::Regex;
 use serde::Deserialize;
@@ -101,7 +99,6 @@ enum Commands {
 }
 
 fn main() -> Result<()> {
-    color_eyre::install()?;
     let cli = Cli::parse();
     match cli.command {
         Commands::Check { all } => {
@@ -171,16 +168,12 @@ fn check_rust_token_count(all: bool, limit: usize, print_counts: bool) -> Result
 
     let exceptions = if config_path.exists() {
         let content = fs::read_to_string(&config_path)?;
-        let config: ExceptionsConfig = toml::from_str(&content).map_err(|e| {
-            color_eyre::eyre::eyre!("Failed to parse .rust-line-count-exceptions.toml: {}", e)
-        })?;
+        let config: ExceptionsConfig =
+            toml::from_str(&content).context("Failed to parse .rust-line-count-exceptions.toml")?;
         config
             .exceptions
             .into_iter()
-            .map(|pattern| {
-                Regex::new(&pattern)
-                    .map_err(|e| color_eyre::eyre::eyre!("Invalid regex {}: {}", pattern, e))
-            })
+            .map(|pattern| Regex::new(&pattern).with_context(|| format!("Invalid regex {pattern}")))
             .collect::<Result<Vec<_>>>()?
     } else {
         Vec::new()
@@ -206,9 +199,8 @@ fn check_rust_token_count(all: bool, limit: usize, print_counts: bool) -> Result
             continue;
         }
 
-        let count = count_tokens(&path).map_err(|e| {
-            color_eyre::eyre::eyre!("Failed to count tokens in {}: {}", file_path, e)
-        })?;
+        let count = count_tokens(&path)
+            .with_context(|| format!("Failed to count tokens in {file_path}"))?;
         if count > max_count {
             max_count = count;
             max_file = file_path.clone();
@@ -328,11 +320,11 @@ fn find_denied_clippy_suppressions(
     for captures in lint_attr_re.captures_iter(source) {
         let kind = captures
             .get(1)
-            .ok_or_else(|| eyre!("capture group 1 missing in lint attribute match"))?
+            .context("capture group 1 missing in lint attribute match")?
             .as_str();
         let args = captures
             .get(2)
-            .ok_or_else(|| eyre!("capture group 2 missing in lint attribute match"))?;
+            .context("capture group 2 missing in lint attribute match")?;
 
         for lint_match in clippy_lint_re.find_iter(args.as_str()) {
             let lint = lint_match.as_str();
@@ -371,7 +363,7 @@ fn is_denied_clippy_suppression(lint: &str) -> bool {
 ///
 /// Uses `ra_ap_rustc_lexer` to tokenize the file, filtering out
 /// `LineComment`, `BlockComment`, and `Whitespace` tokens.
-fn count_tokens(path: &Path) -> AnyhowResult<usize> {
+fn count_tokens(path: &Path) -> Result<usize> {
     let content = fs::read_to_string(path)?;
     let count = ra_ap_rustc_lexer::tokenize(&content, FrontmatterAllowed::Yes)
         .filter(|token| {

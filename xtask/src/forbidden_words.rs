@@ -1,6 +1,5 @@
 use crate::get_files_to_check;
-use color_eyre::Result;
-use color_eyre::eyre::bail;
+use anyhow::{Result, bail};
 use std::collections::HashSet;
 use std::env;
 use std::fs;

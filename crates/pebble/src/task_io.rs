@@ -1,5 +1,5 @@
+use anyhow::{Context, Result, anyhow};
 use chrono::{DateTime, Utc};
-use eyre::{Result, WrapErr, eyre};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
@@ -72,12 +72,12 @@ pub(crate) fn is_directory(path: &Path) -> io::Result<bool> {
 /// be lost.
 pub(crate) fn create_task_dir(dir: &Path) -> Result<()> {
     if dir.is_symlink() {
-        return Err(eyre!(
+        return Err(anyhow!(
             "Cannot write tasks to {}, because it is a symlink and pebble doesn't follow those",
             dir.display()
         ));
     }
-    fs::create_dir_all(dir).wrap_err_with(|| format!("Cannot create {}", dir.display()))
+    fs::create_dir_all(dir).with_context(|| format!("Cannot create {}", dir.display()))
 }
 
 /// Classifies a task file path relative to `tasks_dir` based on its first path component.

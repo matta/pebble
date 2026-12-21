@@ -2,7 +2,7 @@ use crate::models::TaskNode;
 use crate::output::one_line;
 use crate::parser::parse_task_file_detailed;
 use crate::task_io::{is_directory, is_missing};
-use eyre::{Report, Result, WrapErr, eyre};
+use anyhow::{Context, Error, Result, anyhow};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -193,14 +193,14 @@ pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
     if is_missing(tasks_dir) {
         return Ok(TaskDirScan::default());
     }
-    let is_dir = is_directory(tasks_dir).wrap_err_with(|| {
+    let is_dir = is_directory(tasks_dir).with_context(|| {
         format!(
             "Can't access tasks path '{}'",
             one_line(tasks_dir.display())
         )
     })?;
     if !is_dir {
-        return Err(eyre!(
+        return Err(anyhow!(
             "Tasks path '{}' is not a directory.",
             tasks_dir.display()
         ));
@@ -243,7 +243,7 @@ pub(crate) fn scan_tasks_dir(tasks_dir: &Path) -> Result<TaskDirScan> {
 
 /// Formats a concise fail-closed error summary for non-`check` commands when scanning found errors
 /// or duplicate IDs.
-pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Report {
+pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Error {
     let mut lines = Vec::new();
     for err in &scan.errors {
         match err.line {
@@ -263,5 +263,5 @@ pub(crate) fn format_load_failure(scan: &TaskDirScan) -> Report {
         ));
     }
     let lines: Vec<String> = lines.iter().map(one_line).collect();
-    eyre!("Failed to load task files:\n{}", lines.join("\n"))
+    anyhow!("Failed to load task files:\n{}", lines.join("\n"))
 }

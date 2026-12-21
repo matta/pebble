@@ -1,6 +1,6 @@
 use super::{NodeKey, PriorityRank, TaskGraph};
 use crate::models::{TaskNode, default_datetime};
-use eyre::{Result, eyre};
+use anyhow::{Result, anyhow};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -153,7 +153,7 @@ fn scc_keys(
                 .filter_map(|id| id_to_node.get(id))
                 .map(|node| NodeKey::for_node(node, blocking_counts, effective_priorities))
                 .min()
-                .ok_or_else(|| eyre!("Internal error: SCC must contain at least one node"))
+                .ok_or_else(|| anyhow!("Internal error: SCC must contain at least one node"))
         })
         .collect()
 }

@@ -1,7 +1,7 @@
 //! A project whose tasks directory is missing, as in a fresh clone, since git drops empty ones.
 
 use super::support::{TestEnv, setup_test_env};
-use eyre::Result;
+use anyhow::Result;
 use serde_json::{Value, json};
 use std::fs;
 #[cfg(unix)]

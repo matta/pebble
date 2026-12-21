@@ -6,8 +6,8 @@ use crate::models::{Priority, TaskNode, TaskStatus};
 use crate::render::{CommandOutcome, CommandOutput, EmptyListNotice};
 use crate::task_io::{current_task_time, display_path_from};
 use crate::task_write::TaskEdit;
+use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
-use eyre::{WrapErr, eyre};
 use serde::{Serialize, Serializer};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Read};
@@ -35,7 +35,7 @@ pub fn resolve_body_arg(value: BodyArg, flag_name: &str) -> CliResult<NonBlank> 
             let mut buffer = String::new();
             io::stdin()
                 .read_to_string(&mut buffer)
-                .wrap_err_with(|| format!("Can't read stdin for {flag_name}"))
+                .with_context(|| format!("Can't read stdin for {flag_name}"))
                 .map_err(CliError::runtime)?;
             NonBlank::try_from(buffer).map_err(|_| {
                 CliError::usage(format!(
@@ -204,7 +204,7 @@ pub fn validate_task_references(
         }
 
         if graph.is_duplicate_id(&target_id) {
-            return Err(CliError::runtime(eyre!(
+            return Err(CliError::runtime(anyhow!(
                 "Duplicate task ID '{}' found in multiple files; cannot safely target this ID.",
                 target_id
             )));

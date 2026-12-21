@@ -3,7 +3,7 @@ use crate::cli_error::{CliError, CliResult};
 use crate::graph::TaskGraph;
 use crate::models::{ClosedStatus, LiveStatus, Priority, TaskNode, TaskStatus};
 use crate::render::{CommandOutcome, CommandOutput, EmptyListNotice};
-use eyre::Result;
+use anyhow::Result;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
