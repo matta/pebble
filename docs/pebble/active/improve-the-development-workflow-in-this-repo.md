@@ -68,7 +68,7 @@ One commit per step.
   - Under "Sync discipline", replace the rule to file every bug with a pointer to the bar.
   - Replace the "extensive test coverage" sentence: test each behavior once, at the level where it would break, and don't test unspecified behavior or cases below the bar.
   - Add a short "Returning after a break" list: run `just gauntlet` and fix what broke, merge or close bot PRs, then run `cargo pebble next`. After the last break, a test with a hardcoded date had been failing since March 31, and 66 PRs were open.
-- [ ] **`.claude/skills/next-pebble/SKILL.md`:** before building, weigh the task against the bar. If it falls below, stop, report the cost and benefit, and recommend canceling. That is a normal result, not passing the task over. Change "File unrelated problems as new tasks" to match the bar.
+- [x] **`.claude/skills/next-pebble/SKILL.md`:** before building, weigh the task against the bar. If it falls below, stop, report the cost and benefit, and recommend canceling. That is a normal result, not passing the task over. Change "File unrelated problems as new tasks" to match the bar.
 - [ ] **Stale files:** delete the four listed under Decisions, and remove the four mentions of `implementation_plan.md` from `AGENTS.md`. Its rules are already there, and its MVP task is done.
 - [ ] **Trim `docs/cli-contract.md`.** The user reviews this diff line by line.
   - Keep: the file format, JSON fields, commands and flags, what "ready" means, that urgent work and its blockers come first, how the config and paths are found, and zero or non-zero exit codes.
