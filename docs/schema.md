@@ -1,8 +1,9 @@
 # Pebble Data Schema
 
-Pebble uses a Markdown-native storage model. Each task is represented as a single Markdown file located within the configured tasks directory. 
+Pebble uses a Markdown-native storage model. Each task is represented as a single Markdown file located within the configured tasks directory.
 
 The file consists of two parts:
+
 1. **YAML Frontmatter**: Contains all structured metadata and graph edges as a YAML 1.2 mapping delimited by column-0 `---` lines (which naturally reads legacy JSON frontmatter and Prettier-formatted YAML). CLI writes emit clean block-style YAML while preserving the Markdown body byte-for-byte.
 2. **Markdown Body**: Contains free-form description, notes, conversational elements, and checklists, separated from the frontmatter.
 
@@ -69,26 +70,28 @@ pub struct TaskNode {
 ## Omitted Audit Fields
 
 Pebble intentionally omits traditional issue tracker audit fields from the schema:
+
 * `owner`
 * `created_by`
 * `updated_at` (replaced by strict `modified_at`)
 * `closed_at` (replaced by strict `resolved_at`)
 * `close_reason`
 
-**Rationale**: Audit trails are delegated to the underlying Git history. This minimizes write contention, metadata bloat, and manual synchronization effort. 
+**Rationale**: Audit trails are delegated to the underlying Git history. This minimizes write contention, metadata bloat, and manual synchronization effort.
 
 ## Strict Timestamp Management
 
 Instead of vague update markers, Pebble relies on specific timestamps for operations:
+
 * **`created_at`**: Required for a valid task. Missing values are reported by `pebble check` and can be backfilled by `pebble check --fix`, which uses the earlier of `modified_at` and `resolved_at` if either is set, and the current UTC time otherwise.
 * **`modified_at`**: When `pebble update` last ran on the task, even if it changed nothing else, or when `--blocks` or `--remove-blocks` on another task last changed its `needs`. Unset until then, which means that the task was last modified when it was created: commands use `created_at` instead. Other changes to the file don't set it, such as editing it by hand, so it can be older than the file's last commit.
-* **`resolved_at`**: Used purely for archival purposes. Tasks in a terminal state (`done`, `canceled`) whose `resolved_at` passes a certain age threshold can be easily archived. Relying on an explicit frontmatter field rather than file system `mtime` makes archiving deterministic and independent of Git cloning behavior.
+* **`resolved_at`**: Used for archival purposes. `pebble update` sets it when it closes a task, and clears it when it reopens one. Tasks in a terminal state (`done`, `canceled`) whose `resolved_at` passes a certain age threshold can be archived.
 
 Timestamps are RFC 3339 and are written back in UTC.
 
 ## Priority Range
 
-Valid values for `priority` are `0..99` (lower number = higher priority). Other values are errors.
+Valid values for `priority` are `0..99` (lower number = higher priority). Other values are errors. See [Starvation Prevention](graph-semantics.md#starvation-prevention) for how `pebble list` and `pebble next` use it.
 
 ## Task IDs
 

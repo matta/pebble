@@ -34,12 +34,17 @@ Pebble embraces a "Permissive Writes, Strict Evaluation" philosophy for authorin
 * **Cyclic Dependencies**: If a user authors a dependency cycle (e.g., A depends on B, B depends on A), neither node will ever satisfy the readiness rule. Therefore, neither will ever surface in the "ready" queue. It naturally and perfectly models a deadlock.
 The write path allows these structures without failing. Preemptive validation and cycle breaking are intentionally omitted. `pebble check` reports both, and `pebble check --fix` never rewrites dependency edges.
 
-## Order
+## Starvation Prevention
 
-`pebble next` and `pebble list` put urgent work first, together with whatever blocks it:
+An urgent task can need a task that nobody marked as urgent. If Pebble looked only at each task's own priority, the urgent task would starve: its blocker would wait behind everything else. So Pebble works out how urgent each task is from the whole graph, every time it reads the tasks. It never stores the result.
 
-* A task counts as urgent as the most urgent open task that is waiting for it, directly or indirectly. A blocker without a priority of its own can so come before a task with one.
-* A lower `priority` is more urgent, and a task without a priority is less urgent than any task with one.
-* `pebble list` shows a task after the tasks in its `needs`, if they are in the list too. `pebble next` returns only ready tasks, so this doesn't apply there.
+`pebble next` and `pebble list` put tasks in this order:
 
-The same tasks always come out in the same order, but how other ties are broken is unspecified. So is the order within a cycle.
+1. **Inherited urgency**: a task counts as urgent as the most urgent open task that is waiting for it, directly or indirectly.
+2. **Own priority**: among those, the task with the more urgent priority of its own comes first.
+3. **Unblocks more work**: then the task that more open tasks are waiting for, directly or indirectly.
+4. **Age**: then the older task.
+
+A lower `priority` is more urgent. A task without a priority sorts as if it had priority 100, just after the least urgent value, 99. This also applies to `--sort priority`.
+
+`pebble list` also shows a task after the tasks in its `needs`, if they are in the list too. This comes before the four rules above. The order within a cycle is unspecified.

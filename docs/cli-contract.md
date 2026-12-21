@@ -94,14 +94,14 @@ Lists tasks, without `done` and `canceled` ones unless `--all` or `--status` ask
 - `--status <status>`, `--need <id>`, `--priority <N>`: tasks that match any of the given values.
 - `--tag <tag>`: tasks that have all of the given tags.
 - `--is-ready`: tasks that are [ready](graph-semantics.md#absolute-readiness-rule).
-- `--sort <field>`: `priority`, `blocking`, `created_at`, `modified_at`, `status` or `title`. A leading `-` reverses it. Without this flag, see [Order](graph-semantics.md#order).
+- `--sort <field>`: `priority`, `blocking`, `created_at`, `modified_at`, `status` or `title`. A leading `-` reverses it. Without this flag, see [Starvation Prevention](graph-semantics.md#starvation-prevention).
 - `--limit <N>`: at most this many tasks.
 - `--with-body`: includes `body` in JSON output.
 - JSON: `{"tasks": [<TaskObject>, ...]}`
 
 ### `pebble next`
 
-Lists the ready tasks to work on first. See [Order](graph-semantics.md#order).
+Lists the ready tasks to work on first. See [Starvation Prevention](graph-semantics.md#starvation-prevention).
 
 - `--limit <N>`: at most this many tasks (default: 1).
 - JSON: `{"tasks": [<TaskObject>, ...]}`

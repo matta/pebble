@@ -110,10 +110,18 @@ Decided by the user on 2026-12-21, after seeing the result:
 - Keep the limit of one nit per session.
 - Leave `pebl-457uapuuael` and `pebl-0cyf3pn67f5` open. Neither is to be canceled or fixed now.
 - Drop the promise that `show --path-only` prints the path unchanged.
+- Keep starvation prevention in the specification, with its reason and its order: inherited urgency, own priority, how much work a task unblocks, age. The first trim had cut most of it, but it is a key part of how Pebble works.
+- A task without a priority sorts as if it had priority 100. That is what the code already did.
 
 ## Next step
 
-The user reviews the diff of `docs/cli-contract.md`, `docs/graph-semantics.md` and `docs/schema.md` line by line. After that, mark this task `done`.
+The user reviews each diff against `main` line by line:
+
+- [x] `docs/cli-contract.md`
+- [x] `docs/graph-semantics.md`
+- [x] `docs/schema.md`
+
+After that, mark this task `done`.
 
 ## How to verify
 

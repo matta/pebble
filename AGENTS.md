@@ -52,11 +52,13 @@ Read @.pebble/AGENTS.md to understand tool usage.
 
 ## Architecture Documentation Requirements
 
-When implementing, strictly rely on the specifications extracted from the RFC:
-- [Data Layer (`schema.md`)](docs/schema.md) - Contains the strict Rust struct mappings and details dropped audit fields.
-- [Interface Layer (`cli-contract.md`)](docs/cli-contract.md) - Command, flag, and JSON output specifications.
-- [Logic Layer (`graph-semantics.md`)](docs/graph-semantics.md) - Definition of traversal rules, absolute readiness, and the order of `list` and `next`.
-- [Historical RFCs](docs/rfcs/) - Frozen design proposals preserved as historical records. These are expected to diverge from current code and normative specs. Never use for active implementation details or to flag code inconsistencies.
+Read the one that covers what you are changing. Together they are the specification:
+
+- [`cli-contract.md`](docs/cli-contract.md): commands, flags, JSON output, exit codes, configuration and paths.
+- [`schema.md`](docs/schema.md): the task file format, including fields, dates, priorities, IDs and tags.
+- [`graph-semantics.md`](docs/graph-semantics.md): `needs`, when a task is ready, and starvation prevention.
+
+The [historical RFCs](docs/rfcs/) are not part of it. They are frozen design proposals preserved as historical records. These are expected to diverge from current code and normative specs. Never use for active implementation details or to flag code inconsistencies.
 
 ## Constraints
 

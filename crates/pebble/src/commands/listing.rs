@@ -98,7 +98,7 @@ fn sort_list_tasks<'a>(
     tasks.sort_by(|a, b| {
         let key_order = match spec.field {
             ListSortField::Priority => {
-                // Unset priority always sorts after explicit priorities.
+                // Sort an unset priority as 100, after every real one. A descending sort puts it first.
                 let a_key = a
                     .frontmatter
                     .priority
