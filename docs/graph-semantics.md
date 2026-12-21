@@ -25,28 +25,21 @@ The following fields are derived at read time and included in every `TaskObject`
 
 * **`is_ready`** — `true` when the task satisfies the Absolute Readiness Rule above; `false` otherwise.
 * **`blocked_by`** — The subset of this task's `needs` that are either missing (no file with that ID exists) or non-terminal (status is `todo` or `in_progress`). When `blocked_by` is empty and the task's own status is actionable, `is_ready` is `true`.
-* **`blocking`** — The list of non-terminal (`todo` or `in_progress`) task IDs whose `needs` array directly includes this task's ID (the inverse edge of `needs`). Terminal dependents are excluded because concluded work cannot be blocked. For dynamic scoring, the sort key uses a **transitive blocking count** defined below.
+* **`blocking`** — The list of non-terminal (`todo` or `in_progress`) task IDs whose `needs` array directly includes this task's ID (the inverse edge of `needs`). Terminal dependents are excluded because concluded work cannot be blocked.
 
 ## Permissive Writes, Strict Evaluation
 
 Pebble embraces a "Permissive Writes, Strict Evaluation" philosophy for authoring the graph, treating the CLI not as a strict compiler, but as a fluid evaluation engine.
 * **Dangling Pointers**: If a user references a dependency that does not exist, the task is strictly **NOT ready**. The read path simply views it as a missing prerequisite without panicking.
 * **Cyclic Dependencies**: If a user authors a dependency cycle (e.g., A depends on B, B depends on A), neither node will ever satisfy the readiness rule. Therefore, neither will ever surface in the "ready" queue. It naturally and perfectly models a deadlock.
-The write path allows these structures without failing. Preemptive validation and cycle breaking are intentionally omitted. `pebble check` reports graph anomalies as strict findings for human intervention, and `pebble check --fix` can apply safe deterministic repairs (such as backfilling `created_at`) without rewriting dependency edges, while the core graph evaluation handles anomalies gracefully.
+The write path allows these structures without failing. Preemptive validation and cycle breaking are intentionally omitted. `pebble check` reports both, and `pebble check --fix` never rewrites dependency edges.
 
-## Dynamic Scoring for Starvation Prevention
+## Order
 
-Because hierarchy is flattened into `needs`, a low-priority prerequisite can block high-priority dependents. Rather than propagating priority up the graph, Pebble scores tasks dynamically at read time.
+`pebble next` and `pebble list` put urgent work first, together with whatever blocks it:
 
-`pebble next` (and `pebble list --is-ready`) ranks the ready frontier by the sort key tuple **`(effective_priority ASC, base_priority ASC, transitive_blocking_count DESC, created_at ASC, id ASC)`**:
+* A task counts as urgent as the most urgent open task that is waiting for it, directly or indirectly. A blocker without a priority of its own can so come before a task with one.
+* A lower `priority` is more urgent, and a task without a priority is less urgent than any task with one.
+* `pebble list` shows a task after the tasks in its `needs`, if they are in the list too. `pebble next` returns only ready tasks, so this doesn't apply there.
 
-1. **Effective Priority** — `min(base_priority, downstream_min_priority)`, where:
-   - `base_priority` is the task's own `priority` value, with unset values sorted after all explicit priorities.
-   - `downstream_min_priority` is the minimum `base_priority` among actionable transitive downstream dependents (reachable by reverse `needs` traversal).
-   This means a low/no-priority blocker of urgent work is treated with matching urgency.
-2. **Base Priority** — The task's explicit `priority` from frontmatter (lower = higher priority), with unset priority sorting after all explicit values. This preserves user intent when `effective_priority` ties.
-3. **Transitive Blocking Count** — The count of **unique, non-terminal** (`todo` or `in_progress`) tasks reachable by walking **reverse** `needs` edges from this task (i.e., direct and indirect dependents). The task itself is excluded. Missing IDs are ignored; cycles are handled via visited-set tracking. Traversal stops at terminal tasks (`done`/`canceled`) so completed work does not propagate blocking. Note: `len(blocking)` counts only *direct* non-terminal dependents; the transitive count walks the full downstream graph.
-4. **Created At** — Oldest task wins.
-5. **ID** — Lexicographic ascending. Guarantees determinism when all other keys are equal.
-
-The general default sort for `pebble list` prepends a topological tier: (1) topological order respecting `needs` (cycles are grouped together and sorted internally by `created_at` then `id`), (2) effective priority ascending, (3) base priority ascending, (4) transitive blocking count descending, (5) `created_at` ascending, (6) `id` ascending. When `--is-ready` is active, all returned tasks are at the dependency frontier, so topological ordering has no practical effect and the sort reduces to the tuple above. See `cli-contract.md` for the full specification.
+The same tasks always come out in the same order, but how other ties are broken is unspecified. So is the order within a cycle.
