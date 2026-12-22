@@ -1,7 +1,7 @@
 ## Use the commands
 
 - Browse with the default text output of `list` and `search`. It is one short line per task.
-- Use `--json` to work on a task, and in scripts.
+- Use `--json` in scripts.
 - `pebble <command> --help` has the details and examples. `pebble help-json` describes every command at once.
 
 ## File a task
