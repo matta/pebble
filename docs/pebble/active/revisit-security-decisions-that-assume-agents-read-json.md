@@ -32,16 +32,20 @@ The instructions disagree. `.pebble/AGENTS.md` says `next --json` and `show <id>
 Made by the user on 2026-12-21:
 
 - Agents are expected to read text output, and they do in practice. So hostile text has to be judged in text output too. An answer that depends on agents using `--json` isn't enough.
-- **`show` indents the body by 4 spaces in text output**, as `git show` does with commit messages. A line at the left edge comes from Pebble, and an indented line comes from the task. See [Indenting the body](#indenting-the-body). Rejected: leaving it as it is, a `--` line before the body (a body can contain one too), a line count in the header, and 2 spaces.
 - **`docs/cli-contract.md` names agents for both formats.** Text output is "for people and agents, and its format may change". JSON output stays "for scripts and agents". Rejected: JSON "for scripts" only, and no change.
 - **The advice to use `--json` for `next`, `show` and "to work on a task" goes away**, in the key rules and in the guide. `--json` is for scripts. This raises the revision of the key rules, so `pebble guide` will suggest an update in every project that has the old ones. Rejected: changing only the guide, which would then disagree with the key rules.
 - **No end marker after the body**, because there is no evidence that agents have difficulty reading the content. Claude also knows of no widely accepted marker, and with the body indented, the next line at the left edge already ends it.
+
+Made by the user on 2026-12-22, on Claude's recommendation:
+
+- **`show` prints YAML in text output**, with the body as a block (`body: |-`). See [Printing show as YAML](#printing-show-as-yaml). This replaces the decision of 2026-12-21 to indent the body by 4 spaces, as `git show` does, and has the same effect: a line at the left edge comes from Pebble, and an indented line comes from the task. The indent is now 2 spaces, the default of `serde-saphyr`. Rejected on 2026-12-21: leaving it as it is, a `--` line before the body (a body can contain one too), and a line count in the header.
+- **The other commands keep their text output.** Rejected: YAML for all of them. `list` with 26 tasks grows from 26 lines to 102, or to 456 with every JSON field, and `update` and `check` print one line that YAML doesn't improve.
 
 Settled by Claude on 2026-12-21:
 
 - The three decisions under [Decisions checked](#decisions-checked) stand.
 - No warning in the contract or the guide that task text is data and not instructions. Agents are meant to follow task bodies.
-- `docs/cli-contract.md` doesn't promise the indentation, because the text format may change.
+- `docs/cli-contract.md` doesn't promise YAML or the indentation, because the text format may change.
 - No test that compares the formats. A small difference is expected, and the decisions above don't depend on it.
 
 ## Forged output
@@ -94,17 +98,43 @@ Searched on 2026-12-21. Only search summaries were read, not the papers, so chec
 
 An agent saying that it prefers `--json` doesn't show that it does better with it.
 
-## Indenting the body
+## Printing show as YAML
 
-Reasons, by Claude on 2026-12-21:
+The sample that the user agreed to, with the body cut short:
 
-- Several tasks printed in a row are easy to tell apart. Roughly a third of 45 commands with `show` in the transcripts printed several tasks or looped over them, usually with a homemade divider.
-- Every body line gets the prefix, so a body can't imitate Pebble's lines.
+```yaml
+id: bike-ylfuxv20a
+title: Delete the folder of query clauses reviews
+status: todo
+priority: 10
+created: "2026-12-22"
+modified: "2026-12-22"
+path: docs/pebble/active/delete-the-folder-of-query-clauses-reviews.md
+tags:
+- workflow
+blocking:
+- bike-bsdj45qq
+body: |-
+  **Purpose:** remove `docs/query-clauses-review/`, which is about…
+
+  ## Scope
+```
+
+Details, by Claude on 2026-12-22:
+
+- It has the facts that the text shows today, not every JSON field. Keys without a value are left out, including empty lists.
+- Each task starts with a `---` line, so several tasks printed in a row are easy to tell apart. In the transcripts, 23 of 68 `show` runs took the ID from a shell variable, mostly in a loop, usually with a homemade divider.
+- Every body line gets the indent, so a body can't imitate Pebble's lines, even with `---`.
+
+Tested on 2026-12-22 with `serde-saphyr` 2.2.0, which Pebble already uses:
+
+- All 141 bodies in this repository and in bikegeo came out as readable text and parsed back unchanged.
+- A body with a CRLF line ending or a control character comes out as one quoted line with `\r\n` or `\e` in it, which is unreadable. So change CRLF to LF, and replace control characters with symbols as `show` does now, before serializing. Bidirectional controls and tabs don't have this problem.
+- By default, a line longer than 80 characters outside a multi-line text is folded with `>`. A high `folded_wrap_chars` prevents that.
 
 Accepted costs:
 
 - Several lines copied from `show` don't match the file. `pebble guide` already says to edit the file itself.
-- Pasted into Markdown, the text becomes a code block.
 - Commands that match the start of a body line, such as `grep '^## '`, stop working. None turned up in the transcripts.
 - Long lines wrap back to the left edge in a terminal, as in `git log`.
 
@@ -116,10 +146,10 @@ It doesn't stop an agent from following instructions in a body, or show that `he
 - [x] Search pull request discussions for the argument
 - [x] Decide whether agents reading text output is supported
 - [x] Re-check each decision under that answer
-- [ ] Indent the body in `render_show_task_human` in `crates/pebble/src/render.rs`, starting with a failing test
-    - Blank lines stay empty, without trailing spaces, in bodies with CRLF line endings too.
-    - `--json` doesn't change.
-    - These tests expect the body unindented: `render_show_task_human_and_json`, `test_show_keeps_first_line_indentation`, `test_show_keeps_line_breaks_and_tabs_in_the_body` and `test_bidirectional_controls_are_shown_as_they_are`.
+- [ ] Print YAML from `render_show_task_human` in `crates/pebble/src/render.rs`, starting with a failing test
+    - A body with CRLF line endings or a control character is still a block, not one quoted line.
+    - `--json` and `show --path-only` don't change.
+    - These tests expect the old format: `render_show_task_human_and_json`, `test_show_keeps_first_line_indentation`, `test_show_keeps_line_breaks_and_tabs_in_the_body` and `test_bidirectional_controls_are_shown_as_they_are`. Others may too.
 - [ ] Name agents in the text output line of `docs/cli-contract.md`
 - [ ] In `crates/pebble/src/commands_guide/rules.md`, drop `--json` from "Find a task" and "Read it first", and raise `pebble-guidance` to 3
 - [ ] Copy the new rules into `.pebble/AGENTS.md` word for word, which a test checks
