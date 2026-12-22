@@ -36,8 +36,16 @@ Body text explaining the task.
         .args(["show", "PROJ-2"])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Task: A Formatted Task (PROJ-2)"))
-        .stdout(predicate::str::contains("Status: todo"))
-        .stdout(predicate::str::contains("Tags: [\"frontend\"]"))
-        .stdout(predicate::str::contains("Body text explaining the task."));
+        .stdout(predicate::eq(
+            "---\n\
+             id: PROJ-2\n\
+             title: A Formatted Task\n\
+             status: todo\n\
+             created: \"2024-01-01\"\n\
+             modified: \"2024-01-01\"\n\
+             path: tasks/PROJ-2.md\n\
+             tags:\n\
+             - frontend\n\
+             body: Body text explaining the task.\n",
+        ));
 }

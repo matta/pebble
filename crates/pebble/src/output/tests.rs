@@ -129,11 +129,11 @@ fn color_comes_only_from_styled() -> io::Result<()> {
     let mut stream = Vec::new();
     let mut output = Output(&mut stream);
     write!(output, "Task: ")?;
-    write!(output.styled(TITLE), "\u{1b}[31mred")?;
+    write!(output.styled(ERROR), "\u{1b}[31mred")?;
     writeln!(output, " (id)")?;
     assert_eq!(
         String::from_utf8_lossy(&stream),
-        "Task: \u{1b}[1m␛[31mred\u{1b}[0m (id)\n"
+        "Task: \u{1b}[1m\u{1b}[31m␛[31mred\u{1b}[0m (id)\n"
     );
     Ok(())
 }

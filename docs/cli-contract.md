@@ -9,10 +9,10 @@ This document lists what users and scripts can rely on: commands, flags, JSON ou
 - With `--json`, `stdout` holds one JSON value and nothing else.
 - Warnings and errors go to `stderr`. A warning doesn't change the exit code.
 - `--json` changes only the output format, never what a command does or its exit code.
-- Text output is for people and agents, and its format may change.
+- Without `--json`, `pebble show` prints YAML, and the other commands print text. Both are for people and agents, and their format may change.
 - JSON output is for scripts and agents. New fields may appear, but existing ones are renamed or removed only for a good reason.
-- Text never shows anything that the `--json` output of the same command lacks.
-- In text output, control characters in task data show as symbols, so a task can't send escape sequences to the terminal. There is no other protection against hostile text.
+- Text and YAML never show anything that the `--json` output of the same command lacks.
+- Control characters in task data show as symbols in text, and as escapes in YAML, so a task can't send escape sequences to the terminal. There is no other protection against hostile text.
 - Pebble never prompts.
 
 ## Exit Codes
@@ -108,7 +108,7 @@ Lists the ready tasks to work on first. See [Starvation Prevention](graph-semant
 
 ### `pebble show <id>`
 
-Shows one task.
+Shows one task, as a YAML document.
 
 - `--path-only`: prints only the file path. JSON: `{"path": "..."}`
 - JSON: a `<TaskObject>`

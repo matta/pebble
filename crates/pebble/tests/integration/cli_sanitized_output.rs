@@ -171,17 +171,17 @@ fn test_load_failure_is_one_line_per_hostile_file() -> Result<()> {
 }
 
 #[test]
-fn test_show_keeps_line_breaks_and_tabs_in_the_body() -> Result<()> {
+fn test_show_prints_the_body_as_an_indented_block() -> Result<()> {
     let env = setup_test_env();
-    let body = "Don't \"escape\"\n\n\tthis\r\nor this";
-    TaskBuilder::new("T-1").body(body).write(&env.tasks_dir);
+    let long = "word ".repeat(40);
+    let body = format!("Text\n\n---\nid: FORGED\n\ttab\n{long}end");
+    TaskBuilder::new("T-1").body(&body).write(&env.tasks_dir);
 
     let output = env.pebble().args(["show", "T-1"]).output()?;
 
-    assert!(
-        String::from_utf8_lossy(&output.stdout).ends_with(&format!("\n\n{body}\n")),
-        "{output:?}"
-    );
+    let stdout = String::from_utf8(output.stdout)?;
+    let expected = format!("\nbody: |-\n  Text\n\n  ---\n  id: FORGED\n  \ttab\n  {long}end\n");
+    assert!(stdout.ends_with(&expected), "{stdout}");
     Ok(())
 }
 
@@ -290,19 +290,6 @@ fn test_init_sanitizes_the_project_directory() -> Result<()> {
 #[test]
 fn test_color_is_added_after_sanitizing() -> Result<()> {
     let env = setup_test_env();
-    write_hostile_tasks(&env)?;
-
-    let output = env
-        .pebble()
-        .env("CLICOLOR_FORCE", "1")
-        .args(["show", HOSTILE])
-        .output()?;
-
-    let first_line = format!("Task: \u{1b}[1m{HOSTILE_SHOWN}\u{1b}[0m ({HOSTILE_SHOWN})\n");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.starts_with(&first_line), "{stdout:?}");
-    assert_eq!(stdout.matches('\u{1b}').count(), 2, "{stdout:?}");
-
     fs::write(env.root.join(HOSTILE), "not a directory")?;
     let output = env
         .pebble()
@@ -335,11 +322,8 @@ fn test_bidirectional_controls_are_shown_as_they_are() -> Result<()> {
 
     let output = env.pebble().args(["show", "T-1"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;
-    assert!(
-        stdout.starts_with(&format!("Task: {text} (T-1)\n")),
-        "{stdout}"
-    );
-    assert!(stdout.ends_with(&format!("\n{text}\n")), "{stdout}");
+    assert!(stdout.contains(&format!("\ntitle: {text}\n")), "{stdout}");
+    assert!(stdout.ends_with(&format!("\nbody: {text}\n")), "{stdout}");
 
     let output = env.pebble().args(["list", "--json"]).output()?;
     let stdout = String::from_utf8(output.stdout)?;

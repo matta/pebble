@@ -3,7 +3,8 @@
 //! Tasks can hold anything, including escape sequences that recolor, hide or forge output. Print
 //! all text with `write!` and `writeln!` to [`stdout`] or [`stderr`], which show control
 //! characters as symbols such as `␛`. Don't escape values yourself, and color them with
-//! `write_styled`. JSON goes through [`TerminalSafeJson`] instead, which keeps the values.
+//! `write_styled`. JSON goes through [`TerminalSafeJson`] instead, which keeps the values,
+//! and the YAML of `pebble show` has its control characters escaped by the serializer.
 //!
 //! What a command prints on stdout is part of its result, so every write through [`Stdout`]
 //! returns [`StdoutError`]. What a command prints on stderr is best effort, and a failure to
@@ -17,8 +18,6 @@ use std::fmt::{self, Display};
 use std::io::{self, Write};
 use std::result;
 
-/// The style of a task title.
-pub const TITLE: Style = Style::new().bold();
 /// The style of the label that starts an error.
 pub const ERROR: Style = AnsiColor::Red.on_default().bold();
 
@@ -41,15 +40,6 @@ impl Stdout {
     /// Makes `write!` and `writeln!` work on this type.
     pub fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> result::Result<(), StdoutError> {
         self.0.write_fmt(args).map_err(StdoutError::new)
-    }
-
-    /// Writes `text` in `style`. See [`Output::styled`].
-    pub fn write_styled(
-        &mut self,
-        style: Style,
-        text: impl Display,
-    ) -> result::Result<(), StdoutError> {
-        write!(self.0.styled(style), "{text}").map_err(StdoutError::new)
     }
 
     /// Writes `line` followed by a newline directly to stdout without sanitizing control
@@ -106,9 +96,6 @@ impl Error for StdoutError {
 pub(crate) trait OutStream {
     /// Writes formatted sanitized text.
     fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> result::Result<(), StdoutError>;
-    /// Writes sanitized text in `style`.
-    fn write_styled(&mut self, style: Style, text: impl Display)
-    -> result::Result<(), StdoutError>;
     /// Writes an unsanitized line followed by a newline.
     fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError>;
     /// Writes compact terminal-safe JSON followed by a newline.
@@ -120,14 +107,6 @@ pub(crate) trait OutStream {
 impl OutStream for Stdout {
     fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> result::Result<(), StdoutError> {
         Stdout::write_fmt(self, args)
-    }
-
-    fn write_styled(
-        &mut self,
-        style: Style,
-        text: impl Display,
-    ) -> result::Result<(), StdoutError> {
-        Stdout::write_styled(self, style, text)
     }
 
     fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError> {

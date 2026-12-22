@@ -147,11 +147,11 @@ fn show_prints_the_priority_and_dates_that_are_set() -> Result<()> {
 
     let full = pebble_text(&env, &["show", "PROJ-1"])?;
     // The day is in UTC, as in the JSON output.
-    let details = "Status: done\nPriority: 5\nCreated: 2024-01-02\nModified: 2024-03-02\n\
-                   Resolved: 2024-03-01\nPath: ";
+    let details = "status: done\npriority: 5\ncreated: \"2024-01-02\"\n\
+                   modified: \"2024-03-02\"\nresolved: \"2024-03-01\"\npath: ";
     assert!(full.contains(details), "{full}");
 
     let bare = pebble_text(&env, &["show", "PROJ-2"])?;
-    assert!(bare.contains("Status: todo\nPath: "), "{bare}");
+    assert!(bare.contains("status: todo\npath: "), "{bare}");
     Ok(())
 }

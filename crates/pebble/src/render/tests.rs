@@ -1,7 +1,6 @@
 use super::*;
 use crate::models::{Priority, TaskStatus};
 use crate::output::{Output, write_json_to, write_raw_line_to};
-use anstyle::Style;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::fmt::{self, Display};
@@ -34,14 +33,6 @@ impl BufferOut {
 impl OutStream for BufferOut {
     fn write_fmt(&mut self, args: fmt::Arguments<'_>) -> result::Result<(), StdoutError> {
         self.output.write_fmt(args).map_err(StdoutError::new)
-    }
-
-    fn write_styled(
-        &mut self,
-        style: Style,
-        text: impl Display,
-    ) -> result::Result<(), StdoutError> {
-        write!(self.output.styled(style), "{text}").map_err(StdoutError::new)
     }
 
     fn write_raw_line(&mut self, line: impl Display) -> result::Result<(), StdoutError> {
@@ -83,14 +74,6 @@ pub(super) struct FailingOut(pub(super) io::ErrorKind);
 
 impl OutStream for FailingOut {
     fn write_fmt(&mut self, _args: fmt::Arguments<'_>) -> result::Result<(), StdoutError> {
-        Err(StdoutError::new(io::Error::from(self.0)))
-    }
-
-    fn write_styled(
-        &mut self,
-        _style: Style,
-        _text: impl Display,
-    ) -> result::Result<(), StdoutError> {
         Err(StdoutError::new(io::Error::from(self.0)))
     }
 

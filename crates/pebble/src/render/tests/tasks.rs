@@ -92,17 +92,21 @@ fn render_show_task_human_and_json() {
     assert_eq!(
         out.text(),
         concat!(
-            "Task: \u{1b}[1mShip feature\u{1b}[0m (PROJ-1)\n",
-            "Status: todo\n",
-            "Priority: 2\n",
-            "Created: 2026-03-01\n",
-            "Modified: 2026-03-02\n",
-            "Path: docs/pebble/active/ship-feature.md\n",
-            "Tags: [\"cli\"]\n",
-            "Blocked by: [\"PROJ-0\"]\n",
-            "Blocking: [\"PROJ-2\"]\n",
-            "\n",
-            "Task body line\n",
+            "---\n",
+            "id: PROJ-1\n",
+            "title: Ship feature\n",
+            "status: todo\n",
+            "priority: 2\n",
+            "created: \"2026-03-01\"\n",
+            "modified: \"2026-03-02\"\n",
+            "path: docs/pebble/active/ship-feature.md\n",
+            "tags:\n",
+            "- cli\n",
+            "blocked_by:\n",
+            "- PROJ-0\n",
+            "blocking:\n",
+            "- PROJ-2\n",
+            "body: Task body line\n",
         )
     );
 
@@ -112,6 +116,33 @@ fn render_show_task_human_and_json() {
     assert_eq!(json["id"], "PROJ-1");
     assert_eq!(json["body"], "Task body line");
     assert_eq!(json["resolved_at"], Value::Null);
+}
+
+#[test]
+fn render_show_task_escapes_control_characters_but_keeps_their_value() {
+    for c in (0..=0x9f)
+        .filter_map(char::from_u32)
+        .filter(|c| c.is_control())
+    {
+        let text = format!("One{c}two\nthree");
+        let mut task = sample_task(true);
+        task.title.clone_from(&text);
+        task.tags = vec![text.clone()];
+        task.body = Some(text.clone());
+
+        let (out, _) = render_pair(CommandOutput::ShowTask(Box::new(task)), OutputFormat::Human);
+
+        let yaml = out.text();
+        assert!(
+            !yaml.contains(|c: char| c.is_control() && c != '\n' && c != '\t'),
+            "{yaml:?}"
+        );
+        let parsed: Value =
+            serde_saphyr::from_str(&yaml).unwrap_or_else(|e| panic!("valid YAML {yaml:?}: {e}"));
+        assert_eq!(parsed["title"], text);
+        assert_eq!(parsed["tags"], json!([text]));
+        assert_eq!(parsed["body"], text);
+    }
 }
 
 #[test]

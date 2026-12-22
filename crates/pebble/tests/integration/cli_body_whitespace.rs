@@ -99,6 +99,8 @@ fn test_show_keeps_first_line_indentation() {
     write_by_hand(&env, PADDED_CODE);
 
     let text = run(&env, &["show", "T-1"], "");
-    assert!(text.ends_with(&format!("\n\n{CODE}\n")), "{text}");
+    // The 2 says how many of the spaces are YAML's, so that the rest belong to the body.
+    let expected = "\nbody: |2-\n      let x = 1;\n      let y = 2;\n";
+    assert!(text.ends_with(expected), "{text}");
     assert_eq!(json_body(&run(&env, &["show", "T-1", "--json"], "")), CODE);
 }

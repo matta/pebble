@@ -100,8 +100,8 @@ fn assert_paths_open_from(
 
     let args = ["show", "PROJ-1"];
     let (stdout, _) = run(&env, &cwd, global_args, &args)?;
-    let path = stdout.lines().find_map(|line| line.strip_prefix("Path: "));
-    check(&args, path.context("no Path line")?, "active/PROJ-1.md");
+    let path = stdout.lines().find_map(|line| line.strip_prefix("path: "));
+    check(&args, path.context("no path line")?, "active/PROJ-1.md");
 
     let args = ["add", "Other"];
     let (_, stderr) = run(&env, &cwd, global_args, &args)?;

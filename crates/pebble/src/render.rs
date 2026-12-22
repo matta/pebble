@@ -8,9 +8,11 @@ use crate::cli::ListSortField;
 use crate::commands::TaskObject;
 use crate::commands_diagnostics::{DiagnosticError, DiagnosticsOutput};
 use crate::config::ConfigKey;
-use crate::output::{ErrStream, OutStream, Stdout, StdoutError, TITLE, one_line, stderr};
+use crate::models::{Priority, TaskStatus};
+use crate::output::{ErrStream, OutStream, Stdout, StdoutError, one_line, stderr};
+use chrono::{DateTime, Utc};
 use serde::Serialize;
-use std::result;
+use std::{io, result};
 
 /// Output representation selected by the caller (`--json` vs human-readable).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,34 +349,60 @@ fn task_line(task: &TaskObject, sorted_by: Option<ListSortField>) -> String {
     )
 }
 
-/// Renders full human-readable details for `pebble show`.
+/// The YAML that `pebble show` prints, without the keys that have no value.
+#[derive(Serialize)]
+struct TaskYaml<'a> {
+    id: &'a str,
+    title: &'a str,
+    status: TaskStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    priority: Option<Priority>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    created: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    modified: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resolved: Option<String>,
+    path: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    tags: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    blocked_by: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    blocking: &'a [String],
+    #[serde(skip_serializing_if = "str::is_empty")]
+    body: &'a str,
+}
+
+/// Renders a task for `pebble show` as a YAML document.
+///
+/// YAML indents the lines of the body, so none of them can pass as one of Pebble's own. It also
+/// escapes control characters, so they reach a parser unchanged but can't affect a terminal.
 fn render_show_task_human<O: OutStream>(
     task: &TaskObject,
     out: &mut O,
 ) -> result::Result<(), StdoutError> {
-    write!(out, "Task: ")?;
-    out.write_styled(TITLE, one_line(&task.title))?;
-    writeln!(out, " ({})", one_line(&task.id))?;
-    writeln!(out, "Status: {}", task.status)?;
-    if let Some(priority) = task.priority {
-        writeln!(out, "Priority: {priority}")?;
-    }
-    for (label, date) in [
-        ("Created", task.created_at),
-        ("Modified", task.modified_at),
-        ("Resolved", task.resolved_at),
-    ] {
-        if let Some(date) = date {
-            writeln!(out, "{label}: {}", date.date_naive())?;
-        }
-    }
-    writeln!(out, "Path: {}", one_line(&task.path))?;
-    if !task.tags.is_empty() {
-        writeln!(out, "Tags: {:?}", task.tags)?;
-    }
-    writeln!(out, "Blocked by: {:?}", task.blocked_by)?;
-    writeln!(out, "Blocking: {:?}", task.blocking)?;
-    writeln!(out, "\n{}", task.body.as_deref().unwrap_or(""))
+    let day = |date: Option<DateTime<Utc>>| date.map(|date| date.date_naive().to_string());
+    let task = TaskYaml {
+        id: &task.id,
+        title: &task.title,
+        status: task.status,
+        priority: task.priority,
+        created: day(task.created_at),
+        modified: day(task.modified_at),
+        resolved: day(task.resolved_at),
+        path: &task.path,
+        tags: &task.tags,
+        blocked_by: &task.blocked_by,
+        blocking: &task.blocking,
+        body: task.body.as_deref().unwrap_or_default(),
+    };
+    // Never wrap a long line, so that it reads as it does in the task file.
+    let options = serde_saphyr::ser_options! { folded_wrap_chars: usize::MAX };
+    let yaml = serde_saphyr::to_string_with_options(&task, options)
+        .map_err(|err| StdoutError::new(io::Error::other(err)))?;
+    // Start with a separator, so that a loop over several tasks prints valid YAML too.
+    write!(out, "---\n{yaml}")
 }
 
 /// Prints diagnostic findings to stderr in human-readable form.
