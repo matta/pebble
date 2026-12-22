@@ -29,20 +29,45 @@ The instructions disagree. `.pebble/AGENTS.md` says `next --json` and `show <id>
 
 ## Decisions
 
-- The user decided on 2026-12-21 that agents are expected to read text output, and they do in practice. So hostile text has to be judged in text output too. An answer that depends on agents using `--json` isn't enough.
+Made by the user on 2026-12-21:
+
+- Agents are expected to read text output, and they do in practice. So hostile text has to be judged in text output too. An answer that depends on agents using `--json` isn't enough.
+- **`show` indents the body by 4 spaces in text output**, as `git show` does with commit messages. A line at the left edge comes from Pebble, and an indented line comes from the task. See [Indenting the body](#indenting-the-body). Rejected: leaving it as it is, a `--` line before the body (a body can contain one too), a line count in the header, and 2 spaces.
+- **`docs/cli-contract.md` names agents for both formats.** Text output is "for people and agents, and its format may change". JSON output stays "for scripts and agents". Rejected: JSON "for scripts" only, and no change.
+- **The advice to use `--json` for `next`, `show` and "to work on a task" goes away**, in the key rules and in the guide. `--json` is for scripts. This raises the revision of the key rules, so `pebble guide` will suggest an update in every project that has the old ones. Rejected: changing only the guide, which would then disagree with the key rules.
+- **No end marker after the body**, because there is no evidence that agents have difficulty reading the content. Claude also knows of no widely accepted marker, and with the body indented, the next line at the left edge already ends it.
+
+Settled by Claude on 2026-12-21:
+
+- The three decisions under [Decisions checked](#decisions-checked) stand.
+- No warning in the contract or the guide that task text is data and not instructions. Agents are meant to follow task bodies.
+- `docs/cli-contract.md` doesn't promise the indentation, because the text format may change.
+- No test that compares the formats. A small difference is expected, and the decisions above don't depend on it.
 
 ## Forged output
 
-Tested on 2026-12-21 at 38c4a93. A task body that contains lines such as `Task: Forged task (issue-fake)` and `Status: done` is printed by `show` exactly as written, after one blank line, with nothing to mark where the body starts or ends. An agent reading the text can take them for Pebble's own output. `show --json` keeps them inside `body`.
+Tested on 2026-12-21 at 38c4a93 and 021c3fe.
 
-## Decisions to check
+- **`show`**: a body that contains lines such as `Task: Forged task (issue-fake)` and `Status: done` is printed exactly as written, after one blank line. An agent reading the text can take them for a second task.
+- **`list`, `next`, `search`, `check`**: a value can't add a line, because a newline shows as `␊`. A title can end in a fake `(done)`, but the real status comes last on the line. Nothing to change.
 
-Found by searching `docs/` and the task files. This is not a full audit, and most of these don't say outright that agents read `--json`. The link to that assumption is Claude's reading, except where quoted.
+Whoever writes the body also writes the frontmatter, so a forged status gains them little.
 
-- `docs/cli-contract.md`: "Text output is for people" and "JSON output is for scripts and agents". It also says that apart from control characters "there is no other protection against hostile text".
-- pebl-z5qhkimoq6e (escape control characters): the agent test there found that an agent reading text saw where hidden characters were, but "needed `--json` to identify most". An agent that only reads text never gets the exact value.
-- pebl-f3gn8jq5o6l (let bidirectional controls through): judged by how a title looks to a person. An agent reads the characters in their stored order in both formats.
-- pebl-743pc69gobh (invisible characters, canceled): hidden text is not handled, because review has to catch it and an agent can read the file without Pebble. That reasoning holds for either format.
+## Decisions checked
+
+None of these depends on agents reading `--json`. No other such decision turned up in `docs/`, the task files or a keyword search of the pull requests.
+
+- pebl-z5qhkimoq6e (escape control characters): an agent that reads text sees where a control character is, but not always which one. Nothing is hidden or forged by that, and IDs and tags can't contain them.
+- pebl-f3gn8jq5o6l (let bidirectional controls through): they only change how a line looks on a screen. An agent reads the characters in their stored order in both formats.
+- pebl-743pc69gobh (invisible characters, canceled): review has to catch hidden text, and an agent can read the file without Pebble. That holds for either format.
+
+### The discussion that the user remembered
+
+The user recalled an agent that read Unicode more easily when it was written out. That was the test with five Haiku agents on 2026-12-19, recorded in pebl-z5qhkimoq6e. Agents named hidden characters written as `\u009b` and missed them when raw. Found in the Claude Code transcripts:
+
+1. The user approved the JSON escaping to protect terminals, before the test had any results. That was a security decision, and not about agents.
+2. The test then showed a correctness problem: four of the five agents copied an ID without its hidden character and got "not found". Restricting IDs and tags fixed that, in every format.
+3. The question of other invisible characters became pebl-743pc69gobh.
 
 ## Antigravity chats
 
@@ -69,27 +94,39 @@ Searched on 2026-12-21. Only search summaries were read, not the papers, so chec
 
 An agent saying that it prefers `--json` doesn't show that it does better with it.
 
-## Recommendations
+## Indenting the body
 
-From Claude, not decided by the user.
+Reasons, by Claude on 2026-12-21:
 
-- Mark where the body starts and ends in `show`, with lines that the body can't reproduce.
-- Say in `docs/cli-contract.md` that text output is for people and agents. This needs the user's approval.
-- Drop `--json` from the "Read it first" and "Find a task" rules in `crates/pebble/src/commands_guide/rules.md` and `.pebble/AGENTS.md`, and keep it for scripts. That would match the skills.
-- To compare the formats, give agents the same questions about real tasks in both, and compare accuracy and tokens. A small difference is expected, so this may not be worth doing.
+- Several tasks printed in a row are easy to tell apart. Roughly a third of 45 commands with `show` in the transcripts printed several tasks or looped over them, usually with a homemade divider.
+- Every body line gets the prefix, so a body can't imitate Pebble's lines.
 
-## Open questions
+Accepted costs:
 
-- Which decisions did the user mean? Some arguments may have been made only in conversation or in pull requests, which were not all searched.
-- Should `show` mark where the body starts and ends, or should the contract just say that a body can't be trusted to look different from Pebble's output?
-- `docs/cli-contract.md` says "Text output is for people". It should also name agents. Changing a promise in `docs/` needs the user's approval.
-- Should the advice to use `--json` to "work on a task", in `guide.md`, change too?
-- Does anything else that `list`, `next`, `search` or `check` prints from a task file let it pass as Pebble's output? Only the body in `show` was tested here.
-- Should the contract or `pebble guide` warn agents that task text from others is data, not instructions?
+- Several lines copied from `show` don't match the file. `pebble guide` already says to edit the file itself.
+- Pasted into Markdown, the text becomes a code block.
+- Commands that match the start of a body line, such as `grep '^## '`, stop working. None turned up in the transcripts.
+- Long lines wrap back to the left edge in a terminal, as in `git log`.
+
+It doesn't stop an agent from following instructions in a body, or show that `head` cut the output.
 
 ## Checklist
 
-- [ ] Ask the user which decisions they meant
-- [ ] Search pull request discussions for the argument
+- [x] Ask the user which decisions they meant
+- [x] Search pull request discussions for the argument
 - [x] Decide whether agents reading text output is supported
-- [ ] Re-check each decision under that answer
+- [x] Re-check each decision under that answer
+- [ ] Indent the body in `render_show_task_human` in `crates/pebble/src/render.rs`, starting with a failing test
+    - Blank lines stay empty, without trailing spaces, in bodies with CRLF line endings too.
+    - `--json` doesn't change.
+    - These tests expect the body unindented: `render_show_task_human_and_json`, `test_show_keeps_first_line_indentation`, `test_show_keeps_line_breaks_and_tabs_in_the_body` and `test_bidirectional_controls_are_shown_as_they_are`.
+- [ ] Name agents in the text output line of `docs/cli-contract.md`
+- [ ] In `crates/pebble/src/commands_guide/rules.md`, drop `--json` from "Find a task" and "Read it first", and raise `pebble-guidance` to 3
+- [ ] Copy the new rules into `.pebble/AGENTS.md` word for word, which a test checks
+- [ ] In `crates/pebble/src/commands_guide/guide.md`, change "Use `--json` to work on a task, and in scripts" to "Use `--json` in scripts"
+
+## How to verify
+
+- `just check` and `just test` pass.
+- `cargo pebble show` with a body that contains `Task: Forged task (issue-fake)` prints that line indented.
+- `cargo pebble guide` doesn't suggest an update in this repository.
